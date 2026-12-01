@@ -1,0 +1,199 @@
+// Column registry. The known columns mirror dtaostats.io left to right, with
+// the same labels and header tooltips; every field the registry does not know
+// becomes a generic column, so fields added by a newer backend show up as is.
+//
+// Column shape:
+//   id      stable key (URL state, filters, sorting)
+//   label   header text;  title: header tooltip
+//   legacy  name of the reference site's per-column page (<legacy>d.html / u.html)
+//   src     data keys holding the value (first numeric one wins)
+//   derive  fallback (row, ctx) => raw value when no src key is present
+//   scale   display unit = raw × scale (filters compare in display units)
+//   fmt     raw value => cell text
+//   tip     (row, value, ctx) => cell tooltip;  href: (row, ctx) => link
+//   glue    cell continues the previous one ("=13.1%", "/367.5")
+//   group   'classic' (reference page), 'extra' (added here), 'generic' (unknown field)
+
+import { auto, fixed, kilo, ktao, mtao, pct, ratio } from './format.js';
+import { eqPrice, eqTrade, marketCap, pick } from './derive.js';
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const div = (a, b, f = 1) => (isNum(a) && isNum(b) && b !== 0 ? (a / b) * f : null);
+const tipText = (col) => () => col.title;
+
+const YIELD_NOTE = ' (ignores α depreciation due to root sell pressure!)';
+
+const KNOWN = [
+  { id: 'sn', label: 'SN', title: 'subnet number', legacy: 'sn', src: ['sn'], fmt: (v) => String(v), href: (r) => `#sn${r.sn}` },
+  {
+    id: 'price', label: 'tr.price', title: 'current price: alpha_sqrt', legacy: 'price', src: ['trading_price', 'price'], scale: 1000, fmt: (v) => mtao(v, 3),
+    href: (r, ctx) => ctx.cfg.chartUrl.replace('{sn}', String(r.sn)),
+    tip: (r) => { const m = marketCap(r); return m === null ? '' : `mcap: ${ktao(m)}`; },
+  },
+  {
+    id: 'mprice', label: 'm.price', title: 'moving average price used for dereg order', legacy: 'mprice', srcFromConfig: 'movingPriceKeys', scale: 1000, fmt: (v) => mtao(v, 3),
+    cls: (r, ctx) => (ctx.dereg.get(r.sn)?.now ? 'problem' : ''),
+  },
+  {
+    id: 'dereg', label: 'dereg', title: 'dereg: "now" = next in line for deregistration (lowest m.price among non-immune subnets); 💀 = unfavorable dereg logic; + = not ready for takeover. Sorts in dereg order.',
+    derive: (r, ctx) => ctx.dereg.get(r.sn)?.rank ?? null,
+    fmt: (v, r, ctx) => { const d = ctx.dereg.get(r.sn); return d ? `${d.marker}${d.now ? ' now' : ''}` : ''; },
+    tip: (r, v, ctx) => { const d = ctx.dereg.get(r.sn); return d ? [d.markerTitle, d.rank ? `#${d.rank} in dereg order` : ''].filter(Boolean).join('; ') : ''; },
+    cls: (r, ctx) => (ctx.dereg.get(r.sn)?.now ? 'problem' : ''),
+    available: (ctx) => ctx.hasKey('registered_at') || ctx.hasKey('dereg_rank') || ctx.cfg.movingPriceKeys.some(ctx.hasKey),
+    sortNulls: 'last',
+  },
+  { id: 'low_price', label: 'low price', title: 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', legacy: 'low_price', src: ['low_price'], scale: 1000, fmt: (v) => mtao(v, 1) },
+  {
+    id: 'low_ratio', label: 'low%', title: 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held', legacy: 'low_ratio',
+    src: ['low_price/price%'], derive: (r) => div(r.low_price, pick(r, ['price', 'trading_price']), 100), fmt: (v) => pct(v, 1), glue: '=',
+  },
+  { id: 'eq_price', label: 'eqpr', title: 'price at equilibrium', legacy: 'eqprice', src: ['eq_price'], derive: eqPrice, scale: 1000, fmt: (v) => fixed(v * 1000, 4) },
+  { id: 'tao_in', label: 'τ in', title: 'τ in the LP', legacy: 'tao_in', src: ['tao_in'], fmt: (v) => fixed(v, 1) },
+  { id: 'alpha_in', label: 'kαin', title: 'α in the LP, per 1000', legacy: 'alpha_in', src: ['alpha_in'], scale: 1e-3, fmt: (v) => kilo(v) },
+  { id: 'alpha_held', label: 'kαheld', title: 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha', legacy: 'alpha_held', src: ['alpha_held'], scale: 1e-3, fmt: (v) => kilo(v) },
+  { id: 'alpha_protocol', label: '/prot', title: 'protocol α (part of α held), per 1000', src: ['alpha_protocol'], scale: 1e-3, fmt: (v) => (v ? kilo(v) : ''), glue: '/' },
+  {
+    id: 'alpha_burned', label: 'kαbrnd', title: 'the amount of α burned (SubnetAlphaOut minus sum(holdings))', legacy: 'alpha_burned', src: ['alpha_burned'],
+    derive: (r) => (isNum(r.alpha_out) && isNum(r.alpha_held) ? r.alpha_out - r.alpha_held : null), scale: 1e-3, fmt: (v) => kilo(v),
+    tip: (r, v) => (isNum(r.alpha_out) && isNum(r.alpha_held) && isNum(v) ? `${fixed(r.alpha_out, 0)} α out - ${fixed(r.alpha_held, 0)} α held = ${fixed(v, 0)} α burned` : ''),
+  },
+  { id: 'burn_ratio', label: 'burn%', title: 'the amount of α burned as percentage of α out', legacy: 'bratio', src: ['alpha_burned%'], derive: (r) => div(r.alpha_burned ?? (r.alpha_out - r.alpha_held), r.alpha_out, 100), fmt: (v) => pct(v, 1), glue: '=' },
+  { id: 'alpha_ratio', label: 'αin:αheld', title: 'the ratio between α in and α held', legacy: 'ratio', src: ['alpha_ratio', 'alpha_in/alpha_held'], derive: (r) => div(r.alpha_in, r.alpha_held), fmt: ratio },
+  { id: 'tao_locked', label: 'τlocked', title: 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α', legacy: 'tao_locked', src: ['tao_locked'], fmt: (v) => fixed(v, 1) },
+  { id: 'tao_dereg_excess', label: 'τde', title: 'dereg excess in τ', legacy: 'dereg_excess', src: ['tao_dereg_excess'], fmt: (v) => fixed(v, 1) },
+  {
+    id: 'liq_price', label: 'liq price', title: 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved', legacy: 'liq_price', src: ['liq_price'], scale: 1000, fmt: (v) => mtao(v, 2),
+    tip: (r) => {
+      const t = eqTrade(r);
+      if (!t) return '';
+      if (t.action === 'equal') return 'price is (roughly) equal to liquidation price';
+      return `${t.action} ${fixed(t.alpha / 1000, 1)} kα for ${fixed(t.tao, 1)} τ would lead to equilibrium between price and liquidation price at ${fixed(t.price * 1000, 2)} mτ/α`;
+    },
+  },
+  { id: 'liq_ratio', label: 'ratio', title: 'liquidation price : current price', legacy: 'liq_ratio', src: ['liq_price/price%'], derive: (r) => div(r.liq_price, pick(r, ['price', 'trading_price']), 100), fmt: (v) => pct(v, 1), glue: '=' },
+  { id: 'root_prop', label: 'prop', title: 'root proportion for this subnet', legacy: 'root_prop', src: ['root_prop'], fmt: (v) => fixed(v, 3) },
+  { id: 'dpy', label: 'DPY', title: `DPY; daily percentage yield of α${YIELD_NOTE}`, legacy: 'dpy', src: ['yield_per_day%'], fmt: (v) => pct(v, 1), tip: 'title' },
+  { id: 'wpy', label: 'WPY', title: `WPY; weekly percentage yield of α${YIELD_NOTE}`, legacy: 'wpy', src: ['yield_per_week%'], fmt: (v) => pct(v, 1), tip: 'title' },
+  { id: 'fpy', label: 'FPY', title: `FPY; 4-weekly percentage yield of α${YIELD_NOTE}`, legacy: 'fpy', src: ['yield_per_4week%'], fmt: (v) => pct(v, 1), tip: 'title' },
+  { id: 'apy', label: 'APY', title: `APY; annual percentage yield of α${YIELD_NOTE}`, legacy: 'apy', src: ['yield_per_year%'], fmt: (v) => pct(v, 1), tip: 'title' },
+  { id: 'drop_1d', label: 'd/', title: 'simulated price drop due to root selling in 1 day', src: ['price_drop_one_day%'], fmt: (v) => pct(v, 1) },
+  { id: 'drop_7d', label: 'w/', title: 'simulated price drop due to root selling in 7 days', src: ['price_drop_one_week%'], fmt: (v) => pct(v, 1) },
+  { id: 'drop_28d', label: '4w drop', title: 'simulated price drop due to root selling in 28 days', legacy: 'price_drop', src: ['price_drop_four_weeks%'], fmt: (v) => pct(v, 1) },
+  { id: 'net_yield', label: '4w yld', title: 'combined result of 4 week yield and price drop, excludes other sell pressure', legacy: 'net_yield', src: ['net_yield_per_4week%', 'yield_4wpct'], fmt: (v) => pct(v, 1) },
+  { id: 'miner_burn', label: 'burn%', title: 'miner burn %', legacy: 'miner_burn', src: ['miner_burn'], fmt: (v) => pct(v, 1) },
+  { id: 'est_yield', label: '4w est', title: 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)', legacy: 'est_yield', src: ['est_yield_per_4week%'], fmt: (v) => pct(v, 1) },
+  // --- not on the reference page, but useful and derived from existing fields
+  {
+    id: 'age', label: 'age', title: 'days since registration (from registered_at)', group: 'extra', src: [],
+    derive: (r, ctx) => ctx.dereg.get(r.sn)?.ageDays ?? null, fmt: (v) => fixed(v, 0), available: (ctx) => ctx.hasKey('registered_at'),
+  },
+  {
+    id: 'underwater', label: 'uw', title: 'underwater: α debt exceeds α bought back by the chain (backend flag "underwater")', group: 'extra', src: ['underwater'],
+    fmt: (v) => (v ? 'yes' : ''), bool: true,
+  },
+];
+
+for (const c of KNOWN) {
+  c.group ??= 'classic';
+  if (c.tip === 'title') c.tip = tipText(c);
+}
+
+export const KNOWN_IDS = new Set(KNOWN.map((c) => c.id));
+
+/** Map a reference-site page name (e.g. "priced.html") to a sort state. */
+export function legacySort(pathname) {
+  const m = /([a-z_]+?)([du])\.html$/.exec(pathname || '');
+  if (!m) return null;
+  const col = KNOWN.find((c) => c.legacy === m[1]);
+  return col ? { key: col.id, dir: m[2] === 'd' ? 'asc' : 'desc' } : null;
+}
+
+/**
+ * Decimals for a column of unknown numbers: one precision per column (so the
+ * decimal points line up), chosen from the largest magnitude. null = no common
+ * precision fits (tiny values), fall back to per-value formatting.
+ */
+export function autoDecimals(values) {
+  const nums = values.filter(isNum);
+  if (!nums.length || nums.every(Number.isInteger)) return 0;
+  const max = Math.max(...nums.map(Math.abs));
+  if (max >= 1e5) return 0;
+  if (max >= 100) return 1;
+  if (max >= 1) return 3;
+  if (max >= 1e-3) return 4;
+  return null;
+}
+
+function genericColumn(key, rows) {
+  const vals = rows.map((r) => r[key]).filter((v) => v !== null && v !== undefined);
+  const bool = vals.length > 0 && vals.every((v) => typeof v === 'boolean');
+  const decimals = autoDecimals(vals);
+  let fmt = auto;
+  if (bool) fmt = (v) => (v ? 'yes' : '');
+  else if (decimals !== null) fmt = (v) => (isNum(v) ? fixed(v, decimals) : auto(v));
+  return {
+    id: key, label: key, title: `${key}: field from the data file without a description in this frontend yet`,
+    src: [key], group: 'generic', bool, available: true, fmt,
+  };
+}
+
+/**
+ * Columns for a dataset: known columns with `available` resolved, then one
+ * generic column per unknown field. Also reports schema drift for logging.
+ */
+export function buildColumns(rows, ctxBase) {
+  const keys = new Set();
+  for (const r of rows) for (const k of Object.keys(r)) keys.add(k);
+  const hasKey = (k) => keys.has(k) && rows.some((r) => r[k] !== null && r[k] !== undefined);
+  const ctx = { ...ctxBase, hasKey };
+  const used = new Set(['sn', 'registered_at', 'dereg_rank', 'immune']);
+  const known = KNOWN.map((c) => {
+    const src = c.srcFromConfig ? ctx.cfg[c.srcFromConfig] : c.src || [];
+    src.forEach((k) => used.add(k));
+    const available = c.available ? c.available(ctx) : src.some(hasKey) || (c.derive ? rows.some((r) => c.derive(r, ctx) !== null) : false);
+    return { ...c, src, available };
+  });
+  // inputs consumed by derivations are "known" too, they just have no own column
+  ['alpha_out', 'price', 'trading_price'].forEach((k) => used.add(k));
+  const unknown = [...keys].filter((k) => !used.has(k) && !k.startsWith('_'));
+  const generic = unknown.map((k) => genericColumn(k, rows));
+  return {
+    columns: [...known, ...generic],
+    missing: known.filter((c) => !c.available && c.group === 'classic'),
+    unknown,
+  };
+}
+
+/** Raw value of a column for a row (null when absent). */
+export function rawValue(col, row, ctx) {
+  for (const k of col.src) {
+    const v = row[k];
+    if (v !== null && v !== undefined && (col.bool || typeof v !== 'number' || Number.isFinite(v))) return v;
+  }
+  return col.derive ? col.derive(row, ctx) : null;
+}
+
+/**
+ * Precompute raw values and cell texts for all rows. Rows are decorated with
+ * `_v` (raw values by column id) and `_t` (display texts) so sorting, filtering
+ * and rendering do not recompute anything.
+ */
+export function prepareRows(rows, columns, ctx) {
+  const typeIssues = new Map();
+  for (const row of rows) {
+    row._v = {};
+    row._t = {};
+    for (const col of columns) {
+      let v = rawValue(col, row, ctx);
+      if (col.group !== 'generic' && !col.bool && v !== null && typeof v !== 'number') {
+        if (!typeIssues.has(col.id)) typeIssues.set(col.id, []);
+        typeIssues.get(col.id).push(row.sn);
+        v = null;
+      }
+      row._v[col.id] = v;
+      row._t[col.id] = v === null && col.id !== 'dereg' ? '' : col.fmt(v, row, ctx);
+    }
+  }
+  return typeIssues;
+}
