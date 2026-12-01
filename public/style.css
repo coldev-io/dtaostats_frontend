@@ -132,7 +132,7 @@ body.loading #refresh-in::after { content: " ..."; }
 #grid tbody tr.highlight td { background: #444 !important; }
 #grid tbody tr.highlight td:first-child { box-shadow: inset 2px 0 #0f0; }
 #grid tbody tr.now td, #grid tbody tr.now td > a { color: red; } /* next to be deregistered */
-#grid td.warn { color: #fb0; }
+#grid td.warn, .warn { color: #fb0; }
 
 #grid tbody tr:hover td, #grid tbody tr:hover td *,
 #grid tbody tr.target td, #grid tbody tr.target td > a {
