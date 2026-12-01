@@ -18,6 +18,8 @@ static pages could not do:
 No build step and no npm packages: plain HTML, CSS and JavaScript modules,
 served by the official nginx image.
 
+![screenshot](docs/screenshot.png)
+
 ## Install and run
 
 ```sh
