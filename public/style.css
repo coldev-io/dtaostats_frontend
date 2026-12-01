@@ -1,0 +1,168 @@
+/* dtaostats - terminal look of dtaostats.io.
+ * Colours, font, row banding and hover are taken from the original
+ * style.css; the table layout replaces the hand-padded <i> lines so that
+ * columns line up, sort and stick. */
+
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+	color-scheme: dark;
+}
+body {
+	font-family: Courier, "Courier New", monospace;
+	font-size: 9.5pt;
+	color: #0d0;
+	padding: 1em;
+	margin: 0;
+	width: max-content; /* the table may be wider than the viewport: scroll the page, not a box */
+	min-width: calc(100vw - 2em);
+}
+
+.line { white-space: pre; line-height: 1.25em; }
+.prompt, .dim { color: #ddd; }
+b { font-weight: bold; }
+u { text-decoration: none; }
+.problem { color: red !important; }
+
+a[title] {
+	text-decoration: underline;
+	color: #0f0;
+	font-weight: bold;
+}
+a { color: #0f0; }
+a:focus-visible, button:focus-visible, input:focus-visible {
+	outline: 1px dashed #0f0;
+	outline-offset: 1px;
+}
+
+/* ---- prompt line with the filter ("| grep ...") */
+.cmdline { display: flex; align-items: baseline; }
+#filter {
+	font: inherit;
+	color: #0f0;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px dotted #555;
+	padding: 0;
+	margin: 0;
+	width: 52ch;
+	caret-color: #0f0;
+	-webkit-appearance: none;
+	appearance: none;
+}
+#filter::placeholder { color: #555; }
+#filter:focus { outline: none; border-bottom-color: #0f0; }
+#filter-error { margin-left: 2ch; }
+
+/* ---- toolbar: buttons look like terminal text */
+button {
+	font: inherit;
+	color: #ddd;
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+}
+button:hover { color: #000; background: #0f0; }
+.bar { color: #888; }
+body.loading #refresh-in::after { content: " ..."; }
+
+.panel {
+	margin: 0.5em 0;
+	padding: 0.5em 1ch;
+	border: 1px solid #0d0;
+	max-width: 110ch;
+	white-space: normal;
+}
+.panel pre { margin: 0 0 0.5em; font: inherit; color: #0d0; white-space: pre-wrap; }
+.panel fieldset { border: 0; border-top: 1px dotted #555; margin: 0.4em 0 0; padding: 0.2em 0 0; }
+.panel legend { color: #ddd; padding-right: 1ch; }
+.panel label { display: inline-block; min-width: 16ch; margin-right: 1ch; cursor: pointer; }
+.panel input[type=checkbox] { accent-color: #0d0; vertical-align: middle; margin: 0 0.3ch 0 0; }
+
+/* ---- the table */
+#grid {
+	border-collapse: collapse;
+	border-spacing: 0;
+	margin: 0;
+	line-height: 1em;
+}
+#grid th, #grid td {
+	padding: 0.1em 0 0.1em 1ch;
+	text-align: right;
+	white-space: nowrap;
+	font-weight: normal;
+}
+#grid th.glue, #grid td.glue { padding-left: 0; }
+#grid th:first-child, #grid td:first-child { padding-left: 0; padding-right: 0.5ch; }
+
+/* sticky header row and sticky subnet column */
+#grid thead th {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: black;
+	padding-top: 0.25em;
+	padding-bottom: 0.25em;
+	vertical-align: bottom;
+}
+#grid td:first-child, #grid th:first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	background: black;
+}
+#grid thead th:first-child { z-index: 3; }
+#grid th.sorted a { color: black; background: #0f0; }
+#grid th.c-generic a[title], #grid th.c-extra a[title] { color: #0b0; }
+#grid th.sep, #grid td.sep { border-left: 1px dotted #555; padding-left: 1ch; }
+
+#grid tbody tr { cursor: crosshair; scroll-margin-top: 3em; }
+#grid td > a { color: #0f0; }
+#grid td > a[href^="#"] { text-decoration: none; font-weight: normal; }
+
+/* bands of five rows, as on dtaostats.io */
+#grid tbody tr:nth-child(10n+1) td,
+#grid tbody tr:nth-child(10n+2) td,
+#grid tbody tr:nth-child(10n+3) td,
+#grid tbody tr:nth-child(10n+4) td,
+#grid tbody tr:nth-child(10n+5) td { background: #333; }
+
+#grid tbody tr.highlight td { background: #444 !important; }
+#grid tbody tr.highlight td:first-child { box-shadow: inset 2px 0 #0f0; }
+#grid tbody tr.uw td:nth-child(1) a { text-decoration: underline dotted #888; }
+
+#grid tbody tr:hover td, #grid tbody tr:hover td *,
+#grid tbody tr:target td, #grid tbody tr:target td > a {
+	color: black !important;
+	background: #0f0 !important;
+}
+
+/* values that changed with the last refresh flash once */
+@keyframes flash { from { background: #0a0; color: black; } to { } }
+#grid td.chg { animation: flash 2.5s ease-out 1; }
+
+/* ---- footer */
+footer { margin-top: 0.2em; }
+.disclaimer {
+	margin: 0;
+	max-width: 160ch;
+	white-space: pre-line;
+	line-height: 1.25em;
+}
+.cursor { animation: blink 1s steps(1) infinite; color: #0d0; }
+@keyframes blink { 50% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+	.cursor, #grid td.chg { animation: none; }
+}
+
+/* ---- small screens: wrap the prompt lines, smaller font */
+@media (max-width: 760px) {
+	body { font-size: 8pt; padding: 0.5em; min-width: calc(100vw - 1em); }
+	.line { white-space: pre-wrap; }
+	.cmdline { flex-wrap: wrap; }
+	#filter { width: 100%; max-width: 60ch; }
+	.disclaimer { max-width: 95vw; }
+}
