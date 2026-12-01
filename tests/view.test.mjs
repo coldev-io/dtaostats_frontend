@@ -51,3 +51,9 @@ test('CSV export keeps full precision', () => {
   const csv = toCsv([p.row(93)], cols);
   assert.equal(csv, 'sn,price,underwater\n93,0.013990395367347717,false\n');
 });
+
+test('CSV export neutralises spreadsheet formulas in text', () => {
+  const cols = [{ id: 'x' }, { id: 'y' }];
+  const rows = [{ _v: { x: '=HYPERLINK("x")', y: -1.5 } }];
+  assert.equal(toCsv(rows, cols), 'x,y\n"\'=HYPERLINK(""x"")",-1.5\n');
+});

@@ -72,11 +72,15 @@ export function summaryText(meta, rows, shownRows) {
   return text;
 }
 
-/** Visible rows/columns as CSV with full precision (raw values, not display text). */
+/**
+ * Visible rows/columns as CSV with full precision (raw values, not display
+ * text). Text that a spreadsheet would run as a formula is prefixed with '.
+ */
 export function toCsv(rows, cols) {
   const q = (v) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = v === null || v === undefined ? '' : String(v);
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const head = cols.map((c) => q(c.id)).join(',');
   return [head, ...rows.map((r) => cols.map((c) => q(r._v[c.id])).join(','))].join('\n') + '\n';
