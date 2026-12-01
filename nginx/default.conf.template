@@ -68,6 +68,7 @@ server {
         proxy_set_header Accept-Encoding "";
 
         proxy_cache dtaostats;
+        proxy_cache_key $uri; # ignore query strings: ?nocache=... must not bypass the cache
         proxy_cache_valid 200 ${DTAOSTATS_CACHE_SECONDS}s;
         proxy_cache_lock on;
         proxy_cache_revalidate on;
@@ -78,8 +79,12 @@ server {
         proxy_hide_header Expires;
         proxy_hide_header Set-Cookie;
 
+        # add_header here replaces the server-level ones, so repeat them
         add_header X-Cache-Status $upstream_cache_status always;
         add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
     }
 
     # the per-column pages of dtaostats.io (priced.html, apyu.html, ...) keep
