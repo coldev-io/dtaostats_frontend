@@ -135,7 +135,7 @@ body.loading #refresh-in::after { content: " ..."; }
 #grid td.warn { color: #fb0; }
 
 #grid tbody tr:hover td, #grid tbody tr:hover td *,
-#grid tbody tr:target td, #grid tbody tr:target td > a {
+#grid tbody tr.target td, #grid tbody tr.target td > a {
 	color: black !important;
 	background: #0f0 !important;
 }

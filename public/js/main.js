@@ -180,6 +180,7 @@ function render() {
 
   $('head').innerHTML = headerHtml(cols, app.state.sort, hrefFor);
   $('body').innerHTML = bodyHtml(shown, cols, app.ctx, app.changed);
+  markTarget();
   $('summary').textContent = summaryText(meta, rows, shown);
   $('count').textContent = `${shown.length}/${rows.length} subnets`;
   const sortCol = app.columns.find((c) => c.id === app.state.sort.key);
@@ -188,6 +189,16 @@ function render() {
   $('filter').classList.toggle('problem', errors.length > 0);
   renderStatus();
   if (!$('colpicker').hidden) renderColumnPicker();
+}
+
+/**
+ * Rows are rendered after the page loaded, so the browser's :target never
+ * matches a #snNN link opened from outside; mirror it with a class.
+ */
+function markTarget() {
+  document.querySelectorAll('#body tr.target').forEach((tr) => tr.classList.remove('target'));
+  const m = /^#sn(\d+)$/.exec(location.hash);
+  if (m) document.getElementById(`sn${m[1]}`)?.classList.add('target');
 }
 
 function renderStatus() {
@@ -335,6 +346,8 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !app.paused && app.cfg.refreshSeconds && Date.now() >= app.nextRefreshAt) refresh();
   });
+
+  window.addEventListener('hashchange', markTarget);
 
   window.addEventListener('storage', (e) => {
     if (e.key !== PIN_KEY) return;
