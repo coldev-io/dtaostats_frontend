@@ -2,7 +2,7 @@
 // for the same snapshot (see the reference rows quoted in the comments).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoDecimals, buildColumns, legacySort, prepareRows } from '../public/js/columns.js';
+import { autoDecimals, buildColumns, changedCells, legacySort, prepareRows } from '../public/js/columns.js';
 import { DEFAULTS } from '../public/js/config.js';
 import { deregInfo, eqPrice } from '../public/js/derive.js';
 import { pipeline } from './helpers.mjs';
@@ -106,4 +106,17 @@ test('legacy page names map to sort states', () => {
   assert.deepEqual(legacySort('/bratiod.html'), { key: 'burn_ratio', dir: 'asc' });
   assert.equal(legacySort('/index.html'), null);
   assert.equal(legacySort('/'), null);
+});
+
+test('changedCells finds values whose display text changed', () => {
+  const before = pipeline();
+  const after = pipeline();
+  const r = after.row(93);
+  r.tao_in += 0.001; // 21666.4439 -> 21666.4449: same text at one decimal
+  r.alpha_in += 1000;
+  prepareRows(after.rows, after.columns, after.ctx);
+  const changed = changedCells(before.rows, after.rows, after.columns);
+  assert.ok(!changed.has('93:tao_in'));
+  assert.ok(changed.has('93:alpha_in'));
+  assert.ok(![...changed].some((k) => !k.startsWith('93:')));
 });

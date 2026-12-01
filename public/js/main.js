@@ -2,7 +2,7 @@
 
 import { loadConfig } from './config.js';
 import { loadSources, mergeDatasets } from './data.js';
-import { buildColumns, legacySort, prepareRows } from './columns.js';
+import { buildColumns, changedCells, legacySort, prepareRows } from './columns.js';
 import { deregInfo } from './derive.js';
 import { dateUtc, duration, esc } from './format.js';
 import { createLogger } from './log.js';
@@ -96,16 +96,8 @@ function ingest(ds) {
   const typeIssues = prepareRows(ds.rows, columns, app.ctx);
   reportSchema(ds, missing, unknown, typeIssues);
 
-  app.changed = new Set();
-  if (prev) {
-    const old = new Map(prev.rows.map((r) => [r.sn, r]));
-    for (const r of ds.rows) {
-      const o = old.get(r.sn);
-      if (!o) continue;
-      for (const c of columns) if (o._t?.[c.id] !== undefined && o._t[c.id] !== r._t[c.id]) app.changed.add(`${r.sn}:${c.id}`);
-    }
-    setTimeout(() => { app.changed.clear(); }, 4000);
-  }
+  app.changed = prev ? changedCells(prev.rows, ds.rows, columns) : new Set();
+  if (app.changed.size) setTimeout(() => { app.changed.clear(); }, 4000);
   app.data = ds;
   app.columns = columns;
   if (!app.defaults.sort) initDefaults();

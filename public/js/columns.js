@@ -197,3 +197,17 @@ export function prepareRows(rows, columns, ctx) {
   }
   return typeIssues;
 }
+
+/** Cells whose display text differs between two prepared snapshots, as "sn:column" keys. */
+export function changedCells(prevRows, rows, columns) {
+  const old = new Map(prevRows.map((r) => [r.sn, r]));
+  const changed = new Set();
+  for (const r of rows) {
+    const o = old.get(r.sn);
+    if (!o) continue;
+    for (const c of columns) {
+      if (o._t[c.id] !== undefined && o._t[c.id] !== r._t[c.id]) changed.add(`${r.sn}:${c.id}`);
+    }
+  }
+  return changed;
+}
