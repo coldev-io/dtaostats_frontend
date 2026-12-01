@@ -132,8 +132,11 @@ function genericColumn(key, rows) {
   let fmt = auto;
   if (bool) fmt = (v) => (v ? 'yes' : '');
   else if (decimals !== null) fmt = (v) => (isNum(v) ? fixed(v, decimals) : auto(v));
+  // a data field may share its name with a built-in column (e.g. "age"):
+  // give it its own id so the two never overwrite each other
+  const id = KNOWN_IDS.has(key) ? `field:${key}` : key;
   return {
-    id: key, label: key, title: `${key}: field from the data file without a description in this frontend yet`,
+    id, label: key, title: `${key}: field from the data file without a description in this frontend yet`,
     src: [key], group: 'generic', bool, available: true, fmt,
   };
 }
@@ -198,14 +201,20 @@ export function prepareRows(rows, columns, ctx) {
   return typeIssues;
 }
 
-/** Cells whose display text differs between two prepared snapshots, as "sn:column" keys. */
-export function changedCells(prevRows, rows, columns) {
+/**
+ * Cells whose display text differs between two prepared snapshots, as
+ * "sn:column" keys. Columns without data in the previous snapshot are skipped:
+ * a column that appears is not a change of every one of its cells.
+ */
+export function changedCells(prevRows, rows, columns, prevColumns = columns) {
   const old = new Map(prevRows.map((r) => [r.sn, r]));
+  const before = new Set(prevColumns.filter((c) => c.available).map((c) => c.id));
+  const compared = columns.filter((c) => c.available && before.has(c.id));
   const changed = new Set();
   for (const r of rows) {
     const o = old.get(r.sn);
     if (!o) continue;
-    for (const c of columns) {
+    for (const c of compared) {
       if (o._t[c.id] !== undefined && o._t[c.id] !== r._t[c.id]) changed.add(`${r.sn}:${c.id}`);
     }
   }

@@ -120,3 +120,21 @@ test('changedCells finds values whose display text changed', () => {
   assert.ok(changed.has('93:alpha_in'));
   assert.ok(![...changed].some((k) => !k.startsWith('93:')));
 });
+
+test('a data field named like a built-in column gets its own id', () => {
+  const p = pipeline();
+  p.row(93).age = 'raw';
+  const { columns } = buildColumns(p.rows, p.ctx);
+  prepareRows(p.rows, columns, p.ctx);
+  assert.equal(columns.filter((c) => c.id === 'age').length, 1);
+  assert.ok(columns.some((c) => c.id === 'field:age' && c.label === 'age'));
+  assert.equal(p.row(93)._t.age, '592'); // derived age is intact
+  assert.equal(p.row(93)._t['field:age'], 'raw');
+});
+
+test('a column that appears is not reported as changed cells', () => {
+  const before = pipeline({ csv: false });
+  const after = pipeline();
+  const changed = changedCells(before.rows, after.rows, after.columns, before.columns);
+  assert.ok(![...changed].some((k) => k.endsWith(':dpy')));
+});

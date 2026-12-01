@@ -71,3 +71,10 @@ test('command line reflects the sort', () => {
   assert.equal(commandLine(def, def, 'est_yield'), 'python tokenomics.py --step 20');
   assert.equal(commandLine({ key: 'tao_in', dir: 'desc' }, def, 'tao_in'), 'python tokenomics.py --step 20 --sort tao_in --reverse');
 });
+
+test('object prototype names are not flags, empty values are errors', () => {
+  const p = pipeline();
+  assert.deepEqual(run(p, '__proto__').errors, ['unknown filter term "__proto__"']);
+  assert.deepEqual(run(p, 'constructor').errors, ['unknown filter term "constructor"']);
+  assert.deepEqual(run(p, 'apy>').errors, ['"apy>" needs a number (no space after >)']);
+});
