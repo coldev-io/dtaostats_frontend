@@ -17,7 +17,7 @@ const NARROW = window.matchMedia('(max-width: 760px)');
 
 const app = {
   cfg: null,
-  data: null, // { meta, rows, time }
+  data: null, // { meta, rows, time, signature }
   columns: [],
   ctx: null,
   state: { sort: null, q: '', hide: [] },

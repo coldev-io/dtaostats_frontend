@@ -16,10 +16,8 @@ export function createLogger(sink = console) {
     info: (key, msg) => emit('info', key, msg),
     warn: (key, msg) => emit('warn', key, msg),
     error: (key, msg) => emit('error', key, msg),
-    clear(key) {
-      const had = seen.delete(key);
-      return had;
-    },
+    /** Forget a key so its next message is printed again; true if it was set. */
+    clear: (key) => seen.delete(key),
     has: (key) => seen.has(key),
   };
 }
