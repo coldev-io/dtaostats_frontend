@@ -16,7 +16,7 @@
 <div class="line"><b id="clock">loading ...</b> <span id="age" class="dim"></span></div>
 <div class="line cmdline"><label for="filter" class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# <span id="cmd">python tokenomics.py --step 20</span> | grep </label><input id="filter" type="search" autocomplete="off" spellcheck="false" placeholder="93  1-10  apy>100  underwater  !immune   (press /)" aria-describedby="filter-error"><span id="filter-error" class="problem" aria-live="polite"></span></div>
 <div class="line bar dim" id="bar"><span id="count"></span> · <span id="refresh-in"></span> <button type="button" data-act="refresh" title="reload the data now (r)">[r]efresh</button> <button type="button" data-act="pause" id="pause" title="pause/resume auto-refresh (p)">[p]ause</button> <button type="button" data-act="columns" title="choose columns (c)">[c]olumns</button> <button type="button" data-act="export" title="download the rows and columns shown, full precision (e)">[e]xport csv</button> <button type="button" data-act="help" title="help (?)">[?] help</button></div>
-<div id="status" class="line problem" role="status" hidden></div>
+<div id="status" class="line" role="status" hidden></div>
 <div id="colpicker" class="panel" hidden>
 <div class="line">presets: <button type="button" data-preset="classic">[classic]</button> <button type="button" data-preset="compact">[compact]</button> <button type="button" data-preset="all">[all]</button> <button type="button" data-act="columns">[close]</button></div>
 <div id="colpicker-list"></div>
@@ -39,11 +39,11 @@ FILTER  (terms are combined with AND; prefix ! negates a term)
 MARKERS
     now   next subnet in line for deregistration (lowest m.price, not immune)
     💀    unfavorable dereg logic; +  not ready for takeover
-    row highlighted: pinned by you (click a row to pin, kept in this browser)
+    row highlighted: pinned by you (click a row, or * on a focused row; kept in this browser)
 
 KEYS
     /  filter    Esc  clear    r  refresh    p  pause    c  columns
-    e  export    ?  this help
+    e  export    *  pin focused row    ?  this help
 
 Hover a header or a value for its explanation. Prices are in mτ/α (milli-TAO per alpha).
 Data refreshes automatically; changed values flash briefly.</pre>
