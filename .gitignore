@@ -1,0 +1,5 @@
+# local data files (mounted into the container, or copied for `python3 -m http.server`)
+/data/*
+!/data/.gitkeep
+/public/dtaostats.json
+/public/dtaostats.csv
