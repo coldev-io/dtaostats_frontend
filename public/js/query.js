@@ -107,7 +107,7 @@ export function sortRows(rows, key, dir) {
 /** Read view state from location.search (falls back to the legacy page name). */
 export function decodeState(search, legacy = null) {
   const p = new URLSearchParams(search);
-  const state = { sort: null, q: p.get('q') || '', hide: null, show: [] };
+  const state = { sort: null, q: p.get('q') || '', hide: null };
   const key = p.get('sort');
   if (key) state.sort = { key, dir: p.get('dir') === 'desc' ? 'desc' : 'asc' };
   else if (legacy) state.sort = legacy;

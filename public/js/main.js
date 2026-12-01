@@ -109,6 +109,11 @@ function ingest(ds) {
   app.data = ds;
   app.columns = columns;
   if (!app.defaults.sort) initDefaults();
+  else if (app.state.hide === app.defaults.hide) {
+    // untouched default column set: keep it in sync with columns that appeared
+    app.defaults.hide = defaultHidden();
+    app.state.hide = app.defaults.hide;
+  }
   render();
   if (!prev && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
 }
@@ -130,7 +135,7 @@ function reportSchema(ds, missing, unknown, typeIssues) {
 function initDefaults() {
   const avail = (k) => app.columns.some((c) => c.id === k && c.available);
   app.defaults.sort = app.cfg.defaultSort.find((s) => avail(s.key)) || { key: 'sn', dir: 'asc' };
-  app.defaults.hide = NARROW.matches ? app.columns.filter((c) => !COMPACT.includes(c.id)).map((c) => c.id) : [];
+  app.defaults.hide = defaultHidden();
   const fromUrl = decodeState(location.search, legacySort(location.pathname));
   if (fromUrl.sort && !app.columns.some((c) => c.id === fromUrl.sort.key)) {
     log.warn('url:sort', `unknown sort column "${fromUrl.sort.key}" in URL; using default`);
@@ -143,6 +148,11 @@ function initDefaults() {
   };
   $('filter').value = app.state.q;
   syncUrl();
+}
+
+/** Phones start with the compact preset, larger screens with every column. */
+function defaultHidden() {
+  return NARROW.matches ? app.columns.filter((c) => !COMPACT.includes(c.id)).map((c) => c.id) : [];
 }
 
 function hrefFor(sort) {
