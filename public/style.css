@@ -131,7 +131,8 @@ body.loading #refresh-in::after { content: " ..."; }
 
 #grid tbody tr.highlight td { background: #444 !important; }
 #grid tbody tr.highlight td:first-child { box-shadow: inset 2px 0 #0f0; }
-#grid tbody tr.uw td:nth-child(1) a { text-decoration: underline dotted #888; }
+#grid tbody tr.now td, #grid tbody tr.now td > a { color: red; } /* next to be deregistered */
+#grid td.warn { color: #fb0; }
 
 #grid tbody tr:hover td, #grid tbody tr:hover td *,
 #grid tbody tr:target td, #grid tbody tr:target td > a {
@@ -160,7 +161,7 @@ footer { margin-top: 0.2em; }
 
 /* ---- small screens: wrap the prompt lines, smaller font */
 @media (max-width: 760px) {
-	body { font-size: 8pt; padding: 0.5em; min-width: calc(100vw - 1em); }
+	body { font-size: 8pt; padding: 0.5em; width: auto; min-width: 0; }
 	.line { white-space: pre-wrap; }
 	.cmdline { flex-wrap: wrap; }
 	#filter { width: 100%; max-width: 60ch; }
