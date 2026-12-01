@@ -161,8 +161,9 @@ export async function loadSources(urls, { fetchImpl = fetch, timeoutMs = 20000 }
       const text = await res.text();
       const dataset = parseBody(url, res.headers.get('content-type'), text);
       if (!dataset.rows.length) throw new Error('no subnets in file');
-      const lm = Date.parse(res.headers.get('last-modified') || '');
-      return { url, dataset, lastModified: Number.isNaN(lm) ? null : lm / 1000 };
+      const lmHeader = res.headers.get('last-modified') || '';
+      const lm = Date.parse(lmHeader);
+      return { url, dataset, lastModified: Number.isNaN(lm) ? null : lm / 1000, version: res.headers.get('etag') || lmHeader };
     } catch (e) {
       return { url, error: e.name === 'AbortError' ? `timeout after ${timeoutMs / 1000}s` : e.message };
     } finally {

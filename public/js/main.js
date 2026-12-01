@@ -29,6 +29,7 @@ const app = {
   failures: 0,
   timer: 0,
   loading: false,
+  partial: false,
   lastError: '',
 };
 
@@ -50,36 +51,45 @@ async function refresh() {
   clearTimeout(app.timer);
   app.loading = true;
   document.body.classList.add('loading');
-  const { ok, failed } = await loadSources(app.cfg.sources);
-  app.loading = false;
-  document.body.classList.remove('loading');
-  for (const f of failed) log.warn(`src:${f.url}`, `could not load ${f.url}: ${f.error}`);
-  for (const o of ok) if (log.clear(`src:${o.url}`)) log.info(`src-ok:${o.url}`, `${o.url} loads again`);
-
-  if (ok.length) {
-    // keep the configured precedence order (sources[0] wins on conflicts)
-    ok.sort((a, b) => app.cfg.sources.indexOf(a.url) - app.cfg.sources.indexOf(b.url));
-    const merged = mergeDatasets(ok);
-    for (const n of merged.notes) log[n.level](n.key, n.msg);
-    if (!merged.notes.length) ok.forEach((o) => log.clear(`mismatch:${o.url}`));
-    const time = typeof merged.meta.time === 'number' ? merged.meta.time : Math.max(0, ...ok.map((o) => o.lastModified || 0)) || null;
-    ingest({ ...merged, time });
-    app.failures = 0;
-    app.lastError = '';
-  } else {
-    app.failures++;
+  try {
+    const { ok, failed } = await loadSources(app.cfg.sources);
+    for (const f of failed) log.warn(`src:${f.url}`, `could not load ${f.url}: ${f.error}`);
+    for (const o of ok) if (log.clear(`src:${o.url}`)) log.info(`src-ok:${o.url}`, `${o.url} loads again`);
     app.lastError = failed.map((f) => `${f.url}: ${f.error}`).join('; ');
+    app.partial = ok.length > 0 && failed.length > 0;
+    if (ok.length) {
+      // keep the configured precedence order (sources[0] wins on conflicts)
+      ok.sort((a, b) => app.cfg.sources.indexOf(a.url) - app.cfg.sources.indexOf(b.url));
+      const merged = mergeDatasets(ok);
+      for (const n of merged.notes) log[n.level](n.key, n.msg);
+      if (!merged.notes.length) ok.forEach((o) => log.clear(`mismatch:${o.url}`));
+      const time = typeof merged.meta.time === 'number' ? merged.meta.time : Math.max(0, ...ok.map((o) => o.lastModified || 0)) || null;
+      // what was merged, and in which version: a source that recovers or
+      // re-syncs within the same block must still trigger a re-render
+      const signature = [merged.meta.block, time, ...ok.map((o) => `${o.url}@${o.version}`), ...merged.notes.map((n) => n.key)].join('|');
+      ingest({ ...merged, time, signature });
+      app.failures = 0;
+    } else app.failures++;
+  } catch (e) {
+    // never let one bad snapshot stop the refresh loop
+    app.failures++;
+    app.lastError = `unexpected error: ${e.message}`;
+    log.error('exception', `${e.message}\n${e.stack || ''}`);
+  } finally {
+    app.loading = false;
+    document.body.classList.remove('loading');
+    schedule();
+    renderStatus();
   }
-  schedule();
-  renderStatus();
 }
 
 function schedule() {
   clearTimeout(app.timer);
   const base = app.cfg.refreshSeconds;
-  if (!base || app.paused) { app.nextRefreshAt = 0; return; }
-  // back off on repeated failures: 1x, 2x, 4x ... capped at 10 minutes
-  const delay = Math.min(base * 2 ** Math.min(app.failures, 6), 600) * 1000;
+  if (!(base > 0) || app.paused) { app.nextRefreshAt = 0; return; }
+  // back off on repeated failures: 1x, 2x, 4x ... (the backoff, not the base interval, stops at 10 minutes)
+  const backoff = app.failures ? Math.min(base * 2 ** Math.min(app.failures, 6), Math.max(base, 600)) : base;
+  const delay = Math.max(5, backoff) * 1000;
   app.nextRefreshAt = Date.now() + delay;
   app.timer = setTimeout(() => { if (!document.hidden) refresh(); }, delay);
 }
@@ -87,17 +97,16 @@ function schedule() {
 /** Take a freshly loaded dataset: derive, validate, remember changes, render. */
 function ingest(ds) {
   const prev = app.data;
-  if (prev && prev.meta.block === ds.meta.block && prev.time === ds.time && prev.rows.length === ds.rows.length) {
-    return; // unchanged snapshot (typically a 304): nothing to do
-  }
+  if (prev && prev.signature === ds.signature) return; // unchanged (typically 304s): nothing to do
   const dereg = deregInfo(ds.rows, ds.meta, app.cfg);
   app.ctx = { cfg: app.cfg, dereg, pinned: app.pinned };
   const { columns, missing, unknown } = buildColumns(ds.rows, app.ctx);
   const typeIssues = prepareRows(ds.rows, columns, app.ctx);
   reportSchema(ds, missing, unknown, typeIssues);
 
-  app.changed = prev ? changedCells(prev.rows, ds.rows, columns) : new Set();
-  if (app.changed.size) setTimeout(() => { app.changed.clear(); }, 4000);
+  const changed = prev ? changedCells(prev.rows, ds.rows, columns, app.columns) : new Set();
+  app.changed = changed;
+  if (changed.size) setTimeout(() => { if (app.changed === changed) app.changed = new Set(); }, 4000);
   app.data = ds;
   app.columns = columns;
   if (!app.defaults.sort) initDefaults();
@@ -129,8 +138,8 @@ function initDefaults() {
   app.defaults.sort = app.cfg.defaultSort.find((s) => avail(s.key)) || { key: 'sn', dir: 'asc' };
   app.defaults.hide = defaultHidden();
   const fromUrl = decodeState(location.search, legacySort(location.pathname));
-  if (fromUrl.sort && !app.columns.some((c) => c.id === fromUrl.sort.key)) {
-    log.warn('url:sort', `unknown sort column "${fromUrl.sort.key}" in URL; using default`);
+  if (fromUrl.sort && !avail(fromUrl.sort.key)) {
+    log.warn('url:sort', `sort column "${fromUrl.sort.key}" from the URL has no data; using the default sort`);
     fromUrl.sort = null;
   }
   app.state = {
@@ -169,8 +178,17 @@ function visibleColumns() {
   return app.columns.filter((c) => c.available && (!hide.has(c.id) || c.id === 'sn'));
 }
 
+/** innerHTML re-renders replace focused controls: remember which one had focus. */
+function focusKey() {
+  const el = document.activeElement;
+  if (el?.dataset?.sort) return `[data-sort="${CSS.escape(el.dataset.sort)}"]`;
+  if (el?.dataset?.col) return `[data-col="${CSS.escape(el.dataset.col)}"]`;
+  return null;
+}
+
 function render() {
   if (!app.data) return;
+  const refocus = focusKey();
   const { rows, meta } = app.data;
   const cols = visibleColumns();
   const { predicates, errors } = parseFilter(app.state.q, app.columns);
@@ -189,6 +207,7 @@ function render() {
   $('filter').classList.toggle('problem', errors.length > 0);
   renderStatus();
   if (!$('colpicker').hidden) renderColumnPicker();
+  if (refocus) document.querySelector(refocus)?.focus();
 }
 
 /**
@@ -222,7 +241,11 @@ function renderStatus() {
   $('pause').textContent = app.paused ? '[p]lay' : '[p]ause';
   const status = $('status');
   if (app.lastError) {
-    status.textContent = `error: ${app.lastError}${app.data ? ' - showing the last good data' : ''}`;
+    status.textContent = app.partial
+      ? `warning: ${app.lastError} - showing the other source(s) only`
+      : `error: ${app.lastError}${app.data ? ' - showing the last good data' : ''}`;
+    status.classList.toggle('problem', !app.partial);
+    status.classList.toggle('warn', app.partial);
     status.hidden = false;
   } else status.hidden = true;
 }
@@ -267,6 +290,21 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/** Pin/unpin the subnet of a table row (kept in localStorage). */
+function togglePin(tr) {
+  const sn = Number(tr.dataset.sn);
+  if (app.pinned.has(sn)) app.pinned.delete(sn); else app.pinned.add(sn);
+  tr.classList.toggle('highlight', app.pinned.has(sn));
+  savePins();
+  if (/\bpinned\b/.test(app.state.q)) render();
+}
+
+/** Keyboard pinning: the row holding the focus (e.g. a tabbed-to link), else the #snNN row. */
+function pinFocusedRow() {
+  const tr = document.activeElement?.closest?.('#body tr') || document.querySelector('#body tr.target');
+  if (tr) togglePin(tr);
+}
+
 function togglePause() {
   app.paused = !app.paused;
   if (app.paused) { clearTimeout(app.timer); app.nextRefreshAt = 0; } else refresh();
@@ -303,13 +341,7 @@ function bindEvents() {
     }
     // click on a row (outside links, not while selecting text) pins it
     const tr = e.target.closest('#body tr');
-    if (tr && !e.target.closest('a') && !String(window.getSelection())) {
-      const sn = Number(tr.dataset.sn);
-      if (app.pinned.has(sn)) app.pinned.delete(sn); else app.pinned.add(sn);
-      tr.classList.toggle('highlight', app.pinned.has(sn));
-      savePins();
-      if (/\bpinned\b/.test(app.state.q)) render();
-    }
+    if (tr && !e.target.closest('a') && !String(window.getSelection())) togglePin(tr);
   });
 
   $('colpicker-list').addEventListener('change', (e) => {
@@ -339,7 +371,7 @@ function bindEvents() {
       return;
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    const keys = { '/': () => $('filter').focus(), r: ACTIONS.refresh, p: ACTIONS.pause, c: ACTIONS.columns, e: ACTIONS.export, '?': ACTIONS.help };
+    const keys = { '/': () => $('filter').focus(), r: ACTIONS.refresh, p: ACTIONS.pause, c: ACTIONS.columns, e: ACTIONS.export, '?': ACTIONS.help, '*': pinFocusedRow };
     if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
   });
 
