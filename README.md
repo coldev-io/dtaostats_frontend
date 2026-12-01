@@ -69,10 +69,10 @@ console warning.
 | --- | --- |
 | sort | click a header (ascending), click again (descending) |
 | filter | type after `\| grep` or press `/`; terms are AND-ed, `!` negates |
-| pin a subnet | click its row; pins stay in this browser; filter `pinned` shows only them |
+| pin a subnet | click its row (or `*` with focus in the row); pins stay in this browser; filter `pinned` shows only them |
 | columns | `[c]olumns`: presets *classic* (the original page), *compact*, *all* |
 | export | `[e]xport csv`: the rows and columns shown, full precision |
-| keys | `/` filter, `Esc` clear, `r` refresh, `p` pause, `c` columns, `e` export, `?` help |
+| keys | `/` filter, `Esc` clear, `r` refresh, `p` pause, `c` columns, `e` export, `*` pin, `?` help |
 
 Filter terms:
 
