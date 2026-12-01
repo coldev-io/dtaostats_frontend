@@ -4,7 +4,7 @@ import { loadConfig } from './config.js';
 import { loadSources, mergeDatasets } from './data.js';
 import { buildColumns, legacySort, prepareRows } from './columns.js';
 import { deregInfo } from './derive.js';
-import { dateUtc, duration } from './format.js';
+import { dateUtc, duration, esc } from './format.js';
 import { createLogger } from './log.js';
 import { applyFilter, commandLine, decodeState, encodeState, parseFilter, sortRows } from './query.js';
 import { bodyHtml, headerHtml, summaryText, toCsv } from './view.js';
@@ -28,6 +28,7 @@ const app = {
   nextRefreshAt: 0,
   failures: 0,
   timer: 0,
+  loading: false,
   lastError: '',
 };
 
@@ -45,9 +46,12 @@ function savePins() {
 // ---------------------------------------------------------------- data
 
 async function refresh() {
+  if (app.loading) return;
   clearTimeout(app.timer);
+  app.loading = true;
   document.body.classList.add('loading');
   const { ok, failed } = await loadSources(app.cfg.sources);
+  app.loading = false;
   document.body.classList.remove('loading');
   for (const f of failed) log.warn(`src:${f.url}`, `could not load ${f.url}: ${f.error}`);
   for (const o of ok) if (log.clear(`src:${o.url}`)) log.info(`src-ok:${o.url}`, `${o.url} loads again`);
@@ -187,7 +191,13 @@ function render() {
 function renderStatus() {
   const now = Date.now() / 1000;
   const t = app.data?.time;
-  $('clock').textContent = t ? dateUtc(t) : (app.data ? 'time unknown' : 'loading ...');
+  let clock = 'loading ...';
+  if (t) clock = dateUtc(t);
+  else if (app.data) clock = 'time unknown';
+  else if (app.lastError) clock = 'no data';
+  $('clock').textContent = clock;
+  $('clock').classList.toggle('problem', !app.data && Boolean(app.lastError));
+  if (!app.data) $('count').textContent = 'no subnets';
   const age = t ? now - t : null;
   const stale = age !== null && age > app.cfg.staleSeconds;
   $('age').textContent = age !== null ? `(data ${duration(age)} old${stale ? ', stale' : ''})` : '';
@@ -210,15 +220,12 @@ function renderColumnPicker() {
   const html = Object.entries(groups).map(([g, title]) => {
     const items = app.columns.filter((c) => c.group === g && c.id !== 'sn').map((c) => {
       const dis = c.available ? '' : ' disabled';
-      return `<label title="${escAttr(c.title)}"><input type="checkbox" data-col="${escAttr(c.id)}"${!hide.has(c.id) && c.available ? ' checked' : ''}${dis}> ${escText(c.label)}${c.available ? '' : ' (no data)'}</label>`;
+      return `<label title="${esc(c.title)}"><input type="checkbox" data-col="${esc(c.id)}"${!hide.has(c.id) && c.available ? ' checked' : ''}${dis}> ${esc(c.label)}${c.available ? '' : ' (no data)'}</label>`;
     });
     return items.length ? `<fieldset><legend>${title}</legend>${items.join('')}</fieldset>` : '';
   }).join('');
   $('colpicker-list').innerHTML = html;
 }
-
-const escText = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const escAttr = (s) => escText(s).replace(/"/g, '&quot;');
 
 // ---------------------------------------------------------------- actions
 
