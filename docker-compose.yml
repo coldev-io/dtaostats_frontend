@@ -1,0 +1,38 @@
+# dtaostats frontend: static files served by the official nginx image.
+#
+#   docker compose up -d            -> http://localhost:8080
+#   docker compose run --rm test    -> unit tests (official node image, no npm packages)
+#
+# Settings come from the environment or a .env file (see .env.example).
+
+services:
+  web:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - "${DTAOSTATS_PORT:-8080}:80"
+    environment:
+      DTAOSTATS_UPSTREAM: ${DTAOSTATS_UPSTREAM:-https://dtaostats.io}
+      DTAOSTATS_CACHE_SECONDS: ${DTAOSTATS_CACHE_SECONDS:-20}
+      DTAOSTATS_REFRESH_SECONDS: ${DTAOSTATS_REFRESH_SECONDS:-60}
+      DTAOSTATS_STALE_SECONDS: ${DTAOSTATS_STALE_SECONDS:-600}
+      NGINX_RESOLVER: ${NGINX_RESOLVER:-127.0.0.11}
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # put dtaostats.json / dtaostats.csv here (e.g. written by the backend)
+      # to serve them instead of the upstream copy
+      - ${DTAOSTATS_DATA_DIR:-./data}:/data:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  test:
+    image: node:lts-alpine
+    profiles: ["test"]
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+    command: ["node", "--test", "tests/*.test.mjs"]
