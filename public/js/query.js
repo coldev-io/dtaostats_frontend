@@ -46,16 +46,16 @@ export function parseFilter(text, columns) {
     if (/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(term)) {
       const ranges = term.split(',').map((p) => p.split('-').map(Number));
       pred = (r) => ranges.some(([a, b = a]) => r.sn >= a && r.sn <= b);
-    } else if (FLAGS[term.toLowerCase()]) {
+    } else if (Object.hasOwn(FLAGS, term.toLowerCase())) {
       pred = FLAGS[term.toLowerCase()];
     } else {
       const op = OPS.find((o) => term.includes(o) && term.indexOf(o) > 0);
       if (op) {
         const [name, valueText] = [term.slice(0, term.indexOf(op)), term.slice(term.indexOf(op) + op.length)];
         const col = findColumn(columns, name);
-        const value = Number(valueText.replace(/%$/, ''));
+        const value = valueText.trim() === '' ? NaN : Number(valueText.replace(/%$/, ''));
         if (!col) errors.push(`unknown column "${name}"`);
-        else if (!Number.isFinite(value)) errors.push(`"${valueText}" is not a number`);
+        else if (!Number.isFinite(value)) errors.push(valueText ? `"${valueText}" is not a number` : `"${raw}" needs a number (no space after ${op})`);
         else {
           const scale = col.scale ?? 1;
           pred = (r) => {
