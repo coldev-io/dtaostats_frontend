@@ -90,7 +90,7 @@ const KNOWN = [
   },
   {
     id: 'underwater', label: 'uw', title: 'underwater: α debt exceeds α bought back by the chain (backend flag "underwater")', group: 'extra', src: ['underwater'],
-    fmt: (v) => (v ? 'yes' : ''), bool: true,
+    fmt: (v) => (v ? 'yes' : ''), bool: true, cls: (r) => (r._v.underwater === true ? 'warn' : ''),
   },
 ];
 
