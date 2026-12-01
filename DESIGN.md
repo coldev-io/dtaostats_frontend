@@ -61,7 +61,7 @@ three sortable headers (`d/`, `w/`, `4w drop`); `DPY WPY FPY APY` likewise.
 
 The backend updates about every two minutes; the page polls every 60 s (config)
 with revalidation, so an unchanged file costs a 304 and an unchanged snapshot
-does not re-render. Polling stops while the tab is hidden and resumes at once
+does not re-render (a source that recovers within the same block does). Polling stops while the tab is hidden and resumes at once
 when it is visible again. Failures back off exponentially (to 10 min) and the
 last good data stays on screen with a red status line. Data older than 10 min
 turns the timestamp red. Values that changed since the previous snapshot flash
@@ -96,6 +96,7 @@ once; sort, filter, scroll position and pins are kept.
   not fill the back button); default values are left out to keep links short.
   The command line above the table mirrors it (`--sort tao_in --reverse`).
 - Pins are personal, so they stay in `localStorage` and are not part of the URL.
+  Re-renders keep keyboard focus on the control that had it.
 - On phones the compact column preset is the default; the page scrolls
   sideways with the subnet column pinned.
 
