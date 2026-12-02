@@ -98,9 +98,12 @@ ratios, burn breakdown).
 
 For a backend author, the frontend understands:
 
-- per subnet: the fields of today's `dtaostats.json` and `dtaostats.csv`, plus
-  `moving_price` (enables the `m.price` column and the `now` dereg marker),
-  `dereg_rank`, `immune`;
+- per subnet: the fields of today's `dtaostats.json` and `dtaostats.csv`
+  (also under their unit-less JSON names such as `yield_per_day`), plus
+  `moving_price` (enables `m.price`) and the dereg fields `dereg_rank`,
+  `immune`, `immune_days_left`, `dereg_unfavorable` (💀), `takeover_possible`
+  (`+`), `age_days`. Without them the dereg markers are inferred from
+  `registered_at` with rules read off dtaostats.io;
 - any other per-subnet field: shown as a generic column (numbers get one
   precision per column, booleans show `yes`);
 - top-level totals, printed in the original's wording on the summary line:

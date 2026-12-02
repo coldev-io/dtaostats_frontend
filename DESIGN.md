@@ -45,12 +45,15 @@ three sortable headers (`d/`, `w/`, `4w drop`); `DPY WPY FPY APY` likewise.
   functions of JSON fields are derived (equilibrium price, low%, liquidation
   ratio, burn%); the equilibrium formula matches the CSV's `eq_price` to 1e-9.
 - The frontend does not model tokenomics. Derivations only recombine fields the
-  backend provides. The dereg markers come from `registered_at` with rules read
-  off the reference page (60-day immunity, 💀 for registrations from block
-  8.4M, `+` below one year, equilibrium trades under 5 τ shown as "roughly
-  equal"); they are config values, and backend fields (`dereg_rank`, `immune`)
-  take precedence. The data files have no moving price yet, so `m.price` and
-  the `now` marker appear as soon as a backend writes `moving_price`.
+  backend provides. The dereg column uses the backend's chain-derived fields
+  when present (`dereg_unfavorable` for 💀, `takeover_possible` for `+`,
+  `immune` / `immune_days_left`, `age_days`, `dereg_rank`, top-level
+  `dereg_next`). Only for data without them, such as today's dtaostats.json,
+  does it fall back to rules read off the reference page (60-day immunity, 💀
+  for registrations from block 8.4M, `+` below one year), and the console says
+  which rules were inferred. Equilibrium trades under 5 τ are shown as "roughly
+  equal", as on the reference. `m.price` and the `now` marker appear as soon
+  as a backend writes `moving_price` (the Python backend does).
 - Unknown fields become generic columns, opt-in (one precision per column so decimals
   line up), unknown top-level scalars go into the summary line. Part 2 can add
   fields without touching the frontend. Alternative JSON layouts

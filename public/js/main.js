@@ -3,7 +3,7 @@
 import { loadConfig } from './config.js';
 import { loadSources, mergeDatasets } from './data.js';
 import { buildColumns, changedCells, legacySort, prepareRows } from './columns.js';
-import { deregInfo } from './derive.js';
+import { deregInfo, inferredDeregRules } from './derive.js';
 import { dateUtc, duration, esc } from './format.js';
 import { createLogger } from './log.js';
 import { applyFilter, commandLine, decodeState, encodeState, parseFilter, sortRows } from './query.js';
@@ -125,6 +125,8 @@ function reportSchema(ds, missing, unknown, typeIssues) {
   if (missing.length) {
     log.warn('missing', `${missing.length} column(s) of dtaostats.io have no data and are hidden: ${missing.map((c) => `${c.label} (${(c.src || []).join('|') || 'derived'})`).join(', ')}`);
   }
+  const inferred = inferredDeregRules(ds.rows);
+  if (inferred.length) log.info('dereg', `dereg column: no backend field for ${inferred.join(', ')}; using the rules inferred from dtaostats.io (see config.js)`);
   if (unknown.length) log.info('unknown', `${unknown.length} field(s) without a description, shown as generic columns: ${unknown.join(', ')}`);
   for (const [id, sns] of typeIssues) {
     log.warn(`type:${id}`, `column "${id}" has non-numeric values for ${sns.length} subnet(s) (sn ${sns.slice(0, 5).join(', ')}${sns.length > 5 ? ', ...' : ''}); shown blank`);

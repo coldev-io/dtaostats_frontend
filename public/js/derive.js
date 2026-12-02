@@ -49,43 +49,74 @@ export function eqTrade(row, minTao = 5) {
     : { action: 'buying', alpha: a - alphaAfter, tao: taoAfter - t, price: p };
 }
 
+/** Per-subnet backend fields that replace an inferred dereg rule, by rule. */
+const DEREG_FIELDS = {
+  age: 'age_days',
+  immunity: 'immune_days_left',
+  unfavorable: 'dereg_unfavorable',
+  takeover: 'takeover_possible',
+  order: 'dereg_rank',
+};
+
+/**
+ * Rules the data does not decide itself, so deregInfo falls back to the
+ * inferred ones for them (reported once in the console).
+ */
+export function inferredDeregRules(rows) {
+  return Object.entries(DEREG_FIELDS)
+    .filter(([, key]) => !rows.some((r) => r[key] !== null && r[key] !== undefined && typeof r[key] !== 'string'))
+    .map(([rule]) => rule);
+}
+
 /**
  * Deregistration context per subnet, keyed by sn:
- *   ageDays, immuneDaysLeft (0 when not immune), marker ('💀' | '+' | ''),
- *   markerTitle, rank (position in dereg order, 1 = next), now (rank === 1).
+ *   ageDays, immuneDaysLeft (0 when not immune), immune, marker ('💀' | '+' | ''),
+ *   markerTitle, rank (position in dereg order, 1 = next), now (next to go).
  *
- * Rules reproduce the reference page (verified on its snapshot):
- * - immunity: NetworkImmunityPeriod after registration (immunityBlocks);
+ * Backend fields decide when present: age_days, immune / immune_days_left,
+ * dereg_unfavorable (💀), takeover_possible (+), dereg_rank and the top-level
+ * dereg_next. For data without them (the original dtaostats.json) the rules
+ * read off the reference page are the fallback (verified on its snapshot):
+ * - immunity: NetworkImmunityPeriod after registration (cfg.immunityBlocks);
  * - 💀 "UNFAVORABLE DEREG LOGIC": registered at/after cfg.unfavorableFromBlock;
  * - +  "not ready for takeover": younger than cfg.takeoverDays;
  * - dereg order: non-immune subnets by ascending moving price ("m.price").
- * Backend fields `dereg_rank` / `immune` override the derivation if present.
  */
 export function deregInfo(rows, meta, cfg) {
   const block = isNum(meta.block) ? meta.block : null;
   const perDay = 86400 / cfg.blockSeconds;
+  const bool = (v) => (typeof v === 'boolean' ? v : null);
   const info = new Map();
   for (const r of rows) {
     const reg = isNum(r.registered_at) ? r.registered_at : null;
-    const ageDays = block !== null && reg !== null ? (block - reg) / perDay : null;
-    const immuneLeft = ageDays !== null ? Math.max(0, cfg.immunityBlocks / perDay - ageDays) : null;
-    const immune = typeof r.immune === 'boolean' ? r.immune : immuneLeft !== null && immuneLeft > 0;
+    let ageDays = null;
+    if (isNum(r.age_days)) ageDays = r.age_days;
+    else if (block !== null && reg !== null) ageDays = (block - reg) / perDay;
+    let immuneLeft = null;
+    if (isNum(r.immune_days_left)) immuneLeft = r.immune_days_left;
+    else if (ageDays !== null) immuneLeft = Math.max(0, cfg.immunityBlocks / perDay - ageDays);
+    const immune = bool(r.immune) ?? (immuneLeft !== null && immuneLeft > 0);
+    const unfavorable = bool(r.dereg_unfavorable) ?? (reg !== null && isNum(cfg.unfavorableFromBlock) && reg >= cfg.unfavorableFromBlock);
+    const young = bool(r.takeover_possible) !== null ? !r.takeover_possible : ageDays !== null && ageDays < cfg.takeoverDays;
     let marker = '';
     let markerTitle = '';
-    if (reg !== null && isNum(cfg.unfavorableFromBlock) && reg >= cfg.unfavorableFromBlock) {
+    if (unfavorable) {
       marker = '💀';
       markerTitle = `UNFAVORABLE DEREG LOGIC - DO NOT TOUCH (${immune && immuneLeft ? `${immuneLeft.toFixed(1)} days of immunity left` : 'not immune'})`;
-    } else if (ageDays !== null && ageDays < cfg.takeoverDays) {
+    } else if (young) {
       marker = '+';
-      markerTitle = `${ageDays.toFixed(1)} days old, not ready for takeover`;
+      markerTitle = ageDays !== null ? `${ageDays.toFixed(1)} days old, not ready for takeover` : 'not ready for takeover';
     }
-    info.set(r.sn, { ageDays, immuneDaysLeft: immune ? immuneLeft ?? null : 0, immune, marker, markerTitle, rank: null, now: false });
+    info.set(r.sn, { ageDays, immuneDaysLeft: immune ? immuneLeft : 0, immune, marker, markerTitle, rank: null, now: false });
   }
   const explicit = rows.filter((r) => isNum(r.dereg_rank));
   const order = explicit.length
     ? explicit.sort((x, y) => x.dereg_rank - y.dereg_rank)
     : rows.filter((r) => !info.get(r.sn).immune && isNum(pick(r, cfg.movingPriceKeys)))
       .sort((x, y) => pick(x, cfg.movingPriceKeys) - pick(y, cfg.movingPriceKeys));
-  order.forEach((r, i) => { const d = info.get(r.sn); d.rank = i + 1; d.now = i === 0; });
+  order.forEach((r, i) => { info.get(r.sn).rank = explicit.length ? r.dereg_rank : i + 1; });
+  // the backend may name the next subnet directly (possibly one not listed yet)
+  const next = isNum(meta.dereg_next) ? meta.dereg_next : order[0]?.sn;
+  if (info.has(next)) info.get(next).now = true;
   return info;
 }
