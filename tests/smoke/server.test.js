@@ -334,6 +334,14 @@ test("the start script takes a plain http(s) address as the live source and refu
     for (const url of ["dtaostats.io", "ftp://dtaostats.io", "https://", "file:///etc/passwd"]) {
         assert.deepEqual(settle(url), { ...off, note: "DATA_URL does not start with http:// or https://" }, url);
     }
+    // an address that can never answer is not called the live source in the start line
+    for (const url of ["https://:", "https://.", "http://-x", "https://:8000/out", "http://_"]) {
+        assert.deepEqual(settle(url), { ...off, note: "DATA_URL names no host" }, url);
+    }
+    for (const url of ["http://http://x", "https://host//out", "https:////host"]) {
+        assert.deepEqual(settle(url), { ...off, note: "DATA_URL holds a second //" }, url);
+    }
+    assert.equal(settle("http://0.0.0.0:8000").address, "http://0.0.0.0:8000"); // a host may start with a digit
     for (const url of ["https://a b", "https://x;}", 'https://x"', "https://x$y", "https://user:pw@host", "https://x\ny", "https://x?a=b", "https://x'"]) {
         assert.deepEqual(settle(url), { ...off, note: "DATA_URL holds a character that is not allowed" }, JSON.stringify(url));
     }

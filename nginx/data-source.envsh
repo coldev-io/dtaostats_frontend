@@ -18,7 +18,9 @@ DATA_NOTE=""
 case "$DATA_URL" in
     "") DATA_NOTE="DATA_URL is empty" ;;
     *[!A-Za-z0-9._~:/%+-]*) DATA_NOTE="DATA_URL holds a character that is not allowed" ;;
-    http://?* | https://?*) ;;
+    http://*//* | https://*//*) DATA_NOTE="DATA_URL holds a second //" ;;
+    http://[A-Za-z0-9]* | https://[A-Za-z0-9]*) ;;
+    http://?* | https://?*) DATA_NOTE="DATA_URL names no host" ;;
     *) DATA_NOTE="DATA_URL does not start with http:// or https://" ;;
 esac
 
