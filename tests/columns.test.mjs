@@ -106,6 +106,7 @@ test('legacy page names map to sort states', () => {
   assert.deepEqual(legacySort('/apyu.html'), { key: 'apy', dir: 'desc' });
   assert.deepEqual(legacySort('/dtaostats/est_yieldd.html'), { key: 'est_yield', dir: 'asc' });
   assert.deepEqual(legacySort('/bratiod.html'), { key: 'burn_ratio', dir: 'asc' });
+  assert.deepEqual(legacySort('/mpriced.html'), { key: 'dereg', dir: 'asc' });
   assert.equal(legacySort('/index.html'), null);
   assert.equal(legacySort('/'), null);
 });
