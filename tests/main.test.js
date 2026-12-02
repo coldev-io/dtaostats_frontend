@@ -1,0 +1,291 @@
+// The page's own script, site/js/main.js, run against a stand-in page (page.js): what it draws at start, when it
+// asks its server again, what a click, a key and a touch do, and what it says when the server fails.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DEFAULT_SORT } from "../site/js/columns.js";
+import { utcDate } from "../site/js/format.js";
+import { join, readJson } from "../site/js/load.js";
+import { STALE_SECONDS } from "../site/js/status.js";
+import { highlighted, order, sortOf, summary } from "../site/js/table.js";
+import { ORIGIN, open } from "./page.js";
+import { read } from "./sample.js";
+
+const JSON_TEXT = read("../sample/dtaostats.json");
+const PERIOD = 60_000; // the README's "once a minute", in ms
+
+/** The sample's JSON as a later run of its writer leaves it: `blocks` blocks on. */
+function later(blocks) {
+    const doc = JSON.parse(JSON_TEXT);
+    return JSON.stringify({ ...doc, time: doc.time + 12 * blocks, block: doc.block + blocks });
+}
+/** What the page has of a JSON alone. */
+const data = (text) => join(readJson(text));
+const FIRST = data(JSON_TEXT);
+
+/**
+ * The page's server with a JSON in its data folder and no CSV. It answers as nginx does: with its clock, the
+ * source and a tag, and with a 304 when the page names the tag it has. Setting `down` makes it unreachable.
+ */
+function server() {
+    const it = { text: JSON_TEXT, now: (Math.ceil(FIRST.time) + 5) * 1000, down: "", requests: [] };
+    it.answer = async (name, options) => {
+        it.requests.push(name);
+        if (it.down) throw new TypeError(it.down);
+        const headers = { "Date": new Date(it.now).toUTCString(), "X-Data-Source": "folder" };
+        if (name !== "dtaostats.json") return new Response("", { status: 404, headers });
+        headers.ETag = `"${JSON.parse(it.text).block}"`;
+        if (options.headers["If-None-Match"] === headers.ETag) return new Response(null, { status: 304, headers });
+        return new Response(it.text, { headers });
+    };
+    return it;
+}
+
+/** A minute passes and the page's timer fires. Resolves when the page is done with what that started. */
+async function minute(page) {
+    page.clock.ms += PERIOD;
+    page.timers[0].run();
+    await page.settled();
+}
+
+const ids = (page) => page.rows().map((tr) => tr.id);
+const named = (subnets) => subnets.map((s) => `sn${s.netuid}`);
+const picked = (page) => page.rows().filter((tr) => tr.className.split(" ").includes("picked")).map((tr) => tr.id);
+const links = (element) => element.querySelectorAll("a");
+// Two elements are compared with ===. assert.equal would print both trees when they are not one.
+
+test("the page draws the table its address names, the date line, the line under the table and the links to its two files", async () => {
+    const files = server();
+    const page = await open("/", files.answer);
+    assert.deepEqual(files.requests, ["dtaostats.json", "dtaostats.csv"]);
+    assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
+    assert.ok(links(page.head).length > 0);
+    assert.equal(page.byId("date").textContent, utcDate(FIRST.time));
+    assert.equal(page.byId("date").title, `block ${FIRST.block}, ${FIRST.subnets.length} subnets, read from dtaostats.json of the data folder`);
+    assert.equal(page.byId("status").textContent, "");
+    assert.equal(page.byId("summary").textContent, summary(FIRST));
+    assert.deepEqual(links(page.byId("disclaimer")).map((a) => a.textContent), [`${ORIGIN}/dtaostats.csv`, `${ORIGIN}/dtaostats.json`]);
+    assert.deepEqual(picked(page), []);
+    // one line in the console for the data set
+    assert.equal(page.said.length, 1);
+    assert.match(page.said[0], /^dtaostats: block \d+, \d+ subnets, read from dtaostats\.json of the data folder, in \d+ ms$/);
+
+    const other = await open("/priceu.html#sn72", server().answer);
+    assert.deepEqual(ids(other), named(order(FIRST, sortOf("/priceu.html"))));
+    assert.notDeepEqual(ids(other), ids(page));
+    assert.deepEqual(picked(other), ["sn72"]);
+    assert.deepEqual(other.rows().filter((tr) => tr.scrolled).map((tr) => tr.id), ["sn72"]); // the picked row is brought into view
+
+    // a file that does not say when it was written: no date and a word about it, not a wrong date
+    const timeless = server();
+    timeless.text = JSON.stringify({ ...JSON.parse(JSON_TEXT), time: undefined });
+    const undated = await open("/", timeless.answer);
+    assert.equal(undated.rows().length, FIRST.subnets.length);
+    assert.equal(undated.byId("date").textContent, "");
+    assert.equal(undated.byId("status").textContent, "  the data does not say when it was written");
+});
+
+test("a row is highlighted as on the whole page, with and without a filter", async () => {
+    const page = await open("/priced.html", server().answer);
+    const sort = sortOf("/priced.html");
+    const rows = order(FIRST, sort);
+    const marks = highlighted(rows, sort, FIRST);
+    const lit = () => page.rows().filter((tr) => tr.className.split(" ").includes("highlight")).map((tr) => tr.id);
+    assert.ok(marks.size > 0 && marks.size < rows.length);
+    assert.deepEqual(lit(), named(rows.filter((s) => marks.has(s))));
+    // alone in the table a row keeps the look it has on the whole page: being first there does not mark it
+    const alone = (s) => {
+        page.byId("filter").value = String(s.netuid);
+        page.byId("filter").fire("input");
+        assert.deepEqual(ids(page), named([s]));
+        return lit();
+    };
+    assert.deepEqual(alone(rows.find((s) => !marks.has(s))), []);
+    const marked = rows.findLast((s) => marks.has(s));
+    assert.deepEqual(alone(marked), named([marked]));
+});
+
+test("the page asks its server once a minute, not while its tab is hidden, and at once when the tab is shown again after a while", async () => {
+    const files = server();
+    const page = await open("/", files.answer);
+    assert.deepEqual(page.timers.map((timer) => timer.ms), [PERIOD]);
+    const [first] = page.rows();
+
+    await minute(page);
+    assert.deepEqual(files.requests.slice(2), ["dtaostats.json", "dtaostats.csv"]);
+    assert.ok(page.rows()[0] === first, "a file that did not change is not drawn again");
+    assert.equal(page.said.length, 1, "and not logged again");
+
+    // hidden: the timer goes on, the page does not ask
+    page.document.hidden = true;
+    page.clock.ms += 5 * PERIOD;
+    const asked = files.requests.length;
+    page.timers[0].run();
+    assert.equal(files.requests.length, asked);
+    // shown again: it asks at once, both files
+    page.document.hidden = false;
+    page.document.fire("visibilitychange");
+    assert.equal(files.requests.length, asked + 2);
+    await page.settled();
+    // shown again a moment after it asked: not once more
+    page.clock.ms += PERIOD / 3;
+    page.document.fire("visibilitychange");
+    assert.equal(files.requests.length, asked + 2);
+});
+
+test("new data is drawn without moving the keyboard off its link, and it waits while text on the page is selected", async () => {
+    const files = server();
+    const page = await open("/", files.answer);
+    const link = links(page.byId("sn72"))[0];
+    link.focus();
+
+    files.text = later(10);
+    await minute(page);
+    assert.equal(page.byId("date").textContent, utcDate(data(later(10)).time));
+    assert.equal(page.byId("summary").textContent, summary(data(later(10))));
+    assert.equal(page.said.length, 2);
+    assert.ok(links(page.byId("sn72"))[0] !== link, "the row is a new one");
+    assert.ok(page.document.activeElement === links(page.byId("sn72"))[0], "its link has the keyboard");
+
+    // text is selected: the table stays as it is ...
+    page.selection.isCollapsed = false;
+    files.text = later(20);
+    const [row] = page.rows();
+    await minute(page);
+    assert.ok(page.rows()[0] === row, "the table is the one that was there");
+    assert.equal(page.byId("date").textContent, utcDate(data(later(10)).time));
+    page.document.fire("selectionchange"); // the selection changes and is still one
+    assert.ok(page.rows()[0] === row, "the table is the one that was there");
+    // ... until nothing is selected any more
+    page.selection.isCollapsed = true;
+    page.document.fire("selectionchange");
+    assert.ok(page.rows()[0] !== row, "the table is drawn anew");
+    assert.equal(page.byId("date").textContent, utcDate(data(later(20)).time));
+    // a caret that moves while nothing waits draws nothing
+    const [drawn] = page.rows();
+    page.document.fire("selectionchange");
+    assert.ok(page.rows()[0] === drawn, "nothing is drawn");
+});
+
+test("a plain click on a column name sorts in place and puts that page's name in the address; any other click is left to the browser", async () => {
+    const page = await open("/#sn72", server().answer);
+    const link = (href) => links(page.head).find((a) => a.href === href);
+    const at = links(page.head).indexOf(link("priced.html"));
+    assert.notDeepEqual(order(FIRST, sortOf("/priced.html")), order(FIRST, DEFAULT_SORT));
+
+    assert.ok(link("priced.html").fire("click", { button: 0 }).defaultPrevented);
+    assert.deepEqual(page.pushed, ["/priced.html#sn72"]); // the picked row stays in the address
+    assert.deepEqual(ids(page), named(order(FIRST, sortOf("/priced.html"))));
+    assert.deepEqual(picked(page), ["sn72"]);
+    // the keyboard stays on that column's link, which is a new element and now leads to the other direction
+    assert.ok(page.document.activeElement === links(page.head)[at], "the keyboard is on the new link of the column");
+    assert.equal(page.document.activeElement.href, "priceu.html");
+
+    for (const how of [{ button: 1 }, { button: 0, ctrlKey: true }, { button: 0, metaKey: true }, { button: 0, shiftKey: true }, { button: 0, altKey: true }]) {
+        assert.ok(!link("tao_ind.html").fire("click", how).defaultPrevented, JSON.stringify(how));
+    }
+    assert.ok(!page.head.children[0].fire("click", { button: 0 }).defaultPrevented); // a click beside the links
+    assert.deepEqual(page.pushed, ["/priced.html#sn72"]);
+    assert.deepEqual(ids(page), named(order(FIRST, sortOf("/priced.html"))));
+
+    page.go("/#sn72", "popstate"); // Back
+    assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
+    page.go("/#sn1", "hashchange"); // a click on a subnet number
+    assert.deepEqual(picked(page), ["sn1"]);
+});
+
+test("a key typed anywhere goes to the last prompt, the table follows what the prompt holds, and Esc shows every row again", async () => {
+    const files = server();
+    const page = await open("/", files.answer);
+    const filter = page.byId("filter");
+    const key = (name, more = {}) => page.document.activeElement.fire("keydown", { key: name, ...more });
+
+    // a shortcut, the space bar (it scrolls the page) and keys that write nothing stay where they are
+    for (const [name, more] of [["c", { ctrlKey: true }], ["v", { metaKey: true }], ["d", { altKey: true }], [" "], ["Tab"], ["ArrowDown"]]) {
+        key(name, more);
+        assert.ok(page.document.activeElement === page.body, name);
+    }
+    key("7");
+    assert.ok(page.document.activeElement === filter, "the prompt has the keyboard"); // the browser then writes the key into it
+    filter.value = "72 64";
+    filter.fire("input");
+    assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT).filter((s) => [64, 72].includes(s.netuid))));
+    assert.equal(ids(page).length, 2);
+
+    // new data keeps the filter
+    files.text = later(10);
+    await minute(page);
+    assert.equal(page.byId("date").textContent, utcDate(data(later(10)).time));
+    assert.equal(ids(page).length, 2);
+
+    key("Escape");
+    assert.equal(filter.value, "");
+    assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
+});
+
+test("a touch, or the keyboard reaching a link, shows the explanation in a line of its own; Esc or a touch elsewhere takes it away", async () => {
+    const page = await open("/", server().answer);
+    const tip = page.byId("tip");
+    const shown = () => (tip.hidden ? undefined : tip.textContent);
+    const link = links(page.head).find((a) => a.title);
+    const cell = page.rows().flatMap((tr) => tr.children).find((td) => td.title);
+    assert.ok(link && cell && link.title !== cell.title);
+    assert.equal(shown(), undefined);
+
+    link.fire("pointerdown", { pointerType: "mouse" }); // a mouse has the tooltip itself
+    assert.equal(shown(), undefined);
+    link.fire("pointerdown", { pointerType: "touch" });
+    assert.equal(shown(), link.title);
+    cell.fire("pointerdown", { pointerType: "pen" });
+    assert.equal(shown(), cell.title);
+    page.byId("summary").fire("pointerdown", { pointerType: "touch" }); // a touch on something without an explanation
+    assert.equal(shown(), undefined);
+
+    link.fire("focusin"); // a click with the mouse moves the focus too
+    assert.equal(shown(), undefined);
+    link.focusVisible = true; // the Tab key
+    link.fire("focusin");
+    assert.equal(shown(), link.title);
+    link.fire("keydown", { key: "Escape" });
+    assert.equal(shown(), undefined);
+});
+
+test("a refresh that fails keeps the table and says so after the date, next to the age of what the page shows", async () => {
+    const FAILED = "refresh failed (Failed to fetch), this is the last data read";
+    const files = server();
+    const page = await open("/", files.answer);
+    const [row] = page.rows();
+    const status = (of = page) => of.byId("status").textContent;
+
+    files.down = "Failed to fetch";
+    await minute(page);
+    assert.ok(page.rows()[0] === row, "the table is the one that was there");
+    assert.equal(status(), `  ${FAILED}`);
+    // The age is the server's clock at its last answer plus the time that passed on the page since: here the
+    // limit and two minutes.
+    page.clock.ms += STALE_SECONDS * 1000;
+    await minute(page);
+    assert.equal(status(), `  ${FAILED}; data is ${STALE_SECONDS / 60 + 2} minutes old`);
+
+    // the server is back with the same file: the failure is gone, the age is the server's
+    files.down = "";
+    files.now += (STALE_SECONDS + 2 * 60) * 1000;
+    await minute(page);
+    assert.ok(page.rows()[0] === row, "the table is the one that was there");
+    assert.equal(status(), `  data is ${STALE_SECONDS / 60 + 2} minutes old`);
+    files.text = later((STALE_SECONDS + 2 * 60) / 12); // a new file, as many seconds younger as the server's clock went on
+    await minute(page);
+    assert.equal(status(), "");
+    assert.equal(page.byId("date").textContent, utcDate(data(files.text).time));
+
+    // a page that got nothing yet says so, and draws the table as soon as there is one
+    const none = server();
+    none.down = "Failed to fetch";
+    const empty = await open("/", none.answer);
+    assert.equal(empty.rows().length, 0);
+    assert.equal(status(empty), "  no data: Failed to fetch");
+    none.down = "";
+    await minute(empty);
+    assert.deepEqual(ids(empty), named(order(FIRST, DEFAULT_SORT)));
+    assert.equal(status(empty), "");
+});

@@ -122,7 +122,7 @@ test("a value that is not a number draws an empty cell, whatever it holds", () =
     assert.ok(body.all("td").every((td) => !String(td.title ?? "").includes("<")));
 });
 
-test("every script of the site parses, main.js too, which no test can import without a page", () => {
+test("every script of the site parses", () => {
     const folder = new URL("../site/js/", import.meta.url);
     const names = readdirSync(folder);
     assert.ok(names.includes("main.js"));
