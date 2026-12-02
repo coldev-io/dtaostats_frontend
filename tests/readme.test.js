@@ -138,3 +138,49 @@ test("the README's tree and picture name files that are there, and the tree leav
         assert.ok(statSync(new URL(path, ROOT)).size < 400_000, `${path} is a large picture`);
     }
 });
+
+test("the README's log lines have the form the server's files give them, and its list of a line's parts is in their order", () => {
+    const block = /^## Logs\n[\s\S]+?\n```\n([^`]+)\n```$/m.exec(README)[1].split("\n");
+    const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    // A request line: the server's log format, each variable as the kind of text nginx writes for it, with the
+    // README's word for it.
+    const PARTS = {
+        time_iso8601: ["\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\+00:00", "time"],
+        status: ["\\d{3}", "status"],
+        request_method: ["[A-Z]+", "method"],
+        request_uri: ["/\\S*", "path"],
+        body_bytes_sent: ["\\d+", "bytes sent"],
+        request_time: ["\\d+\\.\\d{3}", "seconds"],
+        source: ["(?:folder|live|sample)?", "its source"],
+        upstream_cache_status: ["(?:MISS|EXPIRED|REVALIDATED|HIT|STALE)?", "what the server did about the live source"],
+    };
+    const format = /^log_format line '([^']+)';$/m.exec(read("../nginx/site.conf.template"))[1];
+    const pieces = format.split(/\$\{?(\w+)\}?/); // text, name, text, name, ..., text
+    const names = pieces.filter((piece, i) => i % 2 === 1);
+    for (const name of names) assert.ok(name in PARTS, `${name}: a log variable this test does not know`);
+    const request = new RegExp("^" + pieces.map((piece, i) => (i % 2 ? PARTS[piece][0] : literal(piece))).join("") + "$");
+
+    // The start line: what the start script prints. Where it puts a plain value ($version, an address) stands
+    // one word; where it puts a value with a default (${files:-nothing}) may stand several.
+    const script = read("../nginx/start-line.sh");
+    const echo = /^echo "([^"]+)"$/m.exec(script)[1];
+    const others = [...script.matchAll(/^ +other="([^"]+)"$/gm)].map((match) => match[1]);
+    assert.ok(echo.includes("$other") && others.length > 0);
+    const value = (name) => (name.startsWith("${") ? ".+" : "\\S+");
+    const wild = (template) => template.split(/(\$\{[^}]+\}|\$\w+)/).map((part, i) => (i % 2 ? value(part) : literal(part))).join("");
+    const starts = others.map((other) => new RegExp("^" + wild(echo.replace("$other", () => other)) + "$"));
+
+    // every line of the README's example is one of the two, or a line of nginx itself
+    const own = /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d \[(?:error|warn)\] /;
+    const kinds = block.map((line) => (starts.some((start) => start.test(line)) ? "start" : request.test(line) ? "request" : own.test(line) ? "nginx" : line));
+    assert.equal(kinds[0], "start");
+    assert.deepEqual([...new Set(kinds)].sort(), ["nginx", "request", "start"]);
+
+    const sentence = /A request line is: (.+?)\. Health checks/.exec(FLAT)[1];
+    const places = names.map((name) => sentence.indexOf(PARTS[name][1]));
+    assert.deepEqual(places, [...places].sort((a, b) => a - b), sentence);
+    assert.ok(!places.includes(-1) && new Set(places).size === names.length, sentence);
+    for (const word of PARTS.source[0].match(/[a-z]+/g)) assert.ok(sentence.includes(`\`${word}\``), word);
+    for (const word of PARTS.upstream_cache_status[0].match(/[A-Z]+/g)) assert.ok(sentence.includes(`\`${word}\``), word);
+});
