@@ -146,7 +146,7 @@ columns are α per 1000.
 | `DATA_URL` | `https://dtaostats.io` | where the two files are read from while `DATA_DIR` holds neither; empty = ask no other server |
 
 Set them in `.env` (see `.env.example`) or in front of the command. The live address stands in one place, the
-default of `DATA_URL` in `compose.yaml`; set `DATA_URL` to read from elsewhere. The image alone asks no server.
+default of `DATA_URL` in `docker-compose.yml`; set `DATA_URL` to read from elsewhere. The image alone asks no server.
 
 ## Running with the other parts
 
@@ -209,12 +209,12 @@ reaches the source and what comes back, and both fallbacks. The project name kee
 Packages: 0 direct and 0 transitive, at run time and in the tests. The tests use node's built-in test runner.
 There is no linter, because a linter would be the first package; the tests run `node --check` on every script.
 Images: nginx 1.30 for the site and node 24 for the tests only. Both are Docker Official Images, pinned by digest
-in `Dockerfile` and `compose.yaml`.
+in `Dockerfile` and `docker-compose.yml`.
 
 ## Layout
 
 ```
-compose.yaml              the service, and the two test profiles
+docker-compose.yml        the service, and the two test profiles
 Dockerfile                nginx with the site and the sample
 .env.example              the three settings and their defaults
 .dockerignore, .gitignore  keep all but nginx/, site/ and sample/ out of the image, and a local .env out of the repo

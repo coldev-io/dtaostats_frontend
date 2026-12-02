@@ -1,5 +1,5 @@
 // The README, held to the repo: each number it states is counted here from the files it describes, its settings
-// are the ones of compose.yaml, its quotes are the page's tooltips, and its tree names the files that are there.
+// are the ones of docker-compose.yml, its quotes are the page's tooltips, and its tree names the files that are there.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, statSync } from "node:fs";
@@ -65,9 +65,9 @@ test("the README's counts of tests are the tests there are", () => {
 test("the README's versions, times and constants are the ones in the files", () => {
     states(/\bnginx (\d+\.\d+\.\d+) on port\b/g, inFile("../Dockerfile", /^FROM nginx:(\d+\.\d+\.\d+)-/gm));
     states(/\bnginx (\d+\.\d+) for the site\b/g, inFile("../Dockerfile", /^FROM nginx:(\d+\.\d+)\./gm));
-    states(/\bnode (\d+) for the tests\b/g, inFile("../compose.yaml", /^ +image: node:(\d+)\./gm));
+    states(/\bnode (\d+) for the tests\b/g, inFile("../docker-compose.yml", /^ +image: node:(\d+)\./gm));
     states(/\bon port (\d+)\b/g, inFile("../Dockerfile", /^EXPOSE (\d+)$/gm));
-    states(/\blocalhost:(\d+)\b/g, inFile("../compose.yaml", /\$\{PORT:-(\d+)\}/g));
+    states(/\blocalhost:(\d+)\b/g, inFile("../docker-compose.yml", /\$\{PORT:-(\d+)\}/g));
     states(/\bCourier at ([\d.]+)pt\b/g, inFile("../site/style.css", /^ +font: ([\d.]+)pt Courier/gm));
     states(/\bolder than (\d+) minutes\b/g, STALE_SECONDS / 60);
     // "in reverse video": the warning has the two colours of the page, changed over, and no colour of its own
@@ -112,9 +112,9 @@ test("the README's versions, times and constants are the ones in the files", () 
     states(/\band (\d+) transitive\b/g, Number(existsSync(new URL("package-lock.json", ROOT)) || existsSync(new URL("node_modules", ROOT))));
 });
 
-test("the README's settings and their defaults are the ones of compose.yaml and .env.example", () => {
+test("the README's settings and their defaults are the ones of docker-compose.yml and .env.example", () => {
     const pairs = (text, pattern) => Object.fromEntries([...text.matchAll(pattern)].map((match) => [match[1], match[2]]));
-    const compose = pairs(read("../compose.yaml"), /\$\{([A-Z_]+):?-([^}]*)\}/g);
+    const compose = pairs(read("../docker-compose.yml"), /\$\{([A-Z_]+):?-([^}]*)\}/g);
     assert.ok(Object.keys(compose).length > 0);
     assert.deepEqual(pairs(README, /^\| `([A-Z_]+)` \| `([^`]*)` \|/gm), compose);
     assert.deepEqual(pairs(read("../.env.example"), /^([A-Z_]+)=(.*)$/gm), compose);

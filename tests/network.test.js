@@ -1,7 +1,7 @@
 // No test of this repo can reach another server. The unit tests run in a container without a network. The smoke
 // test runs on a network with no way out, and its server is given the stand-in as its source, not the live one.
-// The address of the live source is a default in one place, compose.yaml: the image and the page hold none.
-// These tests hold compose.yaml, the image's files and the test files to that.
+// The address of the live source is a default in one place, docker-compose.yml: the image and the page hold none.
+// These tests hold docker-compose.yml, the image's files and the test files to that.
 
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
@@ -9,9 +9,9 @@ import { test } from "node:test";
 import { read } from "./sample.js";
 
 const LIVE = "https://dtaostats.io";
-const COMPOSE = read("../compose.yaml").split("\n").filter((line) => !line.trimStart().startsWith("#"));
+const COMPOSE = read("../docker-compose.yml").split("\n").filter((line) => !line.trimStart().startsWith("#"));
 
-/** The lines under `name:` at this depth of compose.yaml, up to the next line that is no deeper. */
+/** The lines under `name:` at this depth of docker-compose.yml, up to the next line that is no deeper. */
 function under(name, depth) {
     const start = COMPOSE.indexOf(" ".repeat(depth) + name + ":");
     assert.notEqual(start, -1, name);
@@ -47,7 +47,7 @@ test("the unit tests run in a container without a network, and no test file asks
 
 test("the smoke test's network has no way out, and its server reads the stand-in, not the live source", () => {
     assert.match(under("networks", 0), /^  smoke:\n    internal: true$/m);
-    // every service of the smoke test, as compose.yaml lists them
+    // every service of the smoke test, as docker-compose.yml lists them
     const names = [...under("services", 0).matchAll(/^  ([\w-]+):$/gm)].map((match) => match[1]);
     const smokes = names.filter((name) => /^    profiles: \["smoke"\]$/m.test(service(name)));
     for (const name of ["web-test", "web-alone", "smoke"]) assert.ok(smokes.includes(name), name);
@@ -73,11 +73,11 @@ test("the smoke test's network has no way out, and its server reads the stand-in
 });
 
 test("the live source is a default in one place, and what goes into the image names no server to read from", () => {
-    // the one place is the web service of compose.yaml; .env.example shows that line, and the README names the place
+    // the one place is the web service of docker-compose.yml; .env.example shows that line, and the README names the place
     assert.equal(COMPOSE.join("\n").split(LIVE).length - 1, 1);
     assert.match(service("web"), /^      DATA_URL: "\$\{DATA_URL-https:\/\/dtaostats\.io\}"$/m);
     assert.deepEqual(read("../.env.example").match(/^DATA_URL=.*$/gm), [`DATA_URL=${LIVE}`]);
-    assert.ok(read("../README.md").replace(/\s+/g, " ").includes("the default of `DATA_URL` in `compose.yaml`"));
+    assert.ok(read("../README.md").replace(/\s+/g, " ").includes("the default of `DATA_URL` in `docker-compose.yml`"));
 
     const image = ["Dockerfile", ...below("nginx/"), ...below("site/")];
     assert.ok(image.includes("nginx/data-source.envsh") && image.includes("site/js/load.js"));

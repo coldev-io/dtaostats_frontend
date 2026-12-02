@@ -14,7 +14,7 @@ COPY site /srv/site
 COPY sample /srv/sample
 
 # The image's entrypoint writes the filled-in site.conf to /tmp and stays silent, so the log starts with our line.
-# Without DATA_URL the image asks no other server for anything; compose.yaml sets the default source.
+# Without DATA_URL the image asks no other server for anything; docker-compose.yml sets the default source.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     NGINX_ENTRYPOINT_QUIET_LOGS=1
 
