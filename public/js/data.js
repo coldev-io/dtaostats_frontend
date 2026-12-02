@@ -11,6 +11,9 @@
 export const ALIASES = {
   name: ['name', 'subnet_name'],
   price: ['trading_price', 'price'],
+  trading_price: ['trading_price'],
+  spot_price: ['price'], // tao_in / alpha_in; with trading_price it gives the pool weights
+  w2: ['w2'], // alpha weight of the pool (CSV), when the JSON prices are not there
   mprice: ['moving_price', 'mprice', 'm_price'],
   registered_at: ['registered_at'],
   low_price: ['low_price'],
@@ -165,15 +168,29 @@ function deriveAge(r, block) {
 }
 
 /**
- * The trade that moves the pool price to the equilibrium price
- * (constant-product approximation of the pool).
+ * Alpha weight w2 of the pool. The trading price is (w1/w2) * tao_in/alpha_in,
+ * so the JSON's trading_price and price give it exactly; else the CSV's w2,
+ * else an even pool.
+ */
+function alphaWeight(r) {
+  if (r.trading_price > 0 && r.spot_price > 0) return 1 / (1 + r.trading_price / r.spot_price);
+  if (r.w2 > 0 && r.w2 < 1) return r.w2;
+  return 0.5;
+}
+
+/**
+ * The trade that moves the pool's trading price to the equilibrium price, on the
+ * pool's own curve: tao^w1 * alpha^w2 stays constant (a Balancer pool; w2 = 0.5
+ * is the constant product).
  */
 function deriveEquilibriumTrade(r) {
   const { tao_in: tao, alpha_in: ain, eq_price: eq } = r;
   if (!(eq > 0 && tao > 0 && ain > 0)) return;
-  const k = tao * ain;
-  const alphaAfter = Math.sqrt(k / eq);
-  r.eq_trade = { sell: alphaAfter > ain, alpha: Math.abs(alphaAfter - ain), tao: Math.abs(tao - k / alphaAfter) };
+  const w2 = alphaWeight(r);
+  const w1 = 1 - w2;
+  const alphaAfter = (tao ** w1 * ain ** w2) / ((eq * w2) / w1) ** w1;
+  const taoAfter = (eq * alphaAfter * w2) / w1;
+  r.eq_trade = { sell: alphaAfter > ain, alpha: Math.abs(alphaAfter - ain), tao: Math.abs(tao - taoAfter) };
 }
 
 /**
