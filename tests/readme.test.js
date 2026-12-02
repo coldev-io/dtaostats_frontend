@@ -72,6 +72,11 @@ test("the README's versions, times and constants are the ones in the files", () 
     states(/\bolder than (\d+) minutes\b/g, STALE_SECONDS / 60);
     states(/\bup to (\d+) seconds for a connection\b/g, inFile("../nginx/site.conf.template", /^ +(?:resolver|proxy_connect)_timeout (\d+)s;/gm));
     states(/\band (\d+) for the answer\b/g, inFile("../nginx/site.conf.template", /^ +proxy_(?:send|read)_timeout (\d+)s;/gm));
+    // the answers of a failing source on which the server uses its last copy of the file
+    const stale = inFile("../nginx/site.conf.template", /^ +proxy_cache_use_stale ([^;]+);/gm).split(" ");
+    const kept = stale.filter((kind) => /^http\d+$/.test(kind)).map((kind) => kind.slice(4)); // "http_403" without its "_"
+    assert.ok(kept.length > 1);
+    states(/\bor answers ([\d, or]+)\. A redirect\b/g, `${kept.slice(0, -1).join(" ")} or ${kept.at(-1)}`);
     // "one a minute per file" is the life of the server's copy, "once a minute" the page's refresh
     assert.ok(FLAT.includes("at most one a minute per file") && FLAT.includes("once a minute"));
     assert.equal(inFile("../nginx/site.conf.template", /^ +proxy_cache_valid 200 (\d+)s;/gm), "60");

@@ -23,7 +23,7 @@ of these that has them:
    server sends requests to dtaostats.io**: at most one a minute per file while it answers, and none while
    nobody has the page open. Nothing about the viewer is passed on. To turn this off, set `DATA_URL=` (empty), in
    `.env` or in front of the command: `DATA_URL= docker compose up`. The server then asks no other server.
-3. **The bundled sample**, when there is no live source, or it cannot be reached and no copy of it is left.
+3. **The bundled sample**, when there is no live source, or it fails and the server has no copy it can use.
 
 The page says in red, next to the date, when it shows the sample, a last copy of a source that stopped answering,
 or data older than 10 minutes. The picture above is the sample, so it carries that note.
@@ -188,7 +188,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-75 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+76 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` needs a browser: it is only parsed.
@@ -239,12 +239,12 @@ LICENSE, coldev.json, submit_work.py  come with the repository this one starts f
 
 ## Known limits
 
-- `m.price` and `dereg` are empty with today's two files, the two `m.price` pages have nothing to sort by, and
-  the line under the table stops after the locked share: emission, root selling, burn and the increase of locked
-  τ are in neither file.
+- With today's two files `m.price` and `dereg` are empty, the two `m.price` pages have nothing to sort by, and
+  the line under the table ends at the locked share: emission, root selling, burn and locked-τ growth are missing.
 - The date line shows the JSON's `time`; dtaostats.io prints the start of its run there, about a minute earlier.
 - The `+` mark and the days in the skull tooltip need both files: the block number and `registered_at`.
 - The filter knows numbers only until the data has names.
 - While the live source fails, the server asks it again at each refresh of an open page, once a minute for
-  every open page and file. With no copy left, the page waits as long as the server does: up to 3 seconds for a
-  connection and 5 for the answer.
+  every open page and file, and the page waits as long as the server does: up to 3 seconds for a connection and
+  5 for the answer. The server uses its last copy when the source cannot be reached, is too slow, or answers 403,
+  404, 429, 500, 502, 503 or 504. A redirect or another error code gives the sample, also when there is a copy.

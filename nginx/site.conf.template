@@ -107,11 +107,19 @@ server {
         proxy_cache_revalidate on;
         proxy_cache_lock on;
 
-        # If the source fails, the last copy is served, marked STALE. Without a copy, the bundled sample is.
-        # A redirect counts as a failure: DATA_URL must be the address that answers.
+        # If the source fails, the last copy is served, marked STALE. nginx can do that for the failures of the
+        # next line only: no connection, no answer in time, a broken answer, or one of these codes.
         proxy_cache_use_stale error timeout invalid_header http_403 http_404 http_429 http_500 http_502 http_503 http_504;
+        # Without a copy, and on any other answer that is not the file, the bundled sample is served. Such an
+        # answer is a redirect (DATA_URL must be the address that answers) or an error code: the lines below
+        # hold every code with a registered meaning but 304, which is the answer for an unchanged file, and
+        # the codes 520 to 530 of a CDN that cannot reach the source behind it.
         proxy_intercept_errors on;
-        error_page 301 302 303 307 308 400 401 403 404 410 429 500 502 503 504 = /sample$file;
+        error_page 300 301 302 303 305 306 307 308 = /sample$file;
+        error_page 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 = /sample$file;
+        error_page 421 422 423 424 425 426 428 429 431 451 = /sample$file;
+        error_page 500 501 502 503 504 505 506 507 508 510 511 = /sample$file;
+        error_page 520 521 522 523 524 525 526 527 530 = /sample$file;
     }
 
     location = /healthz {

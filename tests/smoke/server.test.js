@@ -156,7 +156,7 @@ test("with an empty data folder a file is read from the live source, and nothing
 test("when the live source fails and the server has no copy, the bundled sample is served and marked", async () => {
     const name = "/dtaostats.csv"; // never read so far, so there is no copy of it
     const sample = repo("sample/dtaostats.csv");
-    for (const answer of ["500", "404", "301"]) {
+    for (const answer of ["500", "404", "301", "418", "522"]) {
         source.answer[name] = answer;
         const tries = reached(name);
         const fallback = await ask(name);
@@ -196,6 +196,17 @@ test("when the live source fails and the server has a copy, the copy is served a
         assert.equal(stale.headers["x-cache-status"], "STALE");
         assert.equal(stale.headers["set-cookie"], undefined);
         // a failure is not remembered: while the source fails, every request for the file asks it once more
+        assert.equal(reached(name), asked + 1, answer);
+    }
+    // on a redirect, or an error code nginx keeps no copy for, the sample is served although there is a copy
+    for (const answer of ["302", "522"]) {
+        source.answer[name] = answer;
+        const asked = reached(name);
+        const fallback = await ask(name);
+        assert.equal(fallback.status, 200, answer);
+        assert.equal(fallback.body, repo(`sample${name}`), answer);
+        assert.equal(fallback.headers["x-data-source"], "sample", answer);
+        assert.equal(fallback.headers["set-cookie"], undefined);
         assert.equal(reached(name), asked + 1, answer);
     }
     // back again: a changed file replaces the copy
