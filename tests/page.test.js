@@ -81,7 +81,7 @@ test("with the moving price and the dereg mark in the data, every cell of every 
 test("from the JSON alone the cells it can fill are today's and the rest are empty", () => {
     const data = join(FROM_JSON, undefined);
     // Without registered_at the age is unknown, so the "+" of young subnets cannot be drawn.
-    const skip = (row, i) => i === M_PRICE || i === DEREG || CSV_ONLY.includes(i) || (i === MARKER && row.cells[MARKER] === "+ ");
+    const skip = (row, i) => i === M_PRICE || i === DEREG || CSV_ONLY.includes(i) || (i === MARKER && row.cells[MARKER][0] === "+");
     assert.deepEqual(differences(data, skip).wrong, []);
     for (const s of data.subnets) {
         for (const i of CSV_ONLY) assert.equal(CELLS[i].text(s, data), "");
@@ -91,7 +91,7 @@ test("from the JSON alone the cells it can fill are today's and the rest are emp
 test("from the CSV alone every cell but the moving price and the dereg mark is today's", () => {
     const data = join(undefined, FROM_CSV);
     // The CSV has no block number, so the age is unknown here too.
-    const skip = (row, i) => i === M_PRICE || i === DEREG || (i === MARKER && row.cells[MARKER] === "+ ");
+    const skip = (row, i) => i === M_PRICE || i === DEREG || (i === MARKER && row.cells[MARKER][0] === "+");
     assert.deepEqual(differences(data, skip).wrong, []);
 });
 

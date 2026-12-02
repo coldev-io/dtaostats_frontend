@@ -50,6 +50,16 @@ export function backendJson() {
     return JSON.stringify(doc);
 }
 
+/**
+ * Moving prices that order as the site's do. The page prints a moving price with three decimals and sorts by all
+ * of them, so two rows can show the same price in an order the shown digits cannot give. Here each row gets its
+ * place on the site's first m.price page as a part of its price that is too small to print.
+ */
+export function withSiteOrderOfMovingPrices(data) {
+    const place = new Map(PAGE.pages[M_PRICE_PAGES[0]].order.map((netuid, at) => [netuid, at]));
+    return { ...data, subnets: data.subnets.map((s) => ({ ...s, moving_price: s.moving_price + (place.get(s.netuid) ?? 0) * 1e-12 })) };
+}
+
 /** The data with the two values no file of today has, taken from the page: what a backend JSON will carry. */
 export function withPageOnlyValues(data) {
     const page = new Map(PAGE.rows.map((row) => [row.netuid, row]));

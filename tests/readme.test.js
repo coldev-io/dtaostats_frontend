@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
-import { CELLS, COLUMNS, SORTS } from "../site/js/columns.js";
+import { CELLS, COLUMNS, NBSP, SORTS } from "../site/js/columns.js";
 import { ageDays } from "../site/js/derive.js";
 import { STALE_SECONDS } from "../site/js/status.js";
 import { FROM_JSON, M_PRICE_PAGES, PAGE, PAIR, read } from "./sample.js";
@@ -39,10 +39,9 @@ test("the README's counts of columns, pages, rows and fixture values are the rep
     states(/\b(\d+) page names\b/g, 2 * SORTS.size);
     states(/\bAll (\d+) names\b/g, 2 * SORTS.size);
     states(/\b(\d+) sort pages\b/g, Object.keys(PAGE.pages).length);
-    // the row order is compared on every served page but the m.price pages (sort.test.js)
+    // every served page is compared line by line, the m.price pages among them (table.test.js)
     assert.ok(M_PRICE_PAGES.every((name) => name in PAGE.pages));
-    states(/\b(\d+) have the same row order\b/g, Object.keys(PAGE.pages).length - M_PRICE_PAGES.length);
-    states(/\bThe (\d+) `m\.price` pages list\b/g, M_PRICE_PAGES.length);
+    states(/\ball (\d+) rows come out byte for byte\b/g, PAGE.rows.length);
     states(/\b(\d+) rows with their\b/g, PAGE.rows.length);
     states(/\brows with their (\d+) cells\b/g, CELLS.length);
     assert.ok(PAGE.rows.every((row) => row.cells.length === CELLS.length));
@@ -102,7 +101,8 @@ test("the README's versions, times and constants are the ones in the files", () 
     // The takeover limit is not in the files. The "+" marks of the site's page bound it: it lies above the age
     // of the oldest marked row and not above the age of the youngest row without a mark.
     const age = new Map(PAIR.subnets.map((s) => [s.netuid, ageDays(s, PAIR)]));
-    const ages = (mark) => PAGE.rows.filter((row) => row.cells[1] === mark).map((row) => age.get(row.netuid));
+    // (the site writes the blanks of a mark as no-break spaces)
+    const ages = (mark) => PAGE.rows.filter((row) => row.cells[1].replaceAll(NBSP, " ") === mark).map((row) => age.get(row.netuid));
     assert.ok(ages("+ ").length > 0 && ages("  ").length > 0);
     states(/\bany limit from (\d+) to\b/g, Math.floor(Math.max(...ages("+ "))) + 1);
     states(/\bany limit from \d+ to (\d+) days\b/g, Math.floor(Math.min(...ages("  "))));

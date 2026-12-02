@@ -6,11 +6,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CELLS, COLUMNS, DEFAULT_SORT, FALLBACK_SORTS, MORE, MORE_CELLS, SORTS } from "../site/js/columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, FALLBACK_SORTS, MORE, MORE_CELLS, NBSP, SORTS } from "../site/js/columns.js";
 import { ageDays, immunityLeft, unfavorable } from "../site/js/derive.js";
 import { join, readJson } from "../site/js/load.js";
-import { drawHead, drawRows, filtered, hasMore, order, shownSort, sortOf, summary } from "../site/js/table.js";
-import { FROM_CSV, PAGE, PAGE_LINE, PAIR, backendJson, perBlock, read } from "./sample.js";
+import { drawHead, drawRows, filtered, hasMore, highlighted, order, searchOf, shownSort, sortOf, summary } from "../site/js/table.js";
+import {
+    FROM_CSV, FROM_JSON, PAGE, PAGE_LINE, PAIR, backendJson, perBlock, read, withPageOnlyValues, withSiteOrderOfMovingPrices,
+} from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
 class Element {
@@ -37,6 +39,19 @@ class Element {
     }
 }
 globalThis.document = { createElement: (tag) => new Element(tag) };
+
+/** The last argument of drawHead and drawRows: the table, in place of the lines of text. */
+const TABLE = true;
+/** The header and the rows of a page as the text view draws them: its lines. */
+function linesOf(data, sort, more = false) {
+    const [head, body] = [new Element("div"), new Element("div")];
+    const rows = order(data, sort);
+    drawHead(head, sort, more);
+    drawRows(body, rows, data, highlighted(rows, sort, data), "", more);
+    return { head, body, rows };
+}
+/** The site's line of a row of the fixture: its cells, joined. */
+const siteLine = (row) => row.cells.join("");
 
 test("the default page lists the subnets in today's order", () => {
     assert.deepEqual(order(PAIR, DEFAULT_SORT).map((s) => s.netuid), PAGE.rows.map((row) => row.netuid));
@@ -113,29 +128,119 @@ test("a backend's JSON continues the line with the amounts per block it holds, i
     assert.equal(summary({ subnets: [], ...emission }), upTo("emission").slice(summary(PAIR).length + ", ".length));
 });
 
-test("the header row spans all cells and reads as today's header line", () => {
+test("the first view is the site's own page: the header line and every row, byte for byte, on every sort page of the sample's block", () => {
+    // What no file of today carries comes from the page, as a backend's JSON will carry it: the dereg word and the
+    // moving prices. The page prints three decimals of a moving price; the digits after them are in no file and
+    // no page, so on the two m.price pages rows that print the same price take their order from the first of the two.
+    const data = withSiteOrderOfMovingPrices(withPageOnlyValues(PAIR));
+    const site = new Map(PAGE.rows.map((row) => [row.netuid, siteLine(row)]));
+    const header = PAGE.header.map((part) => part.text).join("");
+    assert.ok(header.includes(NBSP) && [...site.values()].some((line) => line.includes(NBSP))); // the site's own blanks
+    const names = Object.keys(PAGE.pages);
+    assert.ok(names.length > 30 && names.includes("mpriced.html") && names.includes("priceu.html"));
+    for (const name of names) {
+        const { head, body } = linesOf(data, sortOf(`/${name}`));
+        assert.equal(head.text, header, name);
+        assert.deepEqual(body.children.map((line) => line.text), PAGE.pages[name].order.map((netuid) => site.get(netuid)), name);
+        assert.deepEqual(body.children.map((line) => line.id), PAGE.pages[name].order.map((netuid) => `sn${netuid}`), name);
+        const lit = body.children.filter((line) => line.className === "highlight").map((line) => Number(line.id.slice(2)));
+        assert.deepEqual(lit, PAGE.pages[name].highlight, name);
+    }
+    // the default page is the site's index
+    assert.deepEqual(linesOf(data, DEFAULT_SORT).body.children.map((line) => line.text), PAGE.rows.map(siteLine));
+});
+
+test("from today's two files a line is the site's but for the two cells no file carries, which keep their place as blanks", () => {
+    const [mPrice, dereg] = [3, 4];
+    const { body } = linesOf(PAIR, DEFAULT_SORT);
+    body.children.forEach((line, at) => {
+        const cells = PAGE.rows[at].cells.map((text, i) => (i === mPrice || i === dereg ? " ".repeat(CELLS[i].width) : text));
+        assert.equal(line.text, cells.join(""), line.id);
+    });
+    // the JSON alone has fewer numbers still: every cell keeps its place, so every line is as long as the header
+    const alone = linesOf(join(FROM_JSON, undefined), DEFAULT_SORT);
+    const width = CELLS.reduce((sum, cell) => sum + cell.width, 0);
+    assert.equal(alone.head.text.length, width);
+    assert.ok(alone.body.children.every((line) => line.text.length >= width));
+    assert.ok(alone.body.children.some((line) => line.text.length === width));
+});
+
+test("each cell's width is the one the site gives it, and the columns a backend adds are as wide as their headers", () => {
+    // a row of the usual widths: its line is as long as the header line
+    const header = PAGE.header.map((part) => part.text).join("");
+    const usual = PAGE.rows.filter((row) => siteLine(row).length === header.length);
+    assert.ok(usual.length > PAGE.rows.length / 4);
+    for (const row of usual.slice(0, 5)) assert.deepEqual(CELLS.map((cell) => cell.width), row.cells.map((text) => text.length));
+    // no cell of the site is narrower than its width, and an empty one is exactly that wide
+    for (const row of PAGE.rows) {
+        row.cells.forEach((text, i) => {
+            assert.ok(text.length >= CELLS[i].width, `sn${row.netuid} cell ${i}`);
+            if (text.trim() === "") assert.equal(text.length, CELLS[i].width, `sn${row.netuid} cell ${i}`);
+        });
+    }
+    for (const column of MORE) {
+        assert.equal(column.head.join("").length, column.cells.reduce((sum, cell) => sum + cell.width, 0));
+    }
+});
+
+test("a line and its parts carry the roles of a table row and its cells, and the header says which column is sorted", () => {
+    for (const more of [false, true]) {
+        const { head, body } = linesOf(withPageOnlyValues(PAIR), sortOf("/priced.html"), more);
+        const cells = CELLS.length + (more ? MORE_CELLS.length : 0);
+        assert.ok(head.children.every((group) => group.tag === "span" && group.attributes.role === "columnheader"));
+        assert.equal(head.children.reduce((sum, group) => sum + Number(group.attributes["aria-colspan"]), 0), cells);
+        assert.deepEqual(head.children.filter((group) => group.attributes["aria-sort"]).map((group) => [group.text.trim(), group.attributes["aria-sort"]]), [["tr.price", "ascending"]]);
+        assert.equal(body.children.length, PAGE.rows.length);
+        for (const line of body.children) {
+            assert.ok(line.tag === "div" && line.attributes.role === "row", line.id);
+            assert.equal(line.children.length, cells, line.id);
+            assert.ok(line.children.every((cell) => cell.tag === "span" && cell.attributes.role === "cell"), line.id);
+        }
+    }
+});
+
+test("the links of a header lead to pages of the same view with the same columns", () => {
+    assert.deepEqual([searchOf(false, false), searchOf(true, false), searchOf(false, true), searchOf(true, true)], ["", "?sim", "?table", "?sim&table"]);
+    const pages = PAGE.header.filter((part) => part.href).map((part) => part.href);
+    for (const more of [false, true]) {
+        for (const table of [false, true]) {
+            const row = new Element(table ? "tr" : "div");
+            drawHead(row, DEFAULT_SORT, more, table);
+            assert.deepEqual(row.all("a").map((a) => a.href), pages.map((page) => page + searchOf(more, table)));
+        }
+    }
+});
+
+test("the header row of the table spans all cells and reads as today's header line", () => {
     const row = new Element("tr");
-    drawHead(row, DEFAULT_SORT);
+    drawHead(row, DEFAULT_SORT, false, TABLE);
     assert.equal(row.children.length, COLUMNS.length);
+    assert.ok(row.children.every((th) => th.tag === "th"));
     assert.equal(row.children.reduce((sum, th) => sum + th.colSpan, 0), CELLS.length);
     assert.equal(row.text, PAGE.header.map((part) => part.text).join(""));
-    assert.deepEqual(row.all("a").map((a) => [a.href, a.title, a.text]), PAGE.header.filter((part) => part.href).map((part) => [part.href, part.title, part.text]));
+    assert.deepEqual(row.all("a").map((a) => [a.href, a.title, a.text]), PAGE.header.filter((part) => part.href).map((part) => [`${part.href}?table`, part.title, part.text]));
     assert.deepEqual(row.children.map((th) => th.attributes["aria-sort"]).filter(Boolean), ["descending"]);
 });
 
-test("the rows hold today's texts, tooltips and links", () => {
-    const body = new Element("tbody");
+test("the rows of the lines of text hold today's texts, tooltips and links", () => rowsHoldTodaysPage(false));
+test("the rows of the table hold today's texts, tooltips and links", () => rowsHoldTodaysPage(TABLE));
+
+function rowsHoldTodaysPage(table) {
+    const body = new Element(table ? "tbody" : "div");
     const rows = order(PAIR, DEFAULT_SORT);
     const marked = (s, at) => at === 1 || s.netuid === 72;
-    drawRows(body, rows, PAIR, new Set(rows.filter(marked)), "sn72");
+    drawRows(body, rows, PAIR, new Set(rows.filter(marked)), "sn72", false, table);
     assert.equal(body.children.length, PAGE.rows.length);
     body.children.forEach((tr, at) => {
         const row = PAGE.rows[at];
+        assert.equal(tr.tag, table ? "tr" : "div");
         assert.equal(tr.id, `sn${row.netuid}`);
         assert.equal(tr.className, [marked(row, at) && "highlight", row.netuid === 72 && "picked"].filter(Boolean).join(" "));
         tr.children.forEach((td, i) => {
-            if (i === 3 || i === 4) assert.equal(td.text, ""); // m.price and the dereg mark are in neither file
-            else assert.ok(td.text === row.cells[i] || (td.text === "" && row.cells[i].trim() === ""), `sn${row.netuid} cell ${i}`);
+            // m.price and the dereg mark are in neither file. An empty cell is empty in the table; a line keeps its place.
+            const empty = table ? "" : " ".repeat(CELLS[i].width);
+            if (i === 3 || i === 4) assert.equal(td.text, empty);
+            else assert.ok(td.text === row.cells[i] || (td.text === empty && row.cells[i].trim() === ""), `sn${row.netuid} cell ${i}`);
         });
         const titles = [...tr.children.map((td) => td.title), ...tr.all("a").map((a) => a.title)].filter(Boolean);
         assert.deepEqual(titles.sort(), [...Object.values(row.titles), ...PAGE.yield_titles].filter(Boolean).sort());
@@ -145,7 +250,7 @@ test("the rows hold today's texts, tooltips and links", () => {
     // Two cases no row of the sample is in. A subnet without a price: its empty price cell holds no link.
     const { price, trading_price: current, w2, ...priceless } = rows[0];
     const bare = new Element("tbody");
-    drawRows(bare, [priceless], PAIR, new Set(), "");
+    drawRows(bare, [priceless], PAIR, new Set(), "", false, table);
     assert.deepEqual(bare.all("a").map((a) => a.href), [`#sn${priceless.netuid}`]);
     // The day a subnet's immunity ends: with 0 days left it is not immune, as on the m.price pages, which list
     // it from that day on.
@@ -160,12 +265,12 @@ test("the rows hold today's texts, tooltips and links", () => {
     const owed = skull.tao_in / skull.alpha_held;
     const skulls = [1, 1 - 1e-7, 1 - 1e-5].map((part) => unfavorable({ ...skull, liq_price: owed * part }));
     assert.deepEqual(skulls, [false, false, true]);
-});
+}
 
 test("one JSON in a backend's layout draws every cell of today's page, m.price and the dereg word too", () => {
     const data = join(readJson(backendJson()));
     const body = new Element("tbody");
-    drawRows(body, order(data, DEFAULT_SORT), data, new Set(), "");
+    drawRows(body, order(data, DEFAULT_SORT), data, new Set(), "", false, TABLE);
     assert.equal(body.children.length, PAGE.rows.length);
     body.children.forEach((tr, at) => {
         const row = PAGE.rows[at];
@@ -174,6 +279,8 @@ test("one JSON in a backend's layout draws every cell of today's page, m.price a
             assert.ok(td.text === row.cells[i] || (td.text === "" && row.cells[i].trim() === ""), `sn${row.netuid} cell ${i}`);
         });
     });
+    // and as lines of text, the same one JSON is the site's page, byte for byte
+    assert.deepEqual(linesOf(data, DEFAULT_SORT).body.children.map((line) => line.text), PAGE.rows.map(siteLine));
     // the two cells that today's files leave empty hold text now: a price on every row, the word on one
     assert.equal(body.children.filter((tr) => tr.children[3].text.trim() !== "").length, PAGE.rows.length);
     assert.deepEqual(body.children.filter((tr) => tr.children[4].text.trim() !== "").map((tr) => tr.id), [`sn${data.dereg_next}`]);
@@ -187,17 +294,23 @@ test("on request the table adds a backend's simulated α yields after today's co
     assert.ok(!hasMore(PAIR) && !hasMore({ subnets: [] })); // today's files hold none of it
 
     const head = new Element("tr");
-    drawHead(head, DEFAULT_SORT, true);
+    drawHead(head, DEFAULT_SORT, true, TABLE);
     assert.equal(head.children.slice(0, COLUMNS.length).map((th) => th.text).join(""), PAGE.header.map((part) => part.text).join(""));
     const added = head.children.slice(COLUMNS.length);
-    assert.deepEqual(added.map((th) => th.text), [" sim αyld d/w/4w", " +root selling", " +miner selling"]);
+    assert.deepEqual(added.map((th) => th.text.replaceAll(NBSP, " ").trim()), ["sim αyld d/w/4w", "+root selling", "+miner selling"]);
     assert.deepEqual(added.map((th) => th.colSpan), MORE.map((column) => column.cells.length));
     assert.deepEqual(added.flatMap((th) => th.all("a")), []); // these columns have no sort pages
     // the sort links lead to pages that show the added columns too
-    assert.deepEqual(head.all("a").map((a) => a.href), PAGE.header.filter((part) => part.href).map((part) => `${part.href}?sim`));
+    assert.deepEqual(head.all("a").map((a) => a.href), PAGE.header.filter((part) => part.href).map((part) => `${part.href}?sim&table`));
+
+    // as lines of text the added columns stand under their headers: a line with them is as long as its header line
+    const text = linesOf(data, DEFAULT_SORT, true);
+    assert.equal(text.head.text.length, [...CELLS, ...MORE_CELLS].reduce((sum, cell) => sum + cell.width, 0));
+    assert.deepEqual(text.body.children.map((line) => line.text.length), data.subnets.map(() => text.head.text.length));
+    assert.deepEqual(text.body.children.map((line) => line.text.slice(-18)), ["  0.3%  2.2%  8.7%", " ".repeat(18)]);
 
     const body = new Element("tbody");
-    drawRows(body, data.subnets, data, new Set(), "", true);
+    drawRows(body, data.subnets, data, new Set(), "", true, TABLE);
     const [first, second] = body.children.map((tr) => tr.children.slice(CELLS.length));
     assert.deepEqual(first.map((td) => td.text), ["  0.1%", "  1.0%", "  3.8%", "  0.2%", "  1.6%", "  6.4%", "  0.3%", "  2.2%", "  8.7%"]);
     assert.deepEqual(second.map((td) => td.text), Array(MORE_CELLS.length).fill("")); // a subnet without the group
@@ -214,17 +327,19 @@ test("on request the table adds a backend's simulated α yields after today's co
     ]);
 
     // without the request the same data draws today's cells and no more
-    const plain = new Element("tbody");
-    drawRows(plain, data.subnets, data, new Set(), "");
-    assert.deepEqual(plain.children.map((tr) => tr.children.length), data.subnets.map(() => CELLS.length));
-    const plainHead = new Element("tr");
-    drawHead(plainHead, DEFAULT_SORT);
-    assert.equal(plainHead.children.length, COLUMNS.length);
+    for (const table of [false, TABLE]) {
+        const plain = new Element("tbody");
+        drawRows(plain, data.subnets, data, new Set(), "", false, table);
+        assert.deepEqual(plain.children.map((tr) => tr.children.length), data.subnets.map(() => CELLS.length));
+        const plainHead = new Element("tr");
+        drawHead(plainHead, DEFAULT_SORT, false, table);
+        assert.equal(plainHead.children.length, COLUMNS.length);
+    }
 });
 
-test("the cells that start with a joining sign, and only those, are set against the cell before them", () => {
+test("in the table the cells that start with a joining sign, and only those, are set against the cell before them", () => {
     const body = new Element("tbody");
-    drawRows(body, PAIR.subnets, PAIR, new Set(), "");
+    drawRows(body, PAIR.subnets, PAIR, new Set(), "", false, TABLE);
     const joined = CELLS.flatMap((cell, i) => (cell.joined ? [i] : []));
     const signed = new Set();
     for (const tr of body.children) {
@@ -236,7 +351,7 @@ test("the cells that start with a joining sign, and only those, are set against 
     assert.deepEqual([...signed].sort((a, b) => a - b), joined);
     // the header of the protocol part stands against "kαheld", as on today's page
     const row = new Element("tr");
-    drawHead(row, DEFAULT_SORT);
+    drawHead(row, DEFAULT_SORT, false, TABLE);
     assert.deepEqual(row.children.filter((th) => th.className === "joined").map((th) => th.text), ["/prot"]);
 });
 
@@ -266,20 +381,23 @@ test("the filter keeps the rows that fit any word: a number its subnet, any othe
 test("a value that is not a number draws an empty cell, whatever it holds", () => {
     const hostile = '<img src=x onerror="alert(1)">';
     const data = { ...PAIR, subnets: [{ ...PAIR.subnets[0], tao_in: hostile, liq_price: hostile, yield_per_day: hostile, alpha_protocol: hostile }] };
-    const body = new Element("tbody");
-    drawRows(body, data.subnets, data, new Set(), "");
-    assert.ok(!body.text.includes("<"));
-    assert.ok(body.all("td").every((td) => !String(td.title ?? "").includes("<")));
+    for (const table of [false, TABLE]) {
+        const body = new Element("tbody");
+        drawRows(body, data.subnets, data, new Set(), "", false, table);
+        assert.ok(!body.text.includes("<"));
+        assert.equal(body.all(table ? "td" : "span").length, CELLS.length);
+        assert.ok(body.all(table ? "td" : "span").every((td) => !String(td.title ?? "").includes("<")));
+    }
 
     // a number that leaves one side of a cell without a value empties that cell, and no other
     const texts = (subnet) => {
         const row = new Element("tbody");
-        drawRows(row, [subnet], PAIR, new Set(), "");
+        drawRows(row, [subnet], PAIR, new Set(), "", false, TABLE);
         return row.children[0].children.map((td) => td.text);
     };
     const head = new Element("tr");
-    drawHead(head, DEFAULT_SORT);
-    const over = head.children.flatMap((th) => Array(th.colSpan).fill(th.text.trim()));
+    drawHead(head, DEFAULT_SORT, false, TABLE);
+    const over = head.children.flatMap((th) => Array(th.colSpan).fill(th.text.replaceAll(NBSP, " ").trim()));
     const usual = PAIR.subnets.find((s) => s.alpha_protocol > 0 && s.alpha_ratio > 0);
     const odd = texts({ ...usual, alpha_ratio: 0, alpha_protocol: Infinity }); // 1.00:Infinity and /Infinity
     const emptied = texts(usual).flatMap((text, i) => (text === odd[i] ? [] : [[over[i], odd[i]]]));
@@ -321,6 +439,10 @@ test("the page has every element its script looks up, once each, with the parts 
     // the other half of the selectors: a header row and a body in the table, the two file links in the disclaimer
     const inside = (id) => new RegExp(`<(\\w+) id="${id}"[^>]*>(.*?)</\\1>`, "s").exec(html)[2];
     assert.match(inside("subnets"), /^\s*<thead><tr><\/tr><\/thead>\s*<tbody><\/tbody>\s*$/);
+    // the lines of text: a header line and a body, with the roles of a table's parts; the table is hidden at first
+    assert.match(html, /<div id="lines" role="table">\n<div id="linehead" role="row"><\/div>\n<div id="linebody" role="rowgroup"><\/div>\n<\/div>\n<table id="subnets" hidden>/);
+    // a line keeps every blank of its text
+    assert.match(read("../site/style.css"), /\n#linehead,\n#linebody > div \{\n    white-space: pre;\n\}\n/);
     const links = [...inside("disclaimer").matchAll(/<a href="([^"]+)">/g)].map((match) => match[1]);
     assert.deepEqual(links, ["dtaostats.csv", "dtaostats.json"]);
 });

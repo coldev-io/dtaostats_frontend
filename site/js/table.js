@@ -1,5 +1,5 @@
-// The table: which rows in which order (plain functions), then the DOM for them. Data reaches the page only as
-// text nodes and as attribute values set through DOM properties, never as markup.
+// The rows: which ones in which order (plain functions), then the DOM for them, as lines of text or as a table.
+// Data reaches the page only as text nodes and as attribute values set through DOM properties, never as markup.
 
 import { CELLS, COLUMNS, DEFAULT_SORT, FALLBACK_SORTS, MORE, MORE_CELLS, SORTS } from "./columns.js";
 import { totals } from "./derive.js";
@@ -36,6 +36,12 @@ export function titleOf(sort) {
     const column = SORTS.get(sort.id);
     return `dtaostats: ${column.name ?? column.text.replace(/ +/g, " ")}, ${ascending(sort) ? "lowest" : "highest"} first`;
 }
+
+/**
+ * What a screen reader is told the rows are, as the caption of a table: how many subnets, and in which order.
+ * It is the title's words: "128 subnets by tr.price, highest first".
+ */
+export const captionOf = (sort, count) => `${count} subnets by ${titleOf(sort).replace(/^dtaostats: /, "")}`;
 
 /** The subnets of a page in its order. Rows without a value for the sorted column go last, in either direction. */
 export function order(data, sort) {
@@ -118,38 +124,60 @@ function element(tag, properties, ...children) {
 /** True when the data holds a number for any of the columns the page adds on request. */
 export const hasMore = (data) => data.subnets.some((s) => MORE_CELLS.some((cell) => cell.text(s, data) !== ""));
 
+// The page has two views of the same cells. The first is the site's own: the header and every row are lines of
+// text, character for character. The other is a table, which sets the same texts in straight columns. A line and
+// its parts carry the roles of a table row and its cells, so a screen reader reads either view as a table.
+
+/** What the address carries after the page name: `sim` with the columns of MORE, `table` in the table view. */
+export function searchOf(more, table) {
+    const words = [more && "sim", table && "table"].filter(Boolean);
+    return words.length ? `?${words.join("&")}` : "";
+}
+
+/** A line or a part of one, with its role in the table that the lines stand for. */
+function part(tag, role, properties, more = {}) {
+    const node = element(tag, properties);
+    for (const [name, value] of Object.entries({ role, ...more })) node.setAttribute(name, value);
+    return node;
+}
+
 /**
  * Fills the header row: one cell per column group, each sort link leading to its page. `more` adds the columns of
- * MORE, and the links then lead to pages that show them too (`?sim`).
+ * MORE. The links lead to pages of the same view with the same columns.
  */
-export function drawHead(row, sort, more = false) {
+export function drawHead(row, sort, more = false, table = false) {
     row.replaceChildren(...[...COLUMNS, ...(more ? MORE : [])].map((column) => {
-        const th = element("th", { colSpan: column.cells.length, className: column.cells[0].joined ? "joined" : "" });
-        for (const part of column.head) {
-            if (!part.id) th.append(part);
-            else th.append(element("a", { href: pageOf(part, sort) + (more ? "?sim" : ""), title: part.title }, part.text));
-            if (part.id === sort.id) th.setAttribute("aria-sort", ascending(sort) ? "ascending" : "descending");
-        }
-        return th;
+        const group = table
+            ? element("th", { colSpan: column.cells.length, className: column.cells[0].joined ? "joined" : "" })
+            : part("span", "columnheader", {}, { "aria-colspan": String(column.cells.length) });
+        column.head.forEach((piece) => {
+            if (!piece.id) group.append(piece);
+            else group.append(element("a", { href: pageOf(piece, sort) + searchOf(more, table), title: piece.title }, piece.text));
+            if (piece.id === sort.id) group.setAttribute("aria-sort", ascending(sort) ? "ascending" : "descending");
+        });
+        return group;
     }));
 }
 
 /**
- * Fills the table body, one row per subnet. `marked` rows are highlighted; the row named `picked` ("sn72") is the
- * picked one. `more` adds the cells of MORE to each row.
+ * Fills the body, one row per subnet. `marked` rows are highlighted; the row named `picked` ("sn72") is the picked
+ * one. `more` adds the cells of MORE to each row. A line of text keeps an empty cell's place with blanks, as the
+ * site does; in a table the cell is empty.
  */
-export function drawRows(body, rows, data, marked, picked, more = false) {
+export function drawRows(body, rows, data, marked, picked, more = false, table = false) {
     body.replaceChildren(...rows.map((s) => {
         const id = `sn${s.netuid}`;
-        const tr = element("tr", { id, className: [marked.has(s) && "highlight", id === picked && "picked"].filter(Boolean).join(" ") });
+        const look = { id, className: [marked.has(s) && "highlight", id === picked && "picked"].filter(Boolean).join(" ") };
+        const row = table ? element("tr", look) : part("div", "row", look);
         for (const cell of more ? [...CELLS, ...MORE_CELLS] : CELLS) {
             const text = cell.text(s, data);
             const title = cell.title?.(s, data) ?? "";
-            const td = element("td", { ...(title && !cell.href && { title }), ...(cell.joined && { className: "joined" }) });
-            if (cell.href && text) td.append(element("a", { href: cell.href(s, data), ...(title && { title }) }, text));
-            else td.append(text);
-            tr.append(td);
+            const tip = { ...(title && !cell.href && { title }) };
+            const box = table ? element("td", { ...tip, ...(cell.joined && { className: "joined" }) }) : part("span", "cell", tip);
+            if (cell.href && text) box.append(element("a", { href: cell.href(s, data), ...(title && { title }) }, text));
+            else box.append(table ? text : text || " ".repeat(cell.width));
+            row.append(box);
         }
-        return tr;
+        return row;
     }));
 }

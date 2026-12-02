@@ -60,7 +60,24 @@ a:focus-visible {
     outline: 1px dotted;
 }
 
-/* The table is today's fixed-width text, one cell per number: every cell holds its exact text, spaces included. */
+/* The first view is today's page as it is: the header and every row are lines of text. A row is as wide as its
+   characters, so its band ends where its text ends; the header is as wide as the longest row. */
+#lines {
+    width: max-content;
+}
+
+#linehead,
+#linebody > div {
+    white-space: pre;
+}
+
+#linebody > div {
+    width: max-content;
+    padding: 0.1em 0;
+    line-height: 1em;
+}
+
+/* The table is the same text, one cell per number: every cell holds its exact text, spaces included. */
 table {
     border-collapse: collapse;
     white-space: pre;
@@ -84,8 +101,9 @@ td {
     text-align: left;
 }
 
-/* The header stays in view while the rows scroll under it. The subnet number and its mark stay while the rows
-   scroll sideways: the number is three characters wide, so the mark's place is 3ch. */
+/* The header stays in view while the rows scroll under it. In the table the subnet number and its mark stay too
+   while the rows scroll sideways: the number is three characters wide, so the mark's place is 3ch. */
+#linehead,
 thead th {
     position: sticky;
     top: 0;
@@ -111,13 +129,23 @@ thead th:nth-child(-n+2) {
     background: black;
 }
 
-/* Rows come in bands of five. A sort may highlight rows; the row under the pointer and the picked row are lit. */
+/* Rows come in bands of five. A sort may highlight rows; the row under the pointer and the picked row are lit.
+   A row of the table has a colour of its own in every band, for the cells that stay while the rows scroll. */
+#linebody > div,
 tbody tr {
-    background: black;
     cursor: crosshair;
     scroll-margin-top: 2em;
 }
 
+tbody tr {
+    background: black;
+}
+
+#linebody > div:nth-child(10n+1),
+#linebody > div:nth-child(10n+2),
+#linebody > div:nth-child(10n+3),
+#linebody > div:nth-child(10n+4),
+#linebody > div:nth-child(10n+5),
 tbody tr:nth-child(10n+1),
 tbody tr:nth-child(10n+2),
 tbody tr:nth-child(10n+3),
@@ -126,10 +154,13 @@ tbody tr:nth-child(10n+5) {
     background: #333;
 }
 
+#linebody > div.highlight,
 tbody tr.highlight {
     background: #444;
 }
 
+#linebody > div:hover,
+#linebody > div.picked,
 tbody tr:hover,
 tbody tr.picked,
 #disclaimer:hover {
@@ -137,6 +168,8 @@ tbody tr.picked,
     color: black;
 }
 
+#linebody > div:hover a,
+#linebody > div.picked a,
 tbody tr:hover a,
 tbody tr.picked a,
 #disclaimer:hover a {

@@ -31,23 +31,23 @@ answering, or data older than 10 minutes. The picture above is the sample, so it
 
 **The same as dtaostats.io**, checked by the tests against the site's own page of the sample's block:
 
-- *The text.* The header, every tooltip and every cell but `m.price` and `dereg` (see Data) are the site's,
-  character for character, with numbers printed as Python prints them (JavaScript's own `toFixed` rounds exact
-  halves the other way).
+- *The lines.* The first view is the site's page as it is: a header line and one line of text per subnet. From
+  the sample's files and the two values they lack (`m.price` and `dereg`, taken from the site's page; see Data)
+  the header and all 128 rows come out byte for byte on each of the 37 sort pages the site served for that
+  block, with numbers printed as Python prints them. Every tooltip is the site's too.
 - *The page names.* All 44 names of the site's sort pages (`<name>d.html`, `<name>u.html`) open the page in that
-  sort. Of the 37 sort pages the site served for the sample's block, 35 have the same row order here, down to
-  the order of equal values and the highlighted rows of the price pages. The 2 `m.price` pages list the same
-  subnets; their order needs `moving_price`, which today's files lack. The other names follow the same rules.
+  sort, with the site's row order down to the order of equal values and the highlighted rows of the price
+  pages. Rows that show the same `m.price` are in the site's order only if the data has the decimals behind it.
 - *The look.* Black page, green Courier at 9.5pt, a shell prompt above each part, bands of five rows, the green
   bar under the pointer and on the row named in the address (`#sn72`). Drawn next to the captured page in a
   browser, every line sits at the same height.
 - *The links.* A subnet number picks its row, a price opens its taostats chart, the disclaimer the data files.
 
-**New.** Nothing new is shown in the first view; it is today's 22 columns.
+**New.** The first view shows nothing new: it is the site's page, line for line.
 
-1. *The columns line up.* On the site a row is a line of text, and a number with one more digit moves the rest
-   of its row to the right. Here the same texts are the cells of a table, so every column is straight.
-2. *The header stays* at the top when the page scrolls down, and the subnet number at the left.
+1. *Straight columns on request.* On the site a number with one more digit moves the rest of its row. The link
+   under the rows, or `?table` in the address, shows the same cells as a table with the subnet number kept left.
+2. *The header stays* at the top when the page scrolls down, in both views.
 3. *Sorting does not reload the page.* A click on a column name sorts in place and puts that page's name in the
    address, so Back, Forward, a reload and a copied link give the same view. A second click turns the column
    around; on the site every click gives the direction the current page does not have. The picked row stays.
@@ -59,9 +59,9 @@ answering, or data older than 10 minutes. The picture above is the sample, so it
    block, the number of subnets and where the files came from.
 7. *Tooltips without a mouse.* A touch on a column name or a cell that has an explanation shows it in a line at
    the bottom of the window. So does reaching a link with the Tab key.
-8. *It works on a phone:* the same page, with the same sticky header and first column.
+8. *It works on a phone:* the same page and the same two views, with the header kept in sight.
 9. *Either file is enough.* The JSON or the CSV alone draws the page, with empty cells for what it lacks.
-10. *A backend's simulated α yields, one click away.* When the JSON holds them, a link under the table adds
+10. *A backend's simulated α yields, one click away.* When the JSON holds them, a link under the rows adds
     them: each sell scenario after 1, 7 and 28 days. The address keeps the choice (`?sim`). Off at first.
 
 ## Design
@@ -95,7 +95,7 @@ answering, or data older than 10 minutes. The picture above is the sample, so it
 
 - OBSERVED, the state of one block and plain arithmetic on it: every column from `tr.price` to `prop`, the
   miner `burn%`, and the four yields, which are one per-block rate scaled to a day, a week, four weeks and a
-  year. The block is in the line under the table, its time in the date line.
+  year. The block is in the line under the rows, its time in the date line.
 - SIMULATED, 1, 7 and 28 days under a sell scenario: the price drops, `4w yld`, `4w est`; on request α yields.
 - PROJECTED, the state one block ahead: nothing in the first view.
 
@@ -117,7 +117,7 @@ columns are α per 1000.
 | `dtaostats.csv` alone | every column but `m.price` and `dereg`, without the `+` marks and the block number; the time of the file stands in for the time of the data |
 
 - `m.price` and the `dereg` word are in neither file today. A backend's JSON (`schema/`) has them and alone draws
-  every column; its `block_emission` and `totals.root_sell_tao_per_block` continue the line under the table.
+  every column; its `block_emission` and `totals.root_sell_tao_per_block` continue the line under the rows.
 - *An empty cell instead of a guess.* The page computes only what today's page prints and a file leaves out, for
   example `low%` from `low_price` and `price`. Each formula in `site/js/derive.js` is tested against the site's
   own numbers on every subnet of the sample. Four numbers are in no file and are constants there: 12 seconds a
@@ -190,8 +190,8 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-107 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
-own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
+115 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+own page of the sample's block (every line of every sort page byte for byte, tooltips, highlights), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
 
@@ -222,8 +222,8 @@ nginx/nginx.conf          process settings of nginx
 nginx/site.conf.template  the site: static files, the two data paths, the page names, the read-through
 nginx/data-source.envsh   runs at start: checks DATA_URL and picks the source
 nginx/start-line.sh       runs at start: prints the first log line
-site/index.html, site/style.css  the page (the prompts, an empty table, the disclaimer) and its look
-site/js/columns.js        the table, column by column: header text, tooltip, sort and cell format
+site/index.html, site/style.css  the page (the prompts, the two empty views, the disclaimer) and its look
+site/js/columns.js        the columns one by one: header text, tooltip, sort, cell format and width
 site/js/derive.js, site/js/format.js  the values the page computes; number and date formats
 site/js/load.js           reads the two files and joins them
 site/js/table.js          order, filter and highlights; draws the rows
@@ -240,7 +240,7 @@ LICENSE, coldev.json, submit_work.py  come with the repository this one starts f
 ## Known limits
 
 - With today's two files `m.price` and `dereg` are empty, the two `m.price` pages have nothing to sort by, and
-  the line under the table ends at the locked share. Its burn and locked-τ growth are in no file yet.
+  the line under the rows ends at the locked share. Its burn and locked-τ growth are in no file yet.
 - The date line shows the JSON's `time`; dtaostats.io prints the start of its run there, about a minute earlier.
 - Under the pointer, the site's green bar has one more pixel row on top over part of its width; here it has not.
 - The filter knows numbers only until the data has names.

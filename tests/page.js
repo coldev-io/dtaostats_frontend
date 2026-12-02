@@ -96,18 +96,24 @@ export async function open(address, server, selected = false) {
     const body = new Element("body");
     window.append(document);
     document.append(body);
-    // The elements that carry an id in index.html, with the table's header row and body and the disclaimer's
-    // two links. table.test.js holds index.html to these parts.
+    // The elements that carry an id in index.html, nested as the script needs them, with the table's header row
+    // and body and the disclaimer's two links. table.test.js holds index.html to these parts.
     for (const [, tag, id, rest] of html.matchAll(/<(\w+) id="([a-z]+)"([^>]*)>/g)) {
         const title = / title="([^"]*)"/.exec(rest)?.[1];
         body.append(new Element(tag, { id, hidden: /\shidden\b/.test(rest), ...(title && { title }), ...(tag === "input" && { value: "" }) }));
     }
     const byId = (id) => body.querySelectorAll(`#${id}`)[0] ?? null;
+    // the two views of the rows: the lines of text hold their header line and their body, the table its own
+    const [linehead, linebody] = [byId("linehead"), byId("linebody")];
+    body.children = body.children.filter((node) => node !== linehead && node !== linebody);
+    byId("lines").append(linehead, linebody);
     const head = new Element("tr");
     const thead = new Element("thead");
     const tbody = new Element("tbody");
     thead.append(head);
     byId("subnets").append(thead, tbody);
+    /** The view that is shown: the table when it is not hidden, else the lines of text. */
+    const view = () => (byId("subnets").hidden ? { head: linehead, body: linebody } : { head, body: tbody });
     // (the line for a browser without scripts has links too; no script runs there, so the stand-in leaves it out)
     const disclaimer = /<p id="disclaimer">(.*)<\/p>/.exec(html)[1];
     for (const [, href, text] of disclaimer.matchAll(/<a href="([^"]+)">([^<]*)<\/a>/g)) {
@@ -159,8 +165,12 @@ export async function open(address, server, selected = false) {
     console.info = (line) => said.push(line);
 
     const page = {
-        document, body, head, byId, pushed, clock, selection, timers, said,
-        rows: () => tbody.children,
+        document, body, byId, pushed, clock, selection, timers, said,
+        /** The header row and the rows of the view that is shown. */
+        get head() {
+            return view().head;
+        },
+        rows: () => view().body.children,
         /** Resolves when every request of the page is answered and read, and the page has done what it does then. */
         async settled() {
             do {

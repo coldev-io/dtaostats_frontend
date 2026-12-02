@@ -1,11 +1,13 @@
-// The page: loads the data and keeps it fresh, draws it, sorts it in place when a header link is clicked, and
-// filters it by what is typed at the last prompt.
+// The page: loads the data and keeps it fresh, draws it as the site's lines of text or as a table, sorts it in
+// place when a header link is clicked, and filters it by what is typed at the last prompt.
 
-import { MORE_TEXT } from "./columns.js";
+import { MORE_TEXT, TABLE_TEXT } from "./columns.js";
 import { utcDate } from "./format.js";
 import { load } from "./load.js";
 import { origin, warnings } from "./status.js";
-import { drawHead, drawRows, filtered, hasMore, highlighted, order, shownSort, sortOf, summary, titleOf } from "./table.js";
+import {
+    captionOf, drawHead, drawRows, filtered, hasMore, highlighted, order, searchOf, shownSort, sortOf, summary, titleOf,
+} from "./table.js";
 
 /** How often the page asks the server for new data. A file that did not change costs one short answer. */
 const REFRESH_MS = 60_000;
@@ -15,10 +17,12 @@ const BLOCK_MS = 12_000;
 const page = {
     date: document.getElementById("date"),
     status: document.getElementById("status"),
-    head: document.querySelector("#subnets thead tr"),
-    body: document.querySelector("#subnets tbody"),
+    // the two views of the rows: the site's lines of text, and the table
+    lines: { all: document.getElementById("lines"), head: document.getElementById("linehead"), body: document.getElementById("linebody") },
+    table: { all: document.getElementById("subnets"), head: document.querySelector("#subnets thead tr"), body: document.querySelector("#subnets tbody") },
     nomatch: document.getElementById("nomatch"),
     summary: document.getElementById("summary"),
+    straight: document.getElementById("straight"),
     more: document.getElementById("more"),
     filter: document.getElementById("filter"),
     tip: document.getElementById("tip"),
@@ -38,16 +42,23 @@ function say(element, text) {
     if (element.textContent !== text) element.textContent = text;
 }
 
-/** A way to put the keyboard back on the table link that holds it now, once the table is redrawn. */
+/**
+ * A way to put the keyboard back on the link of a row that holds it now, once the rows are redrawn. A row is a
+ * line of the text view or a row of the table; the header is the one row without an id of a subnet.
+ */
 function focusedLink() {
     const link = document.activeElement;
-    const row = link?.closest("#subnets tr");
+    const row = link?.closest("#subnets tr") ?? link?.closest("#lines div") ?? null;
     if (!row || link.tagName !== "A") return undefined;
     const at = [...row.querySelectorAll("a")].indexOf(link);
-    return () => (row.id ? document.getElementById(row.id) : page.head)?.querySelectorAll("a")[at]?.focus({ preventScroll: true });
+    const again = () => (/^sn/.test(row.id) ? document.getElementById(row.id) : row);
+    return () => again()?.querySelectorAll("a")[at]?.focus({ preventScroll: true });
 }
 
-/** Draws the page the address names: its file name is the sort, its fragment (#sn72) the picked row. */
+/**
+ * Draws the page the address names: its file name is the sort, its fragment (#sn72) the picked row, and its
+ * query the view: `table` for the table in place of the lines of text, `sim` for the columns a backend adds.
+ */
 function draw() {
     if (!state) return;
     shown = state;
@@ -57,14 +68,25 @@ function draw() {
     const rows = order(data, sort);
     const kept = filtered(rows, page.filter.value);
     const refocus = focusedLink();
-    // The link under the table is there only for data that holds what it adds. `?sim` in the address shows it.
-    const more = hasMore(data) && new URLSearchParams(location.search).has("sim");
+    const query = new URLSearchParams(location.search);
+    const table = query.has("table");
+    // The link for the added columns is there only for data that holds them.
+    const more = hasMore(data) && query.has("sim");
     page.more.hidden = !hasMore(data);
     page.more.textContent = `[${more ? "x" : " "}] ${MORE_TEXT}`;
-    page.more.href = location.pathname + (more ? "" : "?sim") + location.hash;
-    drawHead(page.head, sort, more);
+    page.more.href = location.pathname + searchOf(!more, table) + location.hash;
+    page.straight.textContent = `[${table ? "x" : " "}] ${TABLE_TEXT}`;
+    page.straight.href = location.pathname + searchOf(more, !table) + location.hash;
+    // one view is drawn, the other is empty and hidden
+    const [view, other] = table ? [page.table, page.lines] : [page.lines, page.table];
+    other.all.hidden = true;
+    other.head.replaceChildren();
+    other.body.replaceChildren();
+    view.all.hidden = false;
+    view.all.setAttribute("aria-label", captionOf(sort, kept.length));
+    drawHead(view.head, sort, more, table);
     // the marks are those of the whole page, so a row looks the same with and without a filter
-    drawRows(page.body, kept, data, highlighted(rows, sort, data), location.hash.slice(1), more);
+    drawRows(view.body, kept, data, highlighted(rows, sort, data), location.hash.slice(1), more, table);
     refocus?.();
     // a filter that fits no row says so in the table's place
     page.nomatch.hidden = kept.length > 0 || rows.length === 0;
@@ -127,21 +149,25 @@ document.addEventListener("selectionchange", () => {
 // reload and a copied link all give the same view. Any other click (new tab, new window) is left to the browser:
 // the link is a real one, and the server answers every page name.
 const plain = (event) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
-page.head.addEventListener("click", (event) => {
-    const link = event.target.closest("a");
-    if (!link || !plain(event)) return;
-    event.preventDefault();
-    link.focus(); // not every browser moves the focus on a click; draw() keeps it on the redrawn link
-    history.pushState(null, "", link.pathname + location.search + location.hash);
-    draw();
-});
-// The link under the table works the same way: it leads to this page with or without `?sim`.
-page.more.addEventListener("click", (event) => {
-    if (!plain(event)) return;
-    event.preventDefault();
-    history.pushState(null, "", page.more.href);
-    draw();
-});
+for (const head of [page.lines.head, page.table.head]) {
+    head.addEventListener("click", (event) => {
+        const link = event.target.closest("a");
+        if (!link || !plain(event)) return;
+        event.preventDefault();
+        link.focus(); // not every browser moves the focus on a click; draw() keeps it on the redrawn link
+        history.pushState(null, "", link.pathname + location.search + location.hash);
+        draw();
+    });
+}
+// The two links under the rows work the same way: each leads to this page with or without its word in the query.
+for (const link of [page.straight, page.more]) {
+    link.addEventListener("click", (event) => {
+        if (!plain(event)) return;
+        event.preventDefault();
+        history.pushState(null, "", link.href);
+        draw();
+    });
+}
 addEventListener("popstate", draw);
 addEventListener("hashchange", draw);
 
@@ -149,7 +175,7 @@ addEventListener("hashchange", draw);
 // keyboard cannot do that, so a touch, or the keyboard reaching one of them, shows the same words in a line at the
 // bottom of the window. A touch elsewhere or Esc takes the line away. With a mouse nothing changes.
 function explain(target) {
-    const text = (target?.closest?.("#subnets [title]") ?? target?.closest?.("#filter"))?.title ?? "";
+    const text = (target?.closest?.("#lines [title]") ?? target?.closest?.("#subnets [title]") ?? target?.closest?.("#filter"))?.title ?? "";
     page.tip.textContent = text;
     page.tip.hidden = !text;
 }

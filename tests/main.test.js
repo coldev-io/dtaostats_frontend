@@ -3,11 +3,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, MORE_TEXT, SORTS } from "../site/js/columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, MORE_TEXT, SORTS, TABLE_TEXT } from "../site/js/columns.js";
 import { utcDate } from "../site/js/format.js";
 import { TIMEOUT_MS, join, readJson } from "../site/js/load.js";
 import { STALE_SECONDS } from "../site/js/status.js";
-import { highlighted, order, shownSort, sortOf, summary, titleOf } from "../site/js/table.js";
+import { captionOf, highlighted, order, shownSort, sortOf, summary, titleOf } from "../site/js/table.js";
 import { ORIGIN, open } from "./page.js";
 import { read } from "./sample.js";
 
@@ -100,6 +100,89 @@ test("the page draws the table its address names, the date line, the line under 
     assert.equal(undated.rows().length, FIRST.subnets.length);
     assert.equal(undated.byId("date").textContent, "");
     assert.equal(undated.byId("status").textContent, "  the data does not say when it was written");
+});
+
+test("the page opens as the site's lines of text; the link under the rows, or `table` in the address, shows the table, and every link keeps the view", async () => {
+    const page = await open("/priced.html#sn72", server().answer);
+    const [lines, table, straight] = [page.byId("lines"), page.byId("subnets"), page.byId("straight")];
+    const tags = (of = page) => [...new Set(of.rows().map((row) => row.tagName))];
+    assert.ok(!lines.hidden && table.hidden);
+    assert.deepEqual(tags(), ["DIV"]);
+    assert.equal(page.rows().length, FIRST.subnets.length);
+    assert.equal(straight.textContent, `[ ] ${TABLE_TEXT}`);
+    assert.equal(straight.href, "/priced.html?table#sn72");
+    assert.ok(links(page.head).every((a) => !a.href.includes("?")));
+
+    // the link: the same rows in the same order as a table, the lines gone, and the address says so
+    const before = ids(page);
+    assert.ok(straight.fire("click", { button: 0 }).defaultPrevented);
+    assert.deepEqual(page.pushed, ["/priced.html?table#sn72"]);
+    assert.ok(lines.hidden && !table.hidden);
+    assert.deepEqual(tags(), ["TR"]);
+    assert.deepEqual(ids(page), before);
+    assert.deepEqual(picked(page), ["sn72"]);
+    assert.equal(lines.querySelectorAll("a").length, 0); // one view is drawn, the other is empty
+    assert.equal(straight.textContent, `[x] ${TABLE_TEXT}`);
+    assert.equal(straight.href, "/priced.html#sn72");
+    assert.ok(links(page.head).every((a) => a.href.endsWith(".html?table")));
+
+    // sorting in the table stays in the table, with the keyboard on the column's link
+    const link = links(page.head).find((a) => a.href === "tao_ind.html?table");
+    const at = links(page.head).indexOf(link);
+    assert.ok(link.fire("click", { button: 0 }).defaultPrevented);
+    assert.equal(page.pushed.at(-1), "/tao_ind.html?table#sn72");
+    assert.deepEqual(tags(), ["TR"]);
+    assert.deepEqual(ids(page), named(order(FIRST, sortOf("/tao_ind.html"))));
+    assert.ok(page.document.activeElement === links(page.head)[at], "the keyboard is on the new link of the column");
+
+    // any other click on the link is left to the browser; Back shows the lines again
+    assert.ok(!straight.fire("click", { button: 0, ctrlKey: true }).defaultPrevented);
+    page.go("/priced.html#sn72", "popstate");
+    assert.ok(!lines.hidden && table.hidden);
+    assert.deepEqual(tags(), ["DIV"]);
+    assert.deepEqual(ids(page), before);
+    assert.equal(table.querySelectorAll("a").length, 0);
+
+    // a page that is opened with the word in its address is the table from the start
+    const opened = await open("/?table", server().answer);
+    assert.ok(opened.byId("lines").hidden && !opened.byId("subnets").hidden);
+    assert.deepEqual(tags(opened), ["TR"]);
+});
+
+test("on every sort page the lines are a table to a screen reader: the roles of its parts, and a caption that names the order", async () => {
+    const html = read("../site/index.html");
+    for (const part of ['<div id="lines" role="table">', '<div id="linehead" role="row">', '<div id="linebody" role="rowgroup">']) {
+        assert.ok(html.includes(part), part);
+    }
+    const names = [...SORTS.keys()].flatMap((id) => [`${id}d.html`, `${id}u.html`]);
+    const captions = new Set();
+    for (const name of ["", ...names]) {
+        const page = await open(`/${name}`, server().answer);
+        const sort = sortOf(`/${name}`);
+        const count = order(FIRST, sort).length;
+        const caption = page.byId("lines").attributes["aria-label"];
+        assert.equal(caption, captionOf(sort, count), name);
+        if (name) captions.add(caption);
+        assert.ok(page.head === page.byId("linehead"), name);
+        assert.ok(page.head.children.every((group) => group.attributes.role === "columnheader"), name);
+        assert.equal(page.head.children.reduce((sum, group) => sum + Number(group.attributes["aria-colspan"]), 0), CELLS.length, name);
+        assert.equal(page.head.children.filter((group) => group.attributes["aria-sort"]).length, 1, name);
+        assert.equal(page.rows().length, count, name);
+        for (const row of page.rows()) {
+            assert.equal(row.attributes.role, "row", name);
+            assert.ok(row.children.length === CELLS.length && row.children.every((cell) => cell.attributes.role === "cell"), name);
+        }
+    }
+    assert.equal(captions.size, 2 * SORTS.size); // every sort page says its own order
+    assert.equal(captionOf(sortOf("/priceu.html"), 3), "3 subnets by tr.price, highest first");
+
+    // the caption counts the rows that are shown, and the table carries it as well
+    const page = await open("/priceu.html", server().answer);
+    page.byId("filter").value = "72 64 3";
+    page.byId("filter").fire("input");
+    assert.equal(page.byId("lines").attributes["aria-label"], captionOf(sortOf("/priceu.html"), 3));
+    page.byId("straight").fire("click", { button: 0 });
+    assert.equal(page.byId("subnets").attributes["aria-label"], captionOf(sortOf("/priceu.html"), 3));
 });
 
 test("a row is highlighted as on the whole page, with and without a filter", async () => {
