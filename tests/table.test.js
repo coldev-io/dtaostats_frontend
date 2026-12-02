@@ -45,6 +45,10 @@ test("the line under the table is the first part of today's, which is all the fi
     const line = PAGE.lines.find((text) => text.startsWith("block #"));
     assert.ok(line.startsWith(summary(PAIR) + ", emission "));
     assert.ok(summary(join(undefined, FROM_CSV)).startsWith("τ in pools: ")); // the CSV has no block number
+    // data without any pool amount gets no totals: a sum over nothing is not printed as 0, nor its share as NaN
+    const bare = PAIR.subnets.map(({ tao_in, ...rest }) => rest);
+    assert.equal(summary({ ...PAIR, subnets: bare }), `block #${PAIR.block}`);
+    assert.equal(summary({ subnets: bare }), "");
 });
 
 test("the header row spans all cells and reads as today's header line", () => {
@@ -125,6 +129,20 @@ test("a value that is not a number draws an empty cell, whatever it holds", () =
     drawRows(body, data.subnets, data, new Set(), "");
     assert.ok(!body.text.includes("<"));
     assert.ok(body.all("td").every((td) => !String(td.title ?? "").includes("<")));
+
+    // a number that leaves one side of a cell without a value empties that cell, and no other
+    const texts = (subnet) => {
+        const row = new Element("tbody");
+        drawRows(row, [subnet], PAIR, new Set(), "");
+        return row.children[0].children.map((td) => td.text);
+    };
+    const head = new Element("tr");
+    drawHead(head, DEFAULT_SORT);
+    const over = head.children.flatMap((th) => Array(th.colSpan).fill(th.text.trim()));
+    const usual = PAIR.subnets.find((s) => s.alpha_protocol > 0 && s.alpha_ratio > 0);
+    const odd = texts({ ...usual, alpha_ratio: 0, alpha_protocol: Infinity }); // 1.00:Infinity and /Infinity
+    const emptied = texts(usual).flatMap((text, i) => (text === odd[i] ? [] : [[over[i], odd[i]]]));
+    assert.deepEqual(emptied, [["/prot", ""], ["αin:αheld", ""]]);
 });
 
 test("every script of the site parses", () => {

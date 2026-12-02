@@ -63,11 +63,16 @@ export function filtered(rows, text) {
     ));
 }
 
-/** The line under the table. The files give the pool totals; the block number needs the JSON. */
+/**
+ * The line under the table. The files give the pool totals; the block number needs the JSON. Data without any
+ * pool amount gets no totals: a sum over nothing is not printed as 0.
+ */
 export function summary(data) {
     const { taoIn, taoLocked } = totals(data.subnets);
-    return (Number.isFinite(data.block) ? `block #${data.block}: ` : "") +
-        `τ in pools: ${fixed(taoIn, 1)} total, ${fixed(taoLocked, 1)} locked (${fixed((100 * taoLocked) / taoIn, 1)}%)`;
+    const block = Number.isFinite(data.block) ? `block #${data.block}` : "";
+    const share = (100 * taoLocked) / taoIn;
+    const pools = taoIn > 0 ? `τ in pools: ${fixed(taoIn, 1)} total, ${fixed(taoLocked, 1)} locked (${fixed(share, 1)}%)` : "";
+    return [block, pools].filter(Boolean).join(": ");
 }
 
 function element(tag, properties, ...children) {

@@ -119,7 +119,10 @@ export const COLUMNS = [
     },
     {
         head: ["/prot"],
-        cells: [{ text: (s) => (s.alpha_protocol > 0 ? "/" + fixed(s.alpha_protocol / 1000, 1, 4) : ""), joined: true }],
+        cells: [{
+            text: (s) => cell([s.alpha_protocol], (alpha) => (alpha > 0 ? "/" + fixed(alpha / 1000, 1, 4) : "")),
+            joined: true,
+        }],
     },
     {
         head: [
@@ -139,8 +142,9 @@ export const COLUMNS = [
     {
         head: [" ", sort("ratio", "αin:αheld", "the ratio between α in and α held", alphaRatio, { down: true })],
         cells: [{
-            text: (s) => cell([alphaRatio(s)], (ratio) =>
-                " " + (ratio >= 1 ? fixed(ratio, 2) + ":1.00" : "1.00:" + fixed(1 / ratio, 2))),
+            // a ratio of 0 has no other side to print: 1 / 0 is no number, and the cell stays empty
+            text: (s) => cell([alphaRatio(s), 1 / alphaRatio(s)], (ratio, inverse) =>
+                " " + (ratio >= 1 ? fixed(ratio, 2) + ":1.00" : "1.00:" + fixed(inverse, 2))),
         }],
     },
     {
