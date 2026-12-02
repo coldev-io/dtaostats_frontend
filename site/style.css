@@ -39,8 +39,10 @@ body::after {
     font-weight: bold;
 }
 
+/* A warning is in reverse video, as a terminal has it: the two colours of its line change places. */
 .problem {
-    color: red;
+    background: #0d0;
+    color: black;
 }
 
 a {

@@ -24,8 +24,8 @@ Then open http://localhost:8080; nothing needs configuring. The page takes its n
    `.env` or in front of the command: `DATA_URL= docker compose up`. The server then asks no other server.
 3. **The bundled sample**, when there is no live source, or it fails and the server has no copy it can use.
 
-The page says in red, next to the date, when it shows the sample, a last copy of a source that stopped answering,
-or data older than 10 minutes. The picture above is the sample, so it carries that note.
+The page says in reverse video, next to the date, when it shows the sample, a last copy of a source that stopped
+answering, or data older than 10 minutes. The picture above is the sample, so it carries that note.
 
 ## What is the same, what is new
 
@@ -55,8 +55,8 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
    those three rows. Parts of names work once the data carries a `name`. Esc shows all rows again.
 5. *The numbers stay fresh.* The page asks once a minute, for a backend's folder once a block (every 12 s), and
    redraws on a change, keeping scroll and focus. New data waits while text is selected; hidden tabs do not ask.
-6. *It says when the numbers are not live:* in red, after the date. The tooltip of the date tells the block, the
-   number of subnets and where the files came from.
+6. *It says when the numbers are not live:* in reverse video, after the date. The tooltip of the date tells the
+   block, the number of subnets and where the files came from.
 7. *Tooltips without a mouse.* A touch on a column name or a cell that has an explanation shows it in a line at
    the bottom of the window. So does reaching a link with the Tab key.
 8. *It works on a phone:* the same page, with the same sticky header and first column.

@@ -70,6 +70,13 @@ test("the README's versions, times and constants are the ones in the files", () 
     states(/\blocalhost:(\d+)\b/g, inFile("../compose.yaml", /\$\{PORT:-(\d+)\}/g));
     states(/\bCourier at ([\d.]+)pt\b/g, inFile("../site/style.css", /^ +font: ([\d.]+)pt Courier/gm));
     states(/\bolder than (\d+) minutes\b/g, STALE_SECONDS / 60);
+    // "in reverse video": the warning has the two colours of the page, changed over, and no colour of its own
+    const css = read("../site/style.css");
+    const rule = (selector) => new RegExp(`^${selector} \\{\\n([^}]*)\\}`, "m").exec(css)[1];
+    const ink = /^ +color: (\S+);$/m.exec(rule("body"))[1];
+    const paper = /^ +background: (\S+);$/m.exec(rule("html"))[1];
+    assert.equal(rule("\\.problem"), `    background: ${ink};\n    color: ${paper};\n`);
+    assert.ok(FLAT.includes("in reverse video") && !/\bin red\b/.test(FLAT));
     states(/\bup to (\d+) seconds for a connection\b/g, inFile("../nginx/site.conf.template", /^ +(?:resolver|proxy_connect)_timeout (\d+)s;/gm));
     states(/\band (\d+) for the answer\b/g, inFile("../nginx/site.conf.template", /^ +proxy_(?:send|read)_timeout (\d+)s;/gm));
     // the answers of a failing source on which the server uses its last copy of the file
