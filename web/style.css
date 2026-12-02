@@ -1,0 +1,159 @@
+/* Terminal look of the original dtaostats.io page (green on black, monospace,
+   zebra blocks of five rows, green hover), rebuilt on a real <table> so the
+   columns can be sorted and the header can stay in view. */
+
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+}
+body {
+	font-family: Courier, monospace;
+	font-size: 9.5pt;
+	white-space: pre;
+	color: #0d0;
+	background: black;
+	padding: 1em;
+	margin: 0;
+}
+
+a[title], th a {
+	text-decoration: underline;
+	color: #0f0;
+	font-weight: bold;
+}
+span {
+	color: #ddd;
+}
+#date, #footer {
+	display: block;
+}
+.note {
+	color: #888;
+	display: block;
+}
+.problem, .note.problem {
+	color: red !important;
+}
+
+/* The grep pattern typed into the command line. */
+#filter {
+	font: inherit;
+	color: #0f0;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px dotted #0a0;
+	padding: 0;
+	margin: 0;
+	outline: none;
+	caret-color: #0f0;
+}
+#filter:focus {
+	border-bottom-color: #0f0;
+	background: #111;
+}
+
+/* ----------------------------------------------------------- table -- */
+
+#stats {
+	border-collapse: collapse;
+	border-spacing: 0;
+	font: inherit;
+	color: inherit;
+	margin: 0;
+}
+#stats th,
+#stats td {
+	white-space: pre;
+	text-align: right;
+	font-weight: normal;
+	padding: 0.1em 0 0.1em 1ch;
+	line-height: 1em;
+}
+#stats th:first-child,
+#stats td:first-child {
+	padding-left: 0;
+}
+#stats .join {
+	padding-left: 0;
+}
+
+/* The header stays visible while scrolling through 128 subnets. */
+#stats thead th {
+	position: sticky;
+	top: 0;
+	background: black;
+	z-index: 1;
+	padding-bottom: 0.3em;
+}
+#stats th a::after {
+	content: attr(data-arrow);
+	text-decoration: none;
+	display: inline-block;
+}
+#stats th.sorted a {
+	color: #fff;
+}
+
+#stats tbody tr {
+	cursor: crosshair;
+}
+#stats tbody tr:nth-child(10n+1),
+#stats tbody tr:nth-child(10n+2),
+#stats tbody tr:nth-child(10n+3),
+#stats tbody tr:nth-child(10n+4),
+#stats tbody tr:nth-child(10n+5) {
+	background: #333;
+}
+#stats tbody tr.highlight {
+	background: #444 !important;
+	color: #fff;
+}
+/* As on the original: row links are not underlined; the price link keeps
+   the bold of a[title]. */
+#stats tbody a {
+	color: #0f0;
+	text-decoration: none;
+}
+#stats tbody tr:hover,
+#stats tbody tr:hover *,
+#stats tbody tr:target,
+#stats tbody tr:target a {
+	color: black;
+	background: #0f0 !important;
+}
+#stats td[title] {
+	cursor: help;
+}
+
+/* ---------------------------------------------------------- footer -- */
+
+.disclaimer {
+	display: block;
+	font-style: normal;
+	white-space: pre-line;
+	max-width: 100ch;
+}
+.disclaimer a {
+	color: #0f0;
+}
+.cursor {
+	color: #0d0;
+	animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+	50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.cursor { animation: none; }
+}
+
+/* The [--wide] switch in the command line. */
+#wide {
+	color: #0f0;
+	font-weight: bold;
+	text-decoration: none;
+}
+#wide:hover {
+	text-decoration: underline;
+}

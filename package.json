@@ -1,0 +1,9 @@
+{
+  "name": "dtaostats-frontend",
+  "private": true,
+  "type": "module",
+  "description": "Tests only: the site itself needs no Node.js and has no dependencies.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

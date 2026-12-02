@@ -1,0 +1,85 @@
+# dtaostats frontend - rendered at container start by the nginx image
+# (envsubst on /etc/nginx/templates/*.template). Variables:
+#   DTAOSTATS_UPSTREAM      site that publishes dtaostats.json / .csv, used
+#                           when a file is not present in /srv/data; empty =
+#                           local files only
+#   NGINX_LOCAL_RESOLVERS   set by the image when
+#                           NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+
+# Upstream data is cached for 60 s: however many visitors poll the page, the
+# upstream site sees at most one (conditional) request per file per minute,
+# and the last good copy is served if it goes down.
+proxy_cache_path /var/cache/nginx/dtaostats levels=1 keys_zone=dtaostats:1m
+                 max_size=20m inactive=7d use_temp_path=off;
+
+log_format dtaostats '$remote_addr [$time_local] "$request" $status $body_bytes_sent '
+                     'rt=$request_time cache=$upstream_cache_status upstream=$upstream_status';
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    access_log /var/log/nginx/access.log dtaostats;
+    server_tokens off;
+    # Relative Location headers: correct behind port mappings and proxies.
+    absolute_redirect off;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=300s;
+    resolver_timeout 5s;
+
+    gzip on;
+    gzip_types application/json text/csv text/css application/javascript;
+
+    set $upstream_base "${DTAOSTATS_UPSTREAM}";
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Sorted pages of the old site (priced.html, est_yieldd.html, ...) keep
+    # working: they redirect to the same sort on the single page.
+    location ~ "^/([a-z_]+)d\.html$" {
+        return 301 /?sort=$1;
+    }
+
+    # Data files: a local copy (written by a backend into /srv/data) wins,
+    # otherwise fetch from the upstream site through the cache.
+    location ~ "^/data/(dtaostats\.(?:json|csv))$" {
+        set $data_file $1;
+        root /srv;
+        include /etc/nginx/snippets/headers.conf;
+        try_files $uri @upstream;
+    }
+
+    location @upstream {
+        if ($upstream_base = "") {
+            return 404;
+        }
+        proxy_pass $upstream_base/$data_file;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header User-Agent "dtaostats-frontend";
+        proxy_cache dtaostats;
+        proxy_cache_key $data_file;
+        proxy_cache_valid 200 60s;
+        proxy_cache_revalidate on;
+        proxy_cache_lock on;
+        proxy_cache_background_update on;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 20s;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_hide_header Cache-Control;
+        include /etc/nginx/snippets/headers.conf;
+        add_header X-Cache-Status $upstream_cache_status always;
+    }
+
+    location / {
+        include /etc/nginx/snippets/headers.conf;
+        try_files $uri $uri/ =404;
+    }
+}
