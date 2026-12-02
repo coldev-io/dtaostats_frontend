@@ -1,7 +1,7 @@
-/* dtaostats - terminal look of dtaostats.io.
- * Colours, font, row banding and hover are taken from the original
- * style.css; the table layout replaces the hand-padded <i> lines so that
- * columns line up, sort and stick. */
+/* dtaostats - a terminal session someone left open.
+ * Colours, font, row banding and hover are the original style.css; the
+ * controls are plain text on the prompt line. No rounded corners, no
+ * shadows, no transitions: the only thing that moves is the cursor. */
 
 html {
 	background: black;
@@ -36,50 +36,42 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 	outline-offset: 1px;
 }
 
-/* ---- prompt line with the filter ("| grep ...") */
+/* ---- the prompt line is the control: an input that looks like typed text */
 .cmdline { display: flex; align-items: baseline; }
-#filter {
+#cmd {
+	flex: 1;
+	min-width: 20ch;
 	font: inherit;
-	color: #0f0;
+	color: #ddd;
 	background: transparent;
 	border: 0;
-	border-bottom: 1px dotted #555;
+	border-radius: 0;
 	padding: 0;
 	margin: 0;
-	width: 52ch;
 	caret-color: #0f0;
 	-webkit-appearance: none;
 	appearance: none;
 }
-#filter::placeholder { color: #555; }
-#filter:focus { outline: none; border-bottom-color: #0f0; }
-#filter-error { margin-left: 2ch; }
+#cmd:focus, #cmd:focus-visible { outline: none; color: #0f0; }
+#cmd-error:empty { display: none; }
 
-/* ---- toolbar: buttons look like terminal text */
+/* ---- key hints and toggles: text that can be clicked */
 button {
 	font: inherit;
-	color: #ddd;
+	color: inherit;
 	background: none;
 	border: 0;
+	border-radius: 0;
 	padding: 0;
 	cursor: pointer;
 }
 button:hover { color: #000; background: #0f0; }
-.bar { color: #888; }
 body.loading #refresh-in::after { content: " ..."; }
 
-.panel {
-	margin: 0.5em 0;
-	padding: 0.5em 1ch;
-	border: 1px solid #0d0;
-	max-width: 110ch;
-	white-space: normal;
-}
-.panel pre { margin: 0 0 0.5em; font: inherit; color: #0d0; white-space: pre-wrap; }
-.panel fieldset { border: 0; border-top: 1px dotted #555; margin: 0.4em 0 0; padding: 0.2em 0 0; }
-.panel legend { color: #ddd; padding-right: 1ch; }
-.panel label { display: inline-block; min-width: 16ch; margin-right: 1ch; cursor: pointer; }
-.panel input[type=checkbox] { accent-color: #0d0; vertical-align: middle; margin: 0 0.3ch 0 0; }
+#help pre { margin: 0; font: inherit; color: #0d0; }
+#colpicker-list { white-space: normal; max-width: 120ch; line-height: 1.25em; }
+#colpicker-list button { margin-right: 2ch; white-space: pre; }
+#colpicker-list button[aria-disabled="true"] { color: #555; cursor: default; background: none; }
 
 /* ---- the table */
 #grid {
@@ -130,9 +122,8 @@ body.loading #refresh-in::after { content: " ..."; }
 #grid tbody tr:nth-child(10n+5) td { background: #333; }
 
 #grid tbody tr.highlight td { background: #444 !important; }
-#grid tbody tr.highlight td:first-child { box-shadow: inset 2px 0 #0f0; }
 #grid tbody tr.now td, #grid tbody tr.now td > a { color: red; } /* next to be deregistered */
-#grid td.warn, .warn { color: #fb0; }
+.warn { color: #ddd; }
 
 #grid tbody tr:hover td, #grid tbody tr:hover td *,
 #grid tbody tr.target td, #grid tbody tr.target td > a {
@@ -140,9 +131,8 @@ body.loading #refresh-in::after { content: " ..."; }
 	background: #0f0 !important;
 }
 
-/* values that changed with the last refresh flash once */
-@keyframes flash { from { background: #0a0; color: black; } to { } }
-#grid td.chg { animation: flash 2.5s ease-out 1; }
+/* values that changed with the last refresh are bold for a few seconds */
+#grid td.chg { font-weight: bold; }
 
 /* ---- footer */
 footer { margin-top: 0.2em; }
@@ -155,8 +145,9 @@ footer { margin-top: 0.2em; }
 .cursor { animation: blink 1s steps(1) infinite; color: #0d0; }
 @keyframes blink { 50% { opacity: 0; } }
 
-/* ---- text view (?view=text): the original page's own lines and rules */
+/* ---- text view (the default): the original page's own lines and rules */
 #text { white-space: pre; }
+#text-head { position: sticky; top: 0; z-index: 1; background: black; }
 #text i {
 	font-style: normal;
 	display: inline-block;
@@ -179,7 +170,7 @@ footer { margin-top: 0.2em; }
 [hidden] { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-	.cursor, #grid td.chg { animation: none; }
+	.cursor { animation: none; }
 }
 
 /* ---- small screens: wrap the prompt lines, smaller font */
@@ -187,6 +178,6 @@ footer { margin-top: 0.2em; }
 	body { font-size: 8pt; padding: 0.5em; width: auto; min-width: 0; }
 	.line { white-space: pre-wrap; }
 	.cmdline { flex-wrap: wrap; }
-	#filter { width: 100%; max-width: 60ch; }
+	#cmd { min-width: 100%; }
 	.disclaimer { max-width: 95vw; }
 }

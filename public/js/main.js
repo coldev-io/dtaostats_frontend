@@ -2,6 +2,7 @@
 // refresh loop (refresher.js), URL/pins (state.js) and DOM events (events.js)
 // live in their own modules.
 
+import { formatCommand, parseCommand } from './cli.js';
 import { loadConfig } from './config.js';
 import { loadSnapshot } from './data.js';
 import { buildColumns, changedCells, legacySort, prepareRows } from './columns.js';
@@ -9,7 +10,7 @@ import { deregInfo } from './derive.js';
 import { bindEvents } from './events.js';
 import { dateUtc, duration, esc } from './format.js';
 import { createLogger } from './log.js';
-import { applyFilter, commandLine, parseFilter, sortRows } from './query.js';
+import { applyFilter, parseFilter, sortRows } from './query.js';
 import { createRefresher } from './refresher.js';
 import { reportSchema } from './schema.js';
 import { PIN_KEY, defaultHidden, initialState, loadPins, presetHidden, savePins, urlFor } from './state.js';
@@ -34,6 +35,7 @@ const app = {
   visible: [],
   partial: false,
   lastError: '',
+  cmdError: '', // last error of an edited command line
 };
 
 // ---------------------------------------------------------------- data
@@ -81,7 +83,6 @@ function openState() {
   warnings.forEach((w) => log.warn('url', w));
   app.defaults = defaults;
   app.state = state;
-  $('filter').value = state.q;
   syncUrl();
 }
 
@@ -107,6 +108,26 @@ function nextSort(key) {
 
 /** Text view header: the original's page names, e.g. "priced" for the price column. */
 const pageColumn = (page) => legacySort(`/${page}d.html`)?.key || page;
+
+/** The prompt line shows the command for the current view, unless it is being edited. */
+function showCommand(force = false) {
+  const cmd = $('cmd');
+  if (force || document.activeElement !== cmd) cmd.value = formatCommand(app.state, app.defaults);
+}
+
+/** An edited command line: apply it if it parses; on Enter also report errors and tidy it up. */
+function runCommand(text, final) {
+  if (!app.state) return;
+  const parsed = parseCommand(text, app.columns.filter((c) => c.available), app.defaults);
+  if (parsed.error) {
+    if (final) { app.cmdError = parsed.error; render(); }
+    return;
+  }
+  app.cmdError = '';
+  if (parsed.help) $('help').hidden = false;
+  update(parsed.state);
+  if (final) showCommand(true);
+}
 
 // ---------------------------------------------------------------- render
 
@@ -135,7 +156,7 @@ function render() {
   const text = app.state.view === 'text';
   $('grid').hidden = text;
   $('text').hidden = !text;
-  $('view-toggle').textContent = text ? '[t]able' : '[t]ext';
+  $('view-toggle').textContent = text ? 't table' : 't text';
   if (text) {
     $('text-head').innerHTML = textHeaderHtml((page) => hrefFor(nextSort(pageColumn(page))), pageColumn);
     $('text-body').innerHTML = textBodyHtml(app.shown, app.ctx);
@@ -150,9 +171,8 @@ function render() {
   markTarget();
   $('summary').textContent = summaryText(meta, rows, app.shown);
   $('count').textContent = `${app.shown.length}/${rows.length} subnets`;
-  $('cmd').textContent = commandLine(sort, app.defaults.sort, sort.key);
-  $('filter-error').textContent = errors.length ? `grep: ${errors.join('; ')}` : '';
-  $('filter').classList.toggle('problem', errors.length > 0);
+  showCommand();
+  $('cmd-error').textContent = app.cmdError || (errors.length ? `grep: ${errors.join('; ')}` : '');
   renderStatus();
   if (!$('colpicker').hidden) renderColumnPicker();
   if (refocus) document.querySelector(refocus)?.focus();
@@ -180,7 +200,7 @@ function renderStatus() {
 
   const age = t ? Date.now() / 1000 - t : null;
   const stale = age !== null && age > app.cfg.staleSeconds;
-  $('age').textContent = age !== null ? `(data ${duration(age)} old${stale ? ', stale' : ''})` : '';
+  $('age').textContent = age !== null ? `data ${duration(age)} old${stale ? ' (STALE)' : ''}, ` : '';
   $('age').classList.toggle('problem', stale);
 
   const { paused, nextRefreshAt, loading } = app.loop;
@@ -189,31 +209,40 @@ function renderStatus() {
   else if (nextRefreshAt) r = `refresh in ${duration((nextRefreshAt - Date.now()) / 1000)}`;
   $('refresh-in').textContent = r;
   document.body.classList.toggle('loading', loading);
-  $('pause').textContent = paused ? '[p]lay' : '[p]ause';
+  $('pause').textContent = paused ? 'p resume' : 'p pause';
 
   const status = $('status');
   status.hidden = !app.lastError;
   if (!app.lastError) return;
   status.textContent = app.partial
-    ? `warning: ${app.lastError} - showing the other source(s) only`
-    : `error: ${app.lastError}${app.data ? ' - showing the last good data' : ''}`;
+    ? `tokenomics.py: warning: ${app.lastError}; showing the other source(s) only`
+    : `tokenomics.py: error: ${app.lastError}${app.data ? '; showing the last good data' : ''}`;
   status.classList.toggle('problem', !app.partial);
   status.classList.toggle('warn', app.partial);
 }
 
+/** `--columns` output: one [x]/[ ] toggle per column, as clickable text. */
 function renderColumnPicker() {
+  const list = $('colpicker-list');
+  if (app.state.view === 'text') {
+    list.innerHTML = '<span class="dim"># the text view prints the original fixed columns;</span> '
+      + '<button type="button" data-act="view">t table</button> <span class="dim">lets you choose them</span>';
+    return;
+  }
   const hide = new Set(app.state.hide);
   const groups = { classic: 'dtaostats.io columns', extra: 'added', generic: 'other fields in the data' };
-  const checkbox = (c) => {
-    const on = !hide.has(c.id) && c.available ? ' checked' : '';
-    const off = c.available ? '' : ' disabled';
-    return `<label title="${esc(c.title)}"><input type="checkbox" data-col="${esc(c.id)}"${on}${off}> `
-      + `${esc(c.label)}${c.available ? '' : ' (no data)'}</label>`;
+  const toggle = (c) => {
+    const mark = !c.available ? '-' : hide.has(c.id) ? ' ' : 'x';
+    const off = c.available ? '' : ' aria-disabled="true"';
+    return `<button type="button" data-col="${esc(c.id)}" title="${esc(c.title)}${c.available ? '' : ' (no data)'}"`
+      + ` aria-pressed="${mark === 'x'}"${off}>[${mark}] ${esc(c.label)}</button>`;
   };
-  $('colpicker-list').innerHTML = Object.entries(groups).map(([g, title]) => {
-    const items = app.columns.filter((c) => c.group === g && c.id !== 'sn').map(checkbox);
-    return items.length ? `<fieldset><legend>${title}</legend>${items.join('')}</fieldset>` : '';
-  }).join('');
+  const presets = ['classic', 'compact', 'all'].map((p) => `<button type="button" data-preset="${p}">${p}</button>`);
+  list.innerHTML = `<div class="dim"># presets: ${presets.join('  ')}   <button type="button" data-act="columns">close</button></div>`
+    + Object.entries(groups).map(([g, title]) => {
+      const items = app.columns.filter((c) => c.group === g && c.id !== 'sn').map(toggle);
+      return items.length ? `<div><span class="dim"># ${title}:</span> ${items.join(' ')}</div>` : '';
+    }).join('');
 }
 
 // ---------------------------------------------------------------- actions
@@ -258,10 +287,19 @@ const ACTIONS = {
   help: () => togglePanel('help'),
   export: exportCsv,
   view: () => update({ view: app.state.view === 'text' ? 'table' : 'text' }),
+  grep: focusGrep,
 };
 
+/** `/`: edit the command line, with the cursor after "| grep ". */
+function focusGrep() {
+  const cmd = $('cmd');
+  if (!cmd.value.includes('|')) cmd.value += ' | grep ';
+  cmd.focus();
+  cmd.setSelectionRange(cmd.value.length, cmd.value.length);
+}
+
 const KEYS = {
-  '/': () => $('filter').focus(),
+  '/': focusGrep,
   r: ACTIONS.refresh,
   p: ACTIONS.pause,
   c: ACTIONS.columns,
@@ -277,10 +315,15 @@ const HANDLERS = {
   preset: (name) => update({ hide: presetHidden(app.columns, name) }),
   sort: (key) => update({ sort: nextSort(key) }),
   pin: togglePin,
-  filter: (q) => update({ q }),
-  column: (id, checked) => {
+  command: runCommand,
+  commandReset: () => {
+    app.cmdError = '';
+    showCommand(true);
+    render();
+  },
+  column: (id) => {
     const hide = new Set(app.state.hide);
-    if (checked) hide.delete(id); else hide.add(id);
+    if (hide.has(id)) hide.delete(id); else hide.add(id);
     update({ hide: [...hide] });
   },
   key: (name) => (KEYS[name] ? (KEYS[name](), true) : false),
