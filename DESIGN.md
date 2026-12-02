@@ -51,7 +51,7 @@ three sortable headers (`d/`, `w/`, `4w drop`); `DPY WPY FPY APY` likewise.
   equal"); they are config values, and backend fields (`dereg_rank`, `immune`)
   take precedence. The data files have no moving price yet, so `m.price` and
   the `now` marker appear as soon as a backend writes `moving_price`.
-- Unknown fields become generic columns (one precision per column so decimals
+- Unknown fields become generic columns, opt-in (one precision per column so decimals
   line up), unknown top-level scalars go into the summary line. Part 2 can add
   fields without touching the frontend. Alternative JSON layouts
   (`subnets: [...]`, `netuid`) are accepted for the same reason.
@@ -97,8 +97,10 @@ once; sort, filter, scroll position and pins are kept.
   The command line above the table mirrors it (`--sort tao_in --reverse`).
 - Pins are personal, so they stay in `localStorage` and are not part of the URL.
   Re-renders keep keyboard focus on the control that had it.
-- On phones the compact column preset is the default; the page scrolls
-  sideways with the subnet column pinned.
+- The default view is the classic column set, i.e. the dtaostats.io page;
+  added columns and fields the registry does not know are opt-in through the
+  column picker (the console lists them). On phones the compact preset is the
+  default; the page scrolls sideways with the subnet column pinned.
 
 ## Logging
 
