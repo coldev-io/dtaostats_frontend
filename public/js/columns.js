@@ -40,7 +40,7 @@ const KNOWN = [
     fmt: (v, r, ctx) => { const d = ctx.dereg.get(r.sn); return d ? `${d.marker}${d.now ? ' now' : ''}` : ''; },
     tip: (r, v, ctx) => { const d = ctx.dereg.get(r.sn); return d ? [d.markerTitle, d.rank ? `#${d.rank} in dereg order` : ''].filter(Boolean).join('; ') : ''; },
     cls: (r, ctx) => (ctx.dereg.get(r.sn)?.now ? 'problem' : ''),
-    available: (ctx) => ctx.hasKey('registered_at') || ctx.hasKey('dereg_rank') || ctx.cfg.movingPriceKeys.some(ctx.hasKey),
+    available: (ctx) => ['registered_at', 'dereg_rank', 'dereg_unfavorable', 'age_days', ...ctx.cfg.movingPriceKeys].some(ctx.hasKey),
     sortNulls: 'last',
   },
   { id: 'low_price', label: 'low price', title: 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', legacy: 'low_price', src: ['low_price'], scale: 1000, fmt: (v) => mtao(v, 1) },
@@ -91,8 +91,8 @@ const KNOWN = [
   { id: 'drop_28d_nrs', label: '4w drop/nrs', title: 'simulated 28-day price drop without root selling', group: 'extra', src: ['price_drop_four_weeks_no_root_sell%', 'price_drop_four_weeks_no_root_sell'], fmt: (v) => pct(v, 1) },
   { id: 'net_yield_nrs', label: '4w yld/nrs', title: '4 week yield and price drop without root selling', group: 'extra', src: ['net_yield_per_4week_no_root_sell%', 'net_yield_per_4week_no_root_sell'], fmt: (v) => pct(v, 1) },
   {
-    id: 'age', label: 'age', title: 'days since registration (from registered_at)', group: 'extra', src: [],
-    derive: (r, ctx) => ctx.dereg.get(r.sn)?.ageDays ?? null, fmt: (v) => fixed(v, 0), available: (ctx) => ctx.hasKey('registered_at'),
+    id: 'age', label: 'age', title: 'days since registration', group: 'extra', src: ['age_days'],
+    derive: (r, ctx) => ctx.dereg.get(r.sn)?.ageDays ?? null, fmt: (v) => fixed(v, 0), available: (ctx) => ctx.hasKey('age_days') || ctx.hasKey('registered_at'),
   },
   {
     id: 'underwater', label: 'uw', title: 'underwater: α debt exceeds α bought back by the chain (backend flag "underwater")', group: 'extra', src: ['underwater'],
@@ -156,7 +156,8 @@ export function buildColumns(rows, ctxBase) {
   for (const r of rows) for (const k of Object.keys(r)) keys.add(k);
   const hasKey = (k) => keys.has(k) && rows.some((r) => r[k] !== null && r[k] !== undefined);
   const ctx = { ...ctxBase, hasKey };
-  const used = new Set(['sn', 'registered_at', 'dereg_rank', 'immune']);
+  // inputs of the dereg column (derive.js) have no column of their own
+  const used = new Set(['sn', 'registered_at', 'dereg_rank', 'immune', 'immune_days_left', 'dereg_unfavorable', 'takeover_possible']);
   const known = KNOWN.map((c) => {
     const src = c.srcFromConfig ? ctx.cfg[c.srcFromConfig] : c.src || [];
     src.forEach((k) => used.add(k));
