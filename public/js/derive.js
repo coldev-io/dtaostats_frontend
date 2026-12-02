@@ -32,18 +32,20 @@ export function eqPrice(row) {
 
 /**
  * Trade that moves the pool to the equilibrium price (tooltip of "liq price").
- * Trades below `minTao` are reported as "roughly equal", as on the reference
- * page (its snapshot puts the cut between 4.9 τ and 9.1 τ).
+ * Trades of less than `minAlpha` α are reported as "roughly equal". Two
+ * snapshots of the original pin the rule down: 0.96 and 0.74 kα were "equal",
+ * the smallest trade it printed was 1.2 kα, and a τ-based cut cannot explain
+ * both (1.75 τ "equal" vs a printed 4.3 τ trade).
  * Returns { action: 'selling'|'buying'|'equal', alpha, tao, price } or null.
  */
-export function eqTrade(row, minTao = 5) {
+export function eqTrade(row, minAlpha = 1000) {
   const p = eqPrice(row);
   const { tao_in: t, alpha_in: a } = row;
   if (!isNum(p) || p <= 0 || !isNum(t) || !isNum(a)) return null;
   const k = t * a;
   const alphaAfter = Math.sqrt(k / p);
   const taoAfter = Math.sqrt(k * p);
-  if (Math.abs(t - taoAfter) < minTao) return { action: 'equal', alpha: 0, tao: 0, price: p };
+  if (Math.abs(alphaAfter - a) < minAlpha) return { action: 'equal', alpha: 0, tao: 0, price: p };
   return alphaAfter > a
     ? { action: 'selling', alpha: alphaAfter - a, tao: t - taoAfter, price: p }
     : { action: 'buying', alpha: a - alphaAfter, tao: taoAfter - t, price: p };

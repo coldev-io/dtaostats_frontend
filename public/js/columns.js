@@ -59,14 +59,14 @@ const KNOWN = [
   {
     id: 'low_ratio', label: 'low%',
     title: 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held',
-    legacy: 'low_ratio',
+    legacy: 'low_ratio', preferDerive: true,
     src: ['low_price/price%'], derive: (r) => div(r.low_price, pick(r, ['price', 'trading_price']), 100), fmt: (v) => pct(v, 1), glue: '=',
   },
   {
     id: 'eq_price', label: 'eqpr', title: 'price at equilibrium', legacy: 'eqprice', src: ['eq_price'], derive: eqPrice,
     scale: 1000, fmt: (v) => fixed(v * 1000, 4),
   },
-  { id: 'tao_in', label: 'τ in', title: 'τ in the LP', legacy: 'tao_in', src: ['tao_in'], fmt: (v) => fixed(v, 1) },
+  { id: 'tao_in', label: 'τ in', title: 'τ in the LP', legacy: 'tao_in', legacyDesc: true, src: ['tao_in'], fmt: (v) => fixed(v, 1) },
   {
     id: 'alpha_in', label: 'kαin', title: 'α in the LP, per 1000', legacy: 'alpha_in', src: ['alpha_in'], scale: 1e-3,
     fmt: (v) => kilo(v),
@@ -95,7 +95,7 @@ const KNOWN = [
     fmt: (v) => pct(v, 1), glue: '=',
   },
   {
-    id: 'alpha_ratio', label: 'αin:αheld', title: 'the ratio between α in and α held', legacy: 'ratio',
+    id: 'alpha_ratio', label: 'αin:αheld', title: 'the ratio between α in and α held', legacy: 'ratio', legacyDesc: true,
     src: ['alpha_ratio', 'alpha_in/alpha_held'], derive: (r) => div(r.alpha_in, r.alpha_held), fmt: ratio,
   },
   {
@@ -105,7 +105,7 @@ const KNOWN = [
   },
   {
     id: 'tao_dereg_excess', label: 'τde', title: 'dereg excess in τ', legacy: 'dereg_excess', src: ['tao_dereg_excess'],
-    fmt: (v) => fixed(v, 1),
+    fmt: (v) => fixed(v, 1), then: 'price', // most subnets have 0; the original orders those by price
   },
   {
     id: 'liq_price', label: 'liq price',
@@ -120,7 +120,7 @@ const KNOWN = [
     },
   },
   {
-    id: 'liq_ratio', label: 'ratio', title: 'liquidation price : current price', legacy: 'liq_ratio',
+    id: 'liq_ratio', label: 'ratio', title: 'liquidation price : current price', legacy: 'liq_ratio', legacyDesc: true,
     src: ['liq_price/price%'], derive: (r) => div(r.liq_price, pick(r, ['price', 'trading_price']), 100),
     fmt: (v) => pct(v, 1), glue: '=',
   },
@@ -149,12 +149,13 @@ const KNOWN = [
     src: ['price_drop_one_day%', 'price_drop_one_day'], fmt: (v) => pct(v, 1),
   },
   {
-    id: 'drop_7d', label: 'w/', title: 'simulated price drop due to root selling in 7 days',
+    // the original's price_drop pages sort by the 7-day drop
+    id: 'drop_7d', label: 'w/', title: 'simulated price drop due to root selling in 7 days', legacy: 'price_drop',
     src: ['price_drop_one_week%', 'price_drop_one_week'], fmt: (v) => pct(v, 1),
   },
   {
     id: 'drop_28d', label: '4w drop', title: 'simulated price drop due to root selling in 28 days',
-    legacy: 'price_drop', src: ['price_drop_four_weeks%', 'price_drop_four_weeks'], fmt: (v) => pct(v, 1),
+    src: ['price_drop_four_weeks%', 'price_drop_four_weeks'], fmt: (v) => pct(v, 1),
   },
   {
     id: 'net_yield', label: '4w yld',
@@ -207,7 +208,10 @@ export function legacySort(pathname) {
   const m = /([a-z_]+?)([du])\.html$/.exec(pathname || '');
   if (!m) return null;
   const col = KNOWN.find((c) => c.legacy === m[1]);
-  return col ? { key: col.id, dir: m[2] === 'd' ? 'asc' : 'desc' } : null;
+  // "d" pages are ascending, except a few columns the original lists largest first
+  const first = col?.legacyDesc ? 'desc' : 'asc';
+  const other = first === 'asc' ? 'desc' : 'asc';
+  return col ? { key: col.id, dir: m[2] === 'd' ? first : other } : null;
 }
 
 // Descriptions of fields that have no column of their own but are known to
@@ -296,6 +300,11 @@ export function buildColumns(rows, ctxBase) {
 
 /** Raw value of a column for a row (null when absent). */
 export function rawValue(col, row, ctx) {
+  if (col.preferDerive) {
+    // a ratio of full-precision fields beats the CSV's percentage rounded to 4 decimals
+    const v = col.derive(row, ctx);
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+  }
   for (const k of col.src) {
     const v = row[k];
     if (v !== null && v !== undefined && (col.bool || typeof v !== 'number' || Number.isFinite(v))) return v;

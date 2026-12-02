@@ -150,7 +150,8 @@ function render() {
   const { rows, meta } = app.data;
   const { sort, q } = app.state;
   const { predicates, errors } = parseFilter(q, app.columns);
-  app.shown = sortRows(applyFilter(rows, predicates, app.ctx), sort.key, sort.dir);
+  const then = app.columns.find((c) => c.id === sort.key)?.then;
+  app.shown = sortRows(applyFilter(rows, predicates, app.ctx), sort.key, sort.dir, then);
   app.visible = visibleColumns();
 
   const text = app.state.view === 'text';
