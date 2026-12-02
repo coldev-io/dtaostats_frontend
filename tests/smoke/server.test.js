@@ -80,7 +80,7 @@ const server = http.createServer((request, response) => {
         return;
     }
     const type = request.url.endsWith(".json") ? "application/json" : "text/csv";
-    response.writeHead(200, { ...headers, "Content-Type": type, "Content-Length": Buffer.byteLength(body) });
+    response.writeHead(200, { ...headers, "Content-Type": type, "Content-Length": Buffer.byteLength(body), "Accept-Ranges": "bytes" });
     response.end(body);
 });
 const reached = (name) => source.seen.filter((request) => request.url === name).length;
@@ -169,8 +169,9 @@ test("with an empty data folder a file is read from the live source, and nothing
     assert.equal(first.headers["x-data-source"], "live");
     assert.equal(first.headers["x-cache-status"], "MISS");
     // The source's cookie and its rules for browsers stay behind. These are all headers of the answer: the
-    // file's own (type, length, tag, date of writing), this server's, and the two that say where the file is from.
-    const own = ["content-length", "content-type", "etag", "last-modified"];
+    // file's own (type, length, tag, date of writing, and that parts of it can be asked for), this server's, and
+    // the two that say where the file is from. dtaostats.io's answers give the same list of names.
+    const own = ["accept-ranges", "content-length", "content-type", "etag", "last-modified"];
     const servers = ["cache-control", "connection", "content-security-policy", "date", "referrer-policy", "server", "vary", "x-content-type-options"];
     assert.deepEqual(Object.keys(first.headers).sort(), [...own, ...servers, "x-cache-status", "x-data-source"].sort());
     assert.equal(first.headers["cache-control"], "no-cache");
@@ -183,6 +184,13 @@ test("with an empty data folder a file is read from the live source, and nothing
     assert.equal(again.headers["x-cache-status"], "HIT");
     assert.equal(again.body, source.body[name]);
     assert.equal(reached(name), 1, "the second viewer is served from the copy");
+    // A query string or a doubled slash names the same file and the same copy: a viewer cannot make the server
+    // ask its source by changing the address, and nothing of the address would reach the source.
+    for (const path of [`${name}?a=1&b=%3Cscript%3E`, `${name}?`, `/${name}`]) {
+        const odd = await ask(path, viewer);
+        assert.deepEqual([odd.status, odd.headers["x-cache-status"], odd.body], [200, "HIT", source.body[name]], path);
+    }
+    assert.equal(reached(name), 1, "and the source was not asked again");
     assert.equal((await ask(name, { "If-None-Match": first.headers.etag })).status, 304);
 
     assert.equal(source.seen.length, 1);
