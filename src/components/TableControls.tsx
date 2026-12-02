@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { VIEWS } from "@/lib/columns";
 import type { FilterId, Network, ViewId } from "@/lib/types";
 
@@ -10,6 +11,54 @@ interface Props {
   query: string;
   setQuery: (q: string) => void;
   shown: number;
+}
+
+interface PaginationProps {
+  page: number;
+  pageCount: number;
+  first: number;
+  last: number;
+  total: number;
+  setPage: (page: number) => void;
+}
+
+const pageButton = "h-9 rounded-lg border border-line bg-panel px-3 text-ink enabled:hover:bg-panel2 disabled:opacity-50";
+
+export function SubnetPagination({ page, pageCount, first, last, total, setPage }: PaginationProps) {
+  const pageNumbers = [...new Set([1, page - 1, page, page + 1, pageCount].filter((number) => number >= 1 && number <= pageCount))];
+
+  return (
+    <nav aria-label="Subnet pagination" className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted">
+      <span role="status">Showing {first}–{last} of {total} matching subnets</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={pageButton} disabled={page === 1} onClick={() => setPage(page - 1)}>
+          Previous
+        </button>
+        {pageNumbers.map((pageNumber, index) => {
+          const isCurrent = pageNumber === page;
+          return (
+            <Fragment key={pageNumber}>
+              {index > 0 && pageNumber - pageNumbers[index - 1] > 1 && <span aria-hidden="true">…</span>}
+              <button
+                type="button"
+                aria-label={`Page ${pageNumber}`}
+                aria-current={isCurrent ? "page" : undefined}
+                className={`h-9 min-w-9 rounded-lg border px-2 tabular-nums ${
+                  isCurrent ? "border-accent bg-accent font-semibold text-accent-ink" : "border-line bg-panel text-ink hover:bg-panel2"
+                }`}
+                onClick={() => setPage(pageNumber)}
+              >
+                {pageNumber}
+              </button>
+            </Fragment>
+          );
+        })}
+        <button type="button" className={pageButton} disabled={page === pageCount} onClick={() => setPage(page + 1)}>
+          Next
+        </button>
+      </div>
+    </nav>
+  );
 }
 
 export function ViewTabs({ view, setView }: Pick<Props, "view" | "setView">) {

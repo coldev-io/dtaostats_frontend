@@ -7,7 +7,9 @@ import { DetailDialog } from "./DetailDialog";
 import { Highlights } from "./Highlights";
 import { StatsStrip } from "./StatsStrip";
 import { SubnetTable, sortRows } from "./SubnetTable";
-import { Toolbar, ViewTabs } from "./TableControls";
+import { SubnetPagination, Toolbar, ViewTabs } from "./TableControls";
+
+const SUBNETS_PER_PAGE = 10;
 
 function matches(s: Subnet, filter: FilterId, query: string) {
   if (filter === "risk" && s.flag !== "risk") return false;
@@ -24,22 +26,32 @@ export function Dashboard({ data }: { data: Dataset }) {
   const [sort, setSortState] = useState<SortState>({ key: "price", dir: -1 });
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Subnet | null>(null);
 
   const rows = useMemo(
     () => sortRows(subnets.filter((s) => matches(s, filter, query)), sort),
     [subnets, filter, query, sort],
   );
+  const pageCount = Math.max(1, Math.ceil(rows.length / SUBNETS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * SUBNETS_PER_PAGE;
+  const pageRows = rows.slice(start, start + SUBNETS_PER_PAGE);
 
   function setView(v: ViewId) {
     setViewState(v);
-    if (!forView(v).some((c) => c.key === sort.key)) setSortState({ key: "price", dir: -1 });
+    if (!forView(v).some((c) => c.key === sort.key)) {
+      setSortState({ key: "price", dir: -1 });
+      setPage(1);
+    }
   }
   function sortBy(key: SortKey) {
     setSortState((cur) => (cur.key === key ? { key, dir: cur.dir === 1 ? -1 : 1 } : { key, dir: key === "sn" ? 1 : -1 }));
+    setPage(1);
   }
   function sortFromHighlight(next: SortState) {
     setSortState(next);
+    setPage(1);
     if (!forView(view).some((c) => c.key === next.key)) setViewState("a");
   }
 
@@ -75,12 +87,35 @@ export function Dashboard({ data }: { data: Dataset }) {
           </h2>
           <ViewTabs view={view} setView={setView} />
         </div>
-        <Toolbar net={net} filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} shown={rows.length} />
+        <Toolbar
+          net={net}
+          filter={filter}
+          setFilter={(next) => {
+            setFilter(next);
+            setPage(1);
+          }}
+          query={query}
+          setQuery={(next) => {
+            setQuery(next);
+            setPage(1);
+          }}
+          shown={rows.length}
+        />
         <p className="mb-2.5 mt-0 text-[12.5px] text-muted">
           Prices are in mτ/α (thousandths of τ per α). Hover a column name for its meaning; choose a row for the full breakdown.
         </p>
-        <SubnetTable rows={rows} view={view} sort={sort} onSort={sortBy} onOpen={setOpen} />
+        <SubnetTable rows={pageRows} view={view} sort={sort} onSort={sortBy} onOpen={setOpen} />
         {rows.length === 0 && <p className="p-7 text-center text-muted">No subnets match that number or filter.</p>}
+        {pageCount > 1 && (
+          <SubnetPagination
+            page={currentPage}
+            pageCount={pageCount}
+            first={start + 1}
+            last={start + pageRows.length}
+            total={rows.length}
+            setPage={setPage}
+          />
+        )}
       </section>
 
       <DetailDialog subnet={open} onClose={() => setOpen(null)} />
