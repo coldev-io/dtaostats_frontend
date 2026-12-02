@@ -1,0 +1,62 @@
+# The site: static files, the two data paths, and today's sort page names.
+
+log_format line '$time_iso8601 $status $request_method $request_uri $body_bytes_sent bytes ${request_time}s $source';
+
+server {
+    listen 8080;
+    root /srv/site;
+    access_log /dev/stdout line;
+
+    charset utf-8;
+    charset_types text/css application/javascript application/json text/csv;
+
+    # The browser asks again on every load and gets a 304 while a file is unchanged.
+    add_header Cache-Control "no-cache" always;
+    # The page loads its own files and nothing else.
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    # Where a data file came from: folder or sample. The page shows it.
+    add_header X-Data-Source $source;
+
+    set $source "";
+    if ($request_method !~ ^(GET|HEAD)$) {
+        return 405;
+    }
+
+    # dtaostats.io has two pages per column, <name>d.html and <name>u.html. Each one is the app, which reads
+    # the name as its sort. The names are the sort links of site/js/columns.js.
+    location ~ "^/(sn|price|mprice|low_price|low_ratio|eqprice|tao_in|alpha_in|alpha_held|alpha_burned|bratio|ratio|tao_locked|dereg_excess|liq_price|liq_ratio|root_prop|apy|price_drop|net_yield|miner_burn|est_yield)[du]\.html$" {
+        try_files /index.html =404;
+    }
+
+    # The two data files come from the mounted folder as soon as it holds one of them, else from the bundled sample.
+    location ~ ^/dtaostats\.(json|csv)$ {
+        set $source sample;
+        if (-f /srv/data/dtaostats.json) {
+            set $source folder;
+        }
+        if (-f /srv/data/dtaostats.csv) {
+            set $source folder;
+        }
+        rewrite ^ /$source$uri last;
+    }
+    location /folder/ {
+        internal;
+        alias /srv/data/;
+    }
+    location /sample/ {
+        internal;
+        alias /srv/sample/;
+    }
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+    location = /favicon.ico {
+        access_log off;
+        return 204;
+    }
+}
