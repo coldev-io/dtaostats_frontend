@@ -1,7 +1,7 @@
 // Smoke test of the real container. It runs in the smoke container next to web-test (the image of web) on a network
 // without a way out. This file also plays the live source: web-test reads http://smoke:9000, which is the stand-in
 // below, so every request the server makes is seen here.
-// Run: docker compose --profile smoke up --build --exit-code-from smoke web-test smoke
+// Run: docker compose -p dtaostats-smoke --profile smoke up --build --exit-code-from smoke web-test smoke
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

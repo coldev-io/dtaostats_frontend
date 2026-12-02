@@ -41,9 +41,10 @@ services:
       - .:/repo:ro
     command: ["node", "--test", "tests/*.test.js"]
 
-  # The smoke test: docker compose --profile smoke up --build --exit-code-from smoke web-test smoke
+  # The smoke test: docker compose -p dtaostats-smoke --profile smoke up --build --exit-code-from smoke web-test smoke
   # web-test is the image of web. Its live source is a stand-in inside the smoke container, and the network the
   # two share has no way out, so this test cannot reach any other server. Their data folder is in memory.
+  # The project name of its own lets `down` remove the test afterwards without stopping a running web.
   web-test:
     <<: *web
     profiles: ["smoke"]
