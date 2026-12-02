@@ -244,7 +244,7 @@ LICENSE, coldev.json, submit_work.py  come with the repository this one starts f
   the line under the table ends at the locked share: emission, root selling, burn and locked-τ growth are missing.
 - The date line shows the JSON's `time`; dtaostats.io prints the start of its run there, about a minute earlier.
 - The filter knows numbers only until the data has names.
-- While the live source fails, the server asks it again at each refresh of an open page, once a minute for
-  every open page and file, and the page waits as long as the server does: up to 3 seconds for a connection and
-  5 for the answer. The server uses its last copy when the source cannot be reached, is too slow, or answers 403,
-  404, 429, 500, 502, 503 or 504. A redirect or another error code gives the sample, also when there is a copy.
+- While the live source fails, the server asks it again once a minute for every open page and file, and the
+  page waits as long as the server does: up to 3 seconds for a connection and 5 for the answer. The server uses
+  its last copy when the source cannot be reached, is too slow, or answers 403, 404, 429, 500, 502, 503 or 504.
+  A redirect, another error code or a name that no longer resolves gives the sample, also when there is a copy.
