@@ -34,6 +34,15 @@ one token (`1.8 mτ/α=13.1%`, `3093.4/367.5`) are two adjacent cells so each ha
 sorts on its own, which is why `/prot` has a header now; `d/w/4w pricedrop` is
 three sortable headers (`d/`, `w/`, `4w drop`); `DPY WPY FPY APY` likewise.
 
+For anyone who wants the original exactly, `[t]ext` (`?view=text`) prints the
+original's lines instead of the table: the same `<i>` rows, Python-style field
+widths, header links and the original stylesheet's rules, built from the same
+prepared values as the table. On the reference snapshot 127 of 128 rows are
+byte-identical HTML and the remaining one differs only in that rounded tooltip;
+a test keeps the header and four rows as goldens. Filter, sort, pins and
+permalinks work there too; the column picker does not, since the layout is
+fixed.
+
 ## Data handling
 
 - JSON and CSV are fetched in parallel and merged per subnet: the JSON has block
@@ -60,12 +69,32 @@ three sortable headers (`d/`, `w/`, `4w drop`); `DPY WPY FPY APY` likewise.
   (`subnets: [...]`, `netuid`) are accepted for the same reason.
 - Bad values in known numeric columns are blanked, never rendered as `NaN`.
 
+## Data contract
+
+What a backend can write, and what the page does with it:
+
+- Per subnet: the fields of today's `dtaostats.json` and `dtaostats.csv` (also
+  under their unit-less JSON names such as `yield_per_day`), plus
+  `moving_price` (enables `m.price`) and the dereg fields `dereg_rank`,
+  `immune`, `immune_days_left`, `dereg_unfavorable` (💀), `takeover_possible`
+  (`+`) and `age_days`.
+- Any other per-subnet field is offered as a generic column in the column
+  picker. Numbers get one precision per column; booleans show `yes`.
+- Top-level totals are printed in the original's wording on the summary line:
+  first `emission_per_block`, `root_selling_per_block`, `burned_per_block` and
+  `locked_increase_per_block`, then `chain_buy_per_block`,
+  `tao_injected_per_block`, `alpha_burned_total` and `dereg_next`. Any other
+  top-level scalar is appended as `key value`.
+- Accepted layouts: `{"sn1": {...}}`, `{"subnets": [{"netuid": 1, ...}]}` and
+  `{"subnets": {"sn1": {...}}}`.
+
 ## Refresh
 
 The backend updates about every two minutes; the page polls every 60 s (config)
 with revalidation, so an unchanged file costs a 304 and an unchanged snapshot
-does not re-render (a source that recovers within the same block does). Polling stops while the tab is hidden and resumes at once
-when it is visible again. Failures back off exponentially (to 10 min) and the
+does not re-render (a source that recovers within the same block does).
+Polling stops while the tab is hidden and resumes at once when it is visible
+again. Failures back off exponentially (to 10 min) and the
 last good data stays on screen with a red status line. Data older than 10 min
 turns the timestamp red. Values that changed since the previous snapshot flash
 once; sort, filter, scroll position and pins are kept.
@@ -104,6 +133,16 @@ once; sort, filter, scroll position and pins are kept.
   added columns and fields the registry does not know are opt-in through the
   column picker (the console lists them). On phones the compact preset is the
   default; the page scrolls sideways with the subnet column pinned.
+
+## Code layout
+
+`main.js` owns the page state (data, columns, view state) and renders it. The
+parts that do not touch that state live in their own modules and are unit
+tested without a browser: loading and merging into one signed snapshot
+(`data.js`), the refresh loop and its backoff (`refresher.js`), URL state,
+presets and pins (`state.js`), and the column registry, filter language and
+HTML builders. `events.js` only translates DOM events into calls of handlers
+that `main.js` passes in.
 
 ## Logging
 
