@@ -62,7 +62,9 @@ test('derived columns fill in when only the JSON is available', () => {
   assert.equal(t.low_ratio, '13.1%');
   assert.equal(t.liq_ratio, '50.1%');
   assert.equal(t.burn_ratio, '26.0%');
-  assert.equal(t.net_yield, '11.3%'); // JSON calls it yield_4wpct
+  assert.equal(p.row(40)._t.est_yield, '-7.0%'); // JSON calls it yield_4wpct
+  assert.equal(p.row(40)._t.net_yield, ''); // not in the JSON
+  assert.equal(p.row(33)._t.emission_burn, '10.4%'); // burnpct is a fraction
   assert.ok(p.missing.some((c) => c.id === 'dpy'));
   assert.ok(!p.col('age').available);
 });
@@ -78,7 +80,7 @@ test('eqPrice formula agrees with eq_price of the CSV', () => {
 test('unknown fields become generic columns with a per-column precision', () => {
   const p = pipeline();
   assert.ok(p.unknown.includes('gain100'));
-  assert.ok(p.unknown.includes('burnpct'));
+  assert.ok(!p.unknown.includes('burnpct'));
   assert.ok(!p.unknown.includes('underwater'));
   const g = p.col('TH');
   assert.equal(g.group, 'generic');
@@ -137,4 +139,16 @@ test('a column that appears is not reported as changed cells', () => {
   const after = pipeline();
   const changed = changedCells(before.rows, after.rows, after.columns, before.columns);
   assert.ok(![...changed].some((k) => k.endsWith(':dpy')));
+});
+
+test('newer backends: unit-less JSON names fill the same columns as the CSV names', () => {
+  const p = pipeline({ csv: false });
+  const r = p.row(93);
+  Object.assign(r, { yield_per_day: 0.0921, price_drop_four_weeks: -8.5224, est_yield_per_4week: 11.321, net_yield_per_4week: 12.5 });
+  const { columns, unknown } = buildColumns(p.rows, p.ctx);
+  prepareRows(p.rows, columns, p.ctx);
+  assert.deepEqual(unknown.filter((k) => /yield|drop/.test(k)), []);
+  assert.equal(r._t.dpy, '0.1%');
+  assert.equal(r._t.drop_28d, '-8.5%');
+  assert.equal(r._t.net_yield, '12.5%');
 });
