@@ -28,7 +28,7 @@ Then open <http://localhost:8080>. The only container is the official
 `nginx:1.27-alpine` image; there is no build step and no npm package.
 
 | Variable | Default | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `PORT` | `8080` | Port on the host |
 | `DATA_UPSTREAM` | `https://dtaostats.io` | Where `dtaostats.json` / `dtaostats.csv` are fetched from |
 | `DATA_CACHE_SECONDS` | `60` | How long nginx caches the upstream files |
@@ -57,7 +57,7 @@ URL parameters: `sort=<key>`, `dir=asc|desc`, `grep=<filter>`,
 The page understands the fields of the current dtaostats.io files:
 
 | Shown as | JSON field | CSV column |
-|---|---|---|
+| --- | --- | --- |
 | tr.price | `trading_price` / `price` | `price` |
 | low price, low% | `low_price` | `low_price`, `low_price/price%` |
 | eqpr | | `eq_price` |
@@ -87,14 +87,73 @@ the top level `network_immunity_period` and `summary` (`emission_per_block`,
 dtaostats Python backend writes all of them.
 The full alias list is in [`public/js/data.js`](public/js/data.js).
 
-The 💀 flag marks subnets on the unfavorable deregistration rule. Unless the
-data says so explicitly (`dereg_unfavorable`), it is recognised from the
-liquidation price: on that rule it is `τ_in / (α_in + α_held)` instead of
-`τ_in / α_held`.
+Right after the subnet number, as on dtaostats.io:
+
+- 💀 marks subnets on the unfavorable deregistration rule. Unless the data
+  says so explicitly (`dereg_unfavorable`), it is recognised from the
+  liquidation price: on that rule it is `τ_in / (α_in + α_held)` instead of
+  `τ_in / α_held`.
+- `+` marks the other subnets younger than one year ("N days old, not ready
+  for takeover"): subtensor lets subnet ownership pass to the lock-conviction
+  leader only after `ONE_YEAR` = 7200 × 365 + 1800 blocks. The age needs
+  `registered_at` (CSV or backend JSON) and the block (JSON).
+
+The `dereg` column says `now` for the subnet next in line for
+deregistration, when the data has the order (`dereg_rank` 1).
+
+## Design choices
+
+- **No build step.** Plain ES modules and one stylesheet, served as they are
+  by the official nginx image. `docker compose up -d` is the whole install,
+  and the code in the browser is the code in the repository.
+- **nginx proxy and cache instead of CORS.** The browser only talks to its own
+  origin. nginx serves `./data` when it has the files and otherwise fetches
+  them from `DATA_UPSTREAM`, caching them for `DATA_CACHE_SECONDS`. The data
+  host gets one request a minute however many people watch the page, and it
+  needs no CORS headers.
+- **One field list for every source.** The JSON, the CSV and newer backends
+  name the same metric differently; `ALIASES` in `data.js` maps them to one
+  internal name. The project owner said the data schema is free and that
+  backward compatibility helps, so the page reads today's dtaostats.io JSON
+  and CSV and the new Python backend's output alike, separately or together.
+- **Columns without data are hidden** instead of showing blanks, so a partial
+  source (JSON only, CSV only, no moving prices) still gives a clean table.
+- **Derived values in the browser.** Ratios, market cap, the 💀 rule, subnet
+  ages and the equilibrium trade are computed from the fields that are there,
+  so the public files alone give the same page as the original.
+- **A table, not preformatted text.** Columns stay aligned when a value is
+  wider than the original's fixed widths, sorting and filtering re-render
+  rows, and narrow screens scroll the table sideways.
+
+## Differences from dtaostats.io
+
+Added: sorting by every column (the old pre-sorted page links redirect), the
+grep filter, row highlighting, `#snN` links, background refresh with the data
+age, and the backend's per-block totals in the footer when the data has them.
+
+Not shown from the public dtaostats.io files, because they do not contain it:
+
+- **m.price** and **`now`**: the moving price, and the deregistration order
+  that follows from it, are computed by the original but are in neither
+  `dtaostats.json` nor `dtaostats.csv`. The column stays hidden; with the
+  Python backend's output (`moving_price`, `dereg_rank`) both appear.
+- **Footer totals** (emission, root selling, burn and locked τ per block)
+  come from the original's simulation; the backend's `summary` supplies them.
+- **`+`** needs `registered_at`, which only the CSV has.
+- **Rows the original highlights itself** (a darker background on a few rows
+  at some blocks): the rule is not published and not in the data. Here the
+  highlight is the reader's own click selection.
+
+Small numeric differences: percentages read from the CSV have 4 decimals, so
+a value on a rounding tie can print 0.1 apart from the original, which rounds
+the full-precision number (2 of 128 rows at block 9631332). The equilibrium
+trade in the liq price tooltip is computed on the pool's Balancer curve; it
+matches 255 of the original's 256 tooltips in two captures, the other is
+0.1 τ apart.
 
 ## Layout
 
-```
+```text
 docker-compose.yml           nginx serving public/ and /data
 nginx/default.conf.template  static files, data proxy + cache, legacy redirects
 public/index.html            page skeleton (the terminal lines)
@@ -123,8 +182,10 @@ node --test
 ```
 
 No packages to install (Node 20+). The fixtures in `tests/fixtures` were
-captured from dtaostats.io at block 9631332: the JSON, the CSV and the
-original page's rows for subnets 93, 33, 72, 86 and 130. The tests check that
-every value and tooltip rendered for those subnets is identical to the
-original page, that the default order matches the original index, and that
-each file alone still renders.
+captured from dtaostats.io at block 9632643: the JSON, the CSV and the
+original page's rows for subnets 40, 69, 72, 86, 93, 115 and 125, which cover
+every row variant (💀 with `now`, 💀 with immunity left, `+`, protocol alpha,
+plain). The tests check that every value and tooltip rendered for those
+subnets is identical to the original page (m.price aside, see above), that
+the default order matches the original index, and that each file alone still
+renders.
