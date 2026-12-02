@@ -1,0 +1,21 @@
+services:
+  dtaostats-frontend:
+    image: nginx:1.29-alpine
+    ports:
+      - "${PORT:-8080}:80"
+    environment:
+      # Where to fetch dtaostats.json / .csv when ./data has no copy.
+      DATA_UPSTREAM: ${DATA_UPSTREAM:-https://dtaostats.io}
+      DATA_UPSTREAM_HOST: ${DATA_UPSTREAM_HOST:-dtaostats.io}
+      # Only substitute our own variables, not nginx's $uri etc.
+      NGINX_ENVSUBST_FILTER: "^DATA_UPSTREAM"
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./data:/data:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped

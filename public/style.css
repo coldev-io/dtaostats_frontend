@@ -1,0 +1,237 @@
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+}
+body {
+	font-family: Courier, monospace;
+	font-size: 9.5pt;
+	white-space: pre;
+	color: #0d0;
+	padding: 1em;
+	margin: 0;
+}
+
+body.readme {
+    font-family: Tahoma, sans-serif;
+    font-size: 11pt;
+    white-space: normal;
+}
+
+pre {
+	margin: 1em;
+	padding: 1em;
+	background:#444;
+	border: 1px solid white;
+	white-space: pre-line;
+}
+
+a[title] {
+	text-decoration: underline;
+	color: #0f0;
+	font-weight: bold;
+}
+span {
+	color: #ddd;
+}
+u {
+	text-decoration: none;
+}
+i {
+	font-style: normal;
+	display: inline-block;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+i:nth-child(10n+1 of i),
+i:nth-child(10n+2 of i),
+i:nth-child(10n+3 of i),
+i:nth-child(10n+4 of i),
+i:nth-child(10n+5 of i) {background:#333;}
+
+i.highlight {
+	background: #444 !important;
+}
+i>a {
+	font-style: normal;
+	color: #0f0;
+	text-decoration: none;
+}
+i:hover, i:hover *, i:target, i:target>a {
+	color: black;
+	background: #0f0 !important;
+}
+.problem {
+	color:red !important;
+}
+
+
+/* The row named in the URL (#snNN). Rows are rebuilt by script, so app.js marks it with
+   this class instead of relying on :target. Same look as i:target above. */
+i.target, i.target * {
+	color: black;
+	background: #0f0 !important;
+}
+
+/* Accessibility additions. None of them change how the page looks to a mouse user. */
+
+/* Table roles sit on inline spans so each row stays one line of text; keep the colours
+   the original gives that text (the plain "span" rule above would turn it grey). */
+[role="table"], [role="row"], [role="columnheader"], [role="cell"], [role="note"] {
+	color: inherit;
+}
+main {
+	display: inline;
+}
+/* The live page runs in quirks mode (its doctype is "html5"), where rows sit flush.
+   In standards mode a baseline gap adds about 0.7 px a row; aligning to the top removes it. */
+i[role="row"] {
+	vertical-align: top;
+}
+/* Links now sit one level down, inside a cell; same look as "i>a" above. :where() keeps
+   this weaker than a[title], as "i>a" is, so price links stay bold and underlined. */
+:where(i > [role="cell"]) > a {
+	font-style: normal;
+	color: #0f0;
+	text-decoration: none;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Skip link: hidden until it has keyboard focus. */
+a.skip {
+	position: absolute;
+	left: -10000px;
+}
+a.skip:focus {
+	left: 1em;
+	top: 0.2em;
+	color: black;
+	background: #0f0;
+	padding: 0.1em 0.4em;
+}
+
+/* Keyboard users get the tooltip text too: shown under the link while it has focus. */
+a[title] {
+	position: relative;
+}
+/* Focus shows as the site's own hover fill (black on green), not an outline, so the ring
+   does not wrap the tooltip below. */
+a:focus-visible, button.refresh:focus-visible {
+	outline: none;
+	color: black;
+	background: #0f0;
+}
+a[title]:focus-visible::after {
+	content: attr(title);
+	position: absolute;
+	left: 0;
+	top: 1.4em;
+	z-index: 1;
+	width: max-content;
+	max-width: 40em;
+	white-space: normal;
+	font-weight: normal;
+	color: black;
+	background: #0d0;
+	padding: 0.2em 0.4em;
+}
+
+/* Links in the disclaimer are underlined, so they do not rely on colour alone. */
+i.disclaimer {
+	width: 100%;
+	white-space: pre-line;
+}
+i.disclaimer a {
+	text-decoration: underline;
+}
+
+/* Pause or resume the auto-refresh, written like a command on the last prompt line. */
+button.refresh {
+	font: inherit;
+	color: #0f0;
+	background: none;
+	border: 0;
+	padding: 0;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+/* The skip target; the script moves focus on to the first subnet link straight away. */
+#rows:focus {
+	outline: none;
+}
+
+/* Column help for touch screens (built by renderColumnHelp); other screens keep the
+   header tooltips and never show it. */
+.colhelp {
+	display: none;
+}
+
+/* Touch screens only (phones and tablets). A mouse screen matches no rule here, so the
+   desktop page stays exactly as the live site. The viewport tag in index.html makes
+   phones lay the page out at their own width; these rules keep it readable there. */
+@media (hover: none) and (pointer: coarse) {
+	html {
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+	}
+	/* Only the table scrolls sideways; the lines around it wrap to the screen. */
+	main {
+		display: block;
+		overflow-x: auto;
+	}
+	body > span, body > b {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	/* Rows about 24 px apart, so a finger hits the link it aims at. */
+	i {
+		padding: 0.5em 0;
+		background: black;
+	}
+	#rows > span[role="row"] {
+		display: inline-block;
+		line-height: 1em;
+		padding: 0.5em 0;
+		background: black;
+	}
+	/* The subnet number stays in view while the table scrolls sideways. */
+	#rows [role="cell"]:first-child, #rows [role="columnheader"]:first-child {
+		display: inline-block;
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		background: inherit;
+	}
+	.colhelp {
+		display: block;
+		white-space: normal;
+		max-width: 40em;
+		margin: 1em 0;
+	}
+	.colhelp summary {
+		color: #0f0;
+		text-decoration: underline;
+		padding: 0.5em 0;
+		cursor: pointer;
+	}
+	.colhelp dt {
+		color: #0f0;
+		font-weight: bold;
+		margin-top: 0.6em;
+	}
+	.colhelp dd {
+		margin: 0 0 0 1em;
+	}
+}

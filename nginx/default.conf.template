@@ -1,0 +1,99 @@
+# dtaostats frontend. Static files from /usr/share/nginx/html.
+# Data files come from /data when present (e.g. written by the Python backend),
+# otherwise from ${DATA_UPSTREAM}, cached briefly so many open tabs cost one fetch.
+
+# One log line per request, with where the data came from and how long it took.
+log_format dtaostats '$remote_addr [$time_local] "$request" $status $body_bytes_sent '
+                     'source=$data_source upstream=$upstream_addr/$upstream_status '
+                     'cache=$upstream_cache_status time=$request_time';
+
+proxy_cache_path /var/cache/nginx/dtaostats levels=1 keys_zone=dtaostats:1m max_size=10m inactive=10m;
+
+server {
+    listen       80;
+    server_name  _;
+    root         /usr/share/nginx/html;
+    access_log   /var/log/nginx/access.log dtaostats;
+    server_tokens off;
+    set $data_source "-";
+
+    # The page is built from fetched data, so a strict policy limits what any slip could
+    # run. The data files get a policy that runs nothing at all, even if opened directly.
+    set $csp "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    set $data_csp "sandbox; default-src 'none'";
+
+    # Compress text. CSV has no entry in nginx's mime.types, so the data location adds one.
+    gzip on;
+    gzip_types application/json text/csv text/css application/javascript;
+    gzip_proxied any;
+    gzip_vary on;
+
+    # Note: an add_header inside a location stops that location inheriting these, so each
+    # location below that sets its own headers repeats them.
+    add_header X-Content-Type-Options nosniff always;
+    add_header Content-Security-Policy $csp always;
+
+    # Docker's DNS. Resolving the upstream per request (via a variable) means nginx still
+    # starts, and serves local data, when the upstream host cannot be reached.
+    resolver 127.0.0.11 valid=30s ipv6=off;
+
+    # Keep every old page name working: /priced.html, /tao_ind.html, ... all load the
+    # same page, which picks the sort order from the path.
+    location ~ ^/[a-z_]+\.html$ {
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy $csp always;
+    }
+
+    location ~ ^/dtaostats\.(json|csv)$ {
+        root /data;
+        # A types block replaces the whole map here, so it names both file types.
+        types {
+            application/json json;
+            text/csv         csv;
+        }
+        set $data_source local;
+        try_files $uri @upstream;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy $data_csp always;
+        add_header X-Data-Source local;
+    }
+
+    location @upstream {
+        set $data_source upstream;
+        set $upstream ${DATA_UPSTREAM};
+        # $uri is the normalised path with no query string, so "?anything" cannot skip
+        # the cache or reach the upstream with a different path.
+        proxy_pass $upstream$uri;
+        proxy_cache_key $uri;
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 4;  # the default of 1 rejects any certificate with an intermediate
+        # Send the upstream nothing from the visitor (no cookies, no Authorization).
+        proxy_pass_request_headers off;
+        proxy_set_header Host ${DATA_UPSTREAM_HOST};
+        proxy_hide_header Set-Cookie;
+        proxy_cache dtaostats;
+        proxy_cache_valid 200 60s;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_lock on;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy $data_csp always;
+        add_header X-Data-Source upstream;
+    }
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        index index.html;
+        try_files $uri $uri/ =404;
+    }
+}

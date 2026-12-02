@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<title>dtaostats</title>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<meta name="description" content="dTAO subnet statistics for Bittensor: pool prices, liquidity, locked τ, yields and simulated price drops, updated every few minutes." />
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='black'/%3E%3Cpath d='M3 4l5 4-5 4' stroke='%230f0' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	<link rel="stylesheet" href="/style.css" />
+	<!-- Fetch every module at once, so the data requests do not wait for the import chain. -->
+	<link rel="modulepreload" href="/data.js" />
+	<link rel="modulepreload" href="/columns.js" />
+	<link rel="modulepreload" href="/page.js" />
+	<link rel="modulepreload" href="/format.js" />
+	<script type="module" src="/app.js" data-json="/dtaostats.json" data-csv="/dtaostats.csv" data-refresh-minutes="5"></script>
+</head>
+<body>
+<span>(.venv) root@dtaostats.io:/var/www/html# python tokenomics.py --step 20</span>
+<b role="status">loading...</b>
+<noscript><b class="problem">This page needs JavaScript to read dtaostats.json. The raw numbers are in <a href="/dtaostats.csv">dtaostats.csv</a> and <a href="/dtaostats.json">dtaostats.json</a>.</b></noscript>
+</body>
+</html>
