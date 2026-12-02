@@ -6,8 +6,9 @@ const calc = (inputs, formula) => (inputs.every(Number.isFinite) ? formula(...in
 
 const BLOCK_SECONDS = 12;
 const MINER_SHARE = 0.41; // json burnpct = 0.41 x csv miner_burn / 100
-// Today's files do not carry these two chain settings; the site's page shows them. Age plus "immunity left" is
-// 60.0 days on every immune row, and the "+" rows are exactly the ones younger than a year.
+// Today's files do not carry these two chain settings. The site's page pins the first: age plus "immunity left"
+// is 60.0 days on every immune row. It only bounds the second: the "+" rows are the ones younger than a year,
+// and would also be with a limit some days off (README, "Data").
 const IMMUNITY_DAYS = 60;
 const TAKEOVER_DAYS = 365;
 

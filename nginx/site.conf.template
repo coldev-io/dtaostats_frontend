@@ -60,8 +60,9 @@ server {
         alias /srv/sample/;
     }
 
-    # The live source, read through this server. A copy of each file is kept for a minute, so the source gets at
-    # most one request a minute per file, however many people watch, and none while nobody does.
+    # The live source, read through this server. A copy of each file is kept for a minute, so while the source
+    # answers it gets at most one request a minute per file, however many people watch, and none while nobody
+    # does. While it fails, each request for a file asks it once more.
     ${DATA_RESOLVER}
     resolver_timeout 3s;
     location /live/ {

@@ -1,4 +1,5 @@
-// The table, column by column, in the page's order. This is the one place to change when a column is added.
+// The table, column by column, in the page's order. A new column is one entry here; a new sort link also needs
+// its page name in nginx/site.conf.template, which a test compares with this file.
 //
 // One entry is a header group and the cells of a row under it:
 //   head   the header text: plain strings and sort links, left to right

@@ -20,9 +20,9 @@ of these that has them:
    a backend writes them to. While the folder holds one of the two, the page shows its files and nothing else.
 2. **The live source.** While the folder holds neither file, the server reads both from `DATA_URL` and hands them
    to the page. The default is `https://dtaostats.io`, so **a fresh clone shows live numbers, and to do so your
-   server sends requests to dtaostats.io**: at most one a minute per file, and none while nobody has the page
-   open. Nothing about the viewer is passed on. To turn this off, set `DATA_URL=` (empty), in `.env` or in
-   front of the command: `DATA_URL= docker compose up`. The server then asks no other server for anything.
+   server sends requests to dtaostats.io**: at most one a minute per file while it answers, and none while
+   nobody has the page open. Nothing about the viewer is passed on. To turn this off, set `DATA_URL=` (empty), in
+   `.env` or in front of the command: `DATA_URL= docker compose up`. The server then asks no other server.
 3. **The bundled sample**, when there is no live source, or it cannot be reached and no copy of it is left.
 
 The page says in red, next to the date, when it shows the sample, a last copy of a source that stopped answering,
@@ -32,17 +32,17 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
 
 **The same as dtaostats.io**, checked by the tests against the site's own page of the sample's block:
 
-- *The text.* The header, every cell of every row and every tooltip are the site's, character for character,
-  with numbers printed as Python prints them (JavaScript's own `toFixed` rounds exact halves the other way).
+- *The text.* The header, every tooltip and every cell but `m.price` and `dereg` (see Data) are the site's,
+  character for character, with numbers printed as Python prints them (JavaScript's own `toFixed` rounds exact
+  halves the other way).
 - *The page names.* All 44 names of the site's sort pages (`<name>d.html`, `<name>u.html`) open the page in that
-  sort. The 37 sort pages the site served for the sample's block have the same row order here, down to the order
-  of equal values, the short list of the `m.price` pages and the highlighted rows of the price pages. The others
-  follow the same rules, among them `alpha_heldd.html` and `alpha_heldu.html`, which the site links to and lacks.
+  sort. Of the 37 sort pages the site served for the sample's block, 35 have the same row order here, down to
+  the order of equal values and the highlighted rows of the price pages. The 2 `m.price` pages list the same
+  subnets; their order needs `moving_price`, which today's files lack. The other names follow the same rules.
 - *The look.* Black page, green Courier at 9.5pt, a shell prompt above each part, bands of five rows, the green
   bar under the pointer and on the row named in the address (`#sn72`). Drawn next to the captured page in a
   browser, every line sits at the same height.
-- *The links.* A subnet number picks its row, a price leads to the subnet's taostats chart, the disclaimer to
-  the two data files.
+- *The links.* A subnet number picks its row, a price opens its taostats chart, the disclaimer the data files.
 
 **New.** Nothing new is shown in the first view; it is today's 22 columns.
 
@@ -101,7 +101,7 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
 ### Next steps
 
 - Show the fields a backend adds beyond today's files, behind a switch that is off at first.
-- Subnet names, as a tooltip of the number and in the filter, once the data carries them.
+- Subnet names as a tooltip of the number, once the data carries them; the filter reads them already.
 - Browser checks in this repo: clicks, keys and the look were checked in a headless browser outside it.
 
 ## Data
@@ -121,8 +121,9 @@ columns are α per 1000.
 - *An empty cell instead of a guess.* The page computes only what today's page prints and a file leaves out, for
   example `low%` from `low_price` and `price`. Each formula in `site/js/derive.js` is tested against the site's
   own numbers on every subnet of the sample. Four numbers are in no file and are constants there: 12 seconds a
-  block, 60 days of immunity, 365 days until a subnet is "ready for takeover" (both periods hold on every row
-  of the site's page), and the 0.41 that links `burnpct` to `miner_burn`.
+  block, 60 days of immunity (exact on every immune row of the site's page), 365 days until a subnet is "ready
+  for takeover" (an assumption: the page's `+` marks fit any limit from 345 to 370 days), and the 0.41 that
+  links `burnpct` to `miner_burn`.
 - A reader can catch the JSON of one run with the CSV of the next. The page checks that the pair is of one run:
   the numbers both files carry at full precision must be equal. If they are not, it keeps what it shows until
   the next answer; if that pair does not fit either, it shows the JSON alone and says so.
@@ -155,10 +156,10 @@ In another compose file the same is: this repo as the build context of a service
 read-only at `/srv/data`, and `DATA_URL` left out. The two files keep their addresses, `/dtaostats.json` and
 `/dtaostats.csv`, so whoever reads them from the site today can go on doing so.
 
-Deploy: the service restarts unless stopped and has a health check on `/healthz`. The container listens on port
-8080 in plain HTTP, runs as a normal user on a read-only file system without kernel capabilities, and keeps no
-state: its log goes to the container's output, and the copies of the live source are in `/tmp`, which is in
-memory. Put it behind the web server that holds the site's certificate.
+Deploy: under this compose file the service restarts unless stopped, has a health check on `/healthz`, and runs
+on a read-only file system without kernel capabilities, with `/tmp` in memory. The image listens on port 8080 in
+plain HTTP, runs as a normal user and keeps no state: its log goes to the container's output, and the copies of
+the live source are in `/tmp`. Put it behind the web server that holds the site's certificate.
 
 ## Logs
 
@@ -240,10 +241,9 @@ LICENSE, coldev.json, submit_work.py  come with the repository this one starts f
 - `m.price` and `dereg` are empty with today's two files, the two `m.price` pages have nothing to sort by, and
   the line under the table stops after the locked share: emission, root selling, burn and the increase of locked
   τ are in neither file.
-- The date line shows the `time` of the JSON. dtaostats.io prints the start of its run there, about a minute
-  earlier.
-- The `+` mark and the days in the skull tooltip need the block number (JSON) and `registered_at` (CSV), so they
-  need both files.
+- The date line shows the JSON's `time`; dtaostats.io prints the start of its run there, about a minute earlier.
+- The `+` mark and the days in the skull tooltip need both files: the block number and `registered_at`.
 - The filter knows numbers only until the data has names.
-- When the live source cannot be reached and no copy is left, each refresh of the page makes the server try it
-  once more, and waits up to 3 seconds for it.
+- While the live source fails, the server asks it again at each refresh of an open page, once a minute for
+  every open page and file. With no copy left, the page waits as long as the server does: up to 3 seconds for a
+  connection and 5 for the answer.

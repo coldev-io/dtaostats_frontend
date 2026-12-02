@@ -188,12 +188,15 @@ test("when the live source fails and the server has a copy, the copy is served a
     await outlive();
     for (const answer of ["503", "404", "429"]) {
         source.answer[name] = answer;
+        const asked = reached(name);
         const stale = await ask(name);
         assert.equal(stale.status, 200, answer);
         assert.equal(stale.body, source.body[name]);
         assert.equal(stale.headers["x-data-source"], "live");
         assert.equal(stale.headers["x-cache-status"], "STALE");
         assert.equal(stale.headers["set-cookie"], undefined);
+        // a failure is not remembered: while the source fails, every request for the file asks it once more
+        assert.equal(reached(name), asked + 1, answer);
     }
     // back again: a changed file replaces the copy
     source.answer[name] = "ok";

@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { CELLS, COLUMNS, SORTS } from "../site/js/columns.js";
+import { ageDays } from "../site/js/derive.js";
 import { STALE_SECONDS } from "../site/js/status.js";
-import { FROM_JSON, PAGE, read } from "./sample.js";
+import { FROM_JSON, M_PRICE_PAGES, PAGE, PAIR, read } from "./sample.js";
 
 const ROOT = new URL("../", import.meta.url);
 const README = read("../README.md");
@@ -34,10 +35,14 @@ const files = (folder) =>
     );
 
 test("the README's counts of columns, pages, rows and fixture values are the repo's", () => {
-    states(/\b(\d+) columns\b/g, COLUMNS.length);
+    states(/\b(\d+) columns\b/g, SORTS.size); // a column of the site is a header link with its two pages
     states(/\b(\d+) page names\b/g, 2 * SORTS.size);
     states(/\bAll (\d+) names\b/g, 2 * SORTS.size);
     states(/\b(\d+) sort pages\b/g, Object.keys(PAGE.pages).length);
+    // the row order is compared on every served page but the m.price pages (sort.test.js)
+    assert.ok(M_PRICE_PAGES.every((name) => name in PAGE.pages));
+    states(/\b(\d+) have the same row order\b/g, Object.keys(PAGE.pages).length - M_PRICE_PAGES.length);
+    states(/\bThe (\d+) `m\.price` pages list\b/g, M_PRICE_PAGES.length);
     states(/\b(\d+) rows with their\b/g, PAGE.rows.length);
     states(/\brows with their (\d+) cells\b/g, CELLS.length);
     assert.ok(PAGE.rows.every((row) => row.cells.length === CELLS.length));
@@ -65,7 +70,8 @@ test("the README's versions, times and constants are the ones in the files", () 
     states(/\blocalhost:(\d+)\b/g, inFile("../compose.yaml", /\$\{PORT:-(\d+)\}/g));
     states(/\bCourier at ([\d.]+)pt\b/g, inFile("../site/style.css", /^ +font: ([\d.]+)pt Courier/gm));
     states(/\bolder than (\d+) minutes\b/g, STALE_SECONDS / 60);
-    states(/\bwaits up to (\d+) seconds\b/g, inFile("../nginx/site.conf.template", /^ +(?:resolver|proxy_connect)_timeout (\d+)s;/gm));
+    states(/\bup to (\d+) seconds for a connection\b/g, inFile("../nginx/site.conf.template", /^ +(?:resolver|proxy_connect)_timeout (\d+)s;/gm));
+    states(/\band (\d+) for the answer\b/g, inFile("../nginx/site.conf.template", /^ +proxy_(?:send|read)_timeout (\d+)s;/gm));
     // "one a minute per file" is the life of the server's copy, "once a minute" the page's refresh
     assert.ok(FLAT.includes("at most one a minute per file") && FLAT.includes("once a minute"));
     assert.equal(inFile("../nginx/site.conf.template", /^ +proxy_cache_valid 200 (\d+)s;/gm), "60");
@@ -75,6 +81,14 @@ test("the README's versions, times and constants are the ones in the files", () 
     states(/\b(\d+) days of immunity\b/g, constant("IMMUNITY_DAYS"));
     states(/\b(\d+) days until a subnet\b/g, constant("TAKEOVER_DAYS"));
     states(/\bthe ([\d.]+) that links\b/g, constant("MINER_SHARE"));
+    // The takeover limit is not in the files. The "+" marks of the site's page bound it: it lies above the age
+    // of the oldest marked row and not above the age of the youngest row without a mark.
+    const age = new Map(PAIR.subnets.map((s) => [s.netuid, ageDays(s, PAIR)]));
+    const ages = (mark) => PAGE.rows.filter((row) => row.cells[1] === mark).map((row) => age.get(row.netuid));
+    assert.ok(ages("+ ").length > 0 && ages("  ").length > 0);
+    states(/\bany limit from (\d+) to\b/g, Math.floor(Math.max(...ages("+ "))) + 1);
+    states(/\bany limit from \d+ to (\d+) days\b/g, Math.floor(Math.min(...ages("  "))));
+    assert.ok(Number(constant("TAKEOVER_DAYS")) > Math.max(...ages("+ ")) && Number(constant("TAKEOVER_DAYS")) <= Math.min(...ages("  ")));
     const packages = JSON.parse(read("../package.json"));
     states(/\b(\d+) direct and\b/g, Object.keys({ ...packages.dependencies, ...packages.devDependencies }).length);
     states(/\band (\d+) transitive\b/g, Number(existsSync(new URL("package-lock.json", ROOT)) || existsSync(new URL("node_modules", ROOT))));

@@ -1,16 +1,17 @@
 // Sort parity: every sort page dtaostats.io served for the sample's run must list the same subnets in the same
-// order here, with the same rows highlighted. fixtures/page.json holds the order of each of those pages.
+// order here, with the same rows highlighted. fixtures/page.json holds the order of each of those pages. The two
+// m.price pages are the exception: the page orders them by more decimals than it shows, so only their set of
+// subnets and the order of the shown values can be compared, on moving prices taken from the page.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SORT, SORTS } from "../site/js/columns.js";
 import { join } from "../site/js/load.js";
 import { highlighted, order, pageOf, sortOf } from "../site/js/table.js";
-import { FROM_JSON, PAGE, PAIR, read, withPageOnlyValues } from "./sample.js";
+import { FROM_JSON, M_PRICE_PAGES, PAGE, PAIR, read, withPageOnlyValues } from "./sample.js";
 
 const DATA = withPageOnlyValues(PAIR);
 const netuids = (rows) => [...rows].map((s) => s.netuid);
-const M_PRICE_PAGES = ["mpriced.html", "mpriceu.html"];
 
 test("the fixture holds sort pages of both directions and of the three columns that sort the other way", () => {
     const names = Object.keys(PAGE.pages);

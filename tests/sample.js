@@ -9,6 +9,8 @@ export const PAGE = JSON.parse(read("./fixtures/page.json"));
 export const FROM_JSON = readJson(read("../sample/dtaostats.json"));
 export const FROM_CSV = readCsv(read("../sample/dtaostats.csv"));
 export const PAIR = join(FROM_JSON, FROM_CSV);
+/** The two sort pages whose order needs moving prices, which today's files lack. */
+export const M_PRICE_PAGES = ["mpriced.html", "mpriceu.html"];
 
 /** The data with the two values no file of today has, taken from the page: what a backend JSON will carry. */
 export function withPageOnlyValues(data) {
