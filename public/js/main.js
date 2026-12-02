@@ -170,7 +170,8 @@ function render() {
   }
   markTarget();
   $('summary').textContent = summaryText(meta, rows, app.shown);
-  $('count').textContent = `${app.shown.length}/${rows.length} subnets`;
+  // the count only matters while a grep hides subnets
+  $('count').textContent = app.shown.length < rows.length ? `${app.shown.length}/${rows.length} subnets, ` : '';
   showCommand();
   $('cmd-error').textContent = app.cmdError || (errors.length ? `grep: ${errors.join('; ')}` : '');
   renderStatus();
@@ -196,7 +197,7 @@ function renderStatus() {
   else if (app.lastError) clock = 'no data';
   $('clock').textContent = clock;
   $('clock').classList.toggle('problem', !app.data && Boolean(app.lastError));
-  if (!app.data) $('count').textContent = 'no subnets';
+  if (!app.data) $('count').textContent = 'no subnets, ';
 
   const age = t ? Date.now() / 1000 - t : null;
   const stale = age !== null && age > app.cfg.staleSeconds;
@@ -209,7 +210,8 @@ function renderStatus() {
   else if (nextRefreshAt) r = `refresh in ${duration((nextRefreshAt - Date.now()) / 1000)}`;
   $('refresh-in').textContent = r;
   document.body.classList.toggle('loading', loading);
-  $('pause').textContent = paused ? 'p resume' : 'p pause';
+  $('pause').textContent = paused ? '[p]lay' : '[p]ause';
+  $('pause').setAttribute('aria-label', paused ? 'resume auto-refresh' : 'pause auto-refresh');
 
   const status = $('status');
   status.hidden = !app.lastError;
