@@ -41,6 +41,7 @@ export const ALIASES = {
   est_yield: ['est_yield_4week_pct', 'est_yield_per_4week%', 'yield_4wpct'],
   dereg_unfavorable: ['dereg_unfavorable'],
   immunity_left: ['immunity_left_blocks'],
+  dereg_rank: ['dereg_rank'],
 };
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;

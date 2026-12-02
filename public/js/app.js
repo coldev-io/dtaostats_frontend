@@ -197,10 +197,16 @@ function renderSummary() {
   const s = state.meta.summary ?? {};
   const parts = [`block #${state.meta.block ?? '?'}: τ in pools: ${fixed(taoIn, 1)} total`];
   if (taoIn > 0) parts[0] += `, ${fixed(taoLocked, 1)} locked (${fixed((100 * taoLocked) / taoIn, 1)}%)`;
-  if (s.emission_per_block !== undefined) parts.push(`emission ${fixed(s.emission_per_block, 3)} τ/block`);
-  if (s.root_selling_per_block !== undefined) parts.push(`root selling ${fixed(s.root_selling_per_block, 3)} τ/block`);
-  if (s.burned_per_block !== undefined) parts.push(`${fixed(s.burned_per_block, 3)} τ/block burned (as alpha)`);
-  if (s.locked_increase_per_block !== undefined) parts.push(`${fixed(s.locked_increase_per_block, 3)} τ/block increase of locked τ`);
+  // Per-block network totals, shown when the data has them.
+  const add = (key, text) => {
+    if (Number.isFinite(s[key])) parts.push(text(fixed(s[key], 3)));
+  };
+  add('emission_per_block', (v) => `emission ${v} τ/block`);
+  add('injected_per_block', (v) => `${v} τ/block injected`);
+  add('chain_buys_per_block', (v) => `${v} τ/block chain buys`);
+  if (s.root_selling_per_block > 0) parts.push(`root selling ${fixed(s.root_selling_per_block, 3)} τ/block`);
+  add('burned_per_block', (v) => `${v} τ/block burned (as alpha)`);
+  add('locked_increase_per_block', (v) => `${v} τ/block increase of locked τ`);
   $('summary').textContent = parts.join(', ');
 }
 

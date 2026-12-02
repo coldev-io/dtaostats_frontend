@@ -87,7 +87,10 @@ export const COLUMNS = [
     id: 'mprice',
     fields: ['mprice'],
     head: [link('mprice', 'm.price', 'moving average price used for dereg order')],
-    cell: (r) => [mtao(r.mprice, 3)],
+    cell: (r) => [{
+      text: mtao(r.mprice, 3),
+      title: isNum(r.dereg_rank) ? `next in line for deregistration: #${r.dereg_rank}` : undefined,
+    }],
   },
   {
     id: 'dereg',

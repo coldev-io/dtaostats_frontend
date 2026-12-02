@@ -79,10 +79,12 @@ equilibrium price (liq price tooltip) are computed in the browser when the data
 does not contain them. When both files are loaded, JSON values win.
 
 Optional fields a backend can add, picked up automatically:
-`moving_price` (m.price column), `registered_at`, `dereg_unfavorable`,
-`immunity_left_blocks`, `name`, and at the top level `network_immunity_period`
-and `summary` (`emission_per_block`, `root_selling_per_block`,
-`burned_per_block`, `locked_increase_per_block`) for the footer line.
+`moving_price` (m.price column), `dereg_rank` (m.price tooltip),
+`registered_at`, `dereg_unfavorable`, `immunity_left_blocks`, `name`, and at
+the top level `network_immunity_period` and `summary` (`emission_per_block`,
+`injected_per_block`, `chain_buys_per_block`, `root_selling_per_block`,
+`burned_per_block`, `locked_increase_per_block`) for the footer line. The
+dtaostats Python backend writes all of them.
 The full alias list is in [`public/js/data.js`](public/js/data.js).
 
 The 💀 flag marks subnets on the unfavorable deregistration rule. Unless the
