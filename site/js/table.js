@@ -47,6 +47,19 @@ export function highlighted(rows, sort, data) {
     return marked;
 }
 
+/**
+ * The rows a filter text keeps: those that fit any of its words. A number ("72" or "sn72") fits the subnet with
+ * that number; any other word fits the subnets whose name holds it. An empty text keeps every row.
+ */
+export function filtered(rows, text) {
+    const words = text.toLowerCase().split(/[\s,]+/).filter(Boolean);
+    if (words.length === 0) return rows;
+    return rows.filter((s) => words.some((word) => {
+        const number = /^(?:sn)?(\d+)$/.exec(word)?.[1];
+        return number ? s.netuid === Number(number) : String(s.name ?? "").toLowerCase().includes(word);
+    }));
+}
+
 /** The line under the table. The files give the pool totals; the block number needs the JSON. */
 export function summary(data) {
     const { taoIn, taoLocked } = totals(data.subnets);

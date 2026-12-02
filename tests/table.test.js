@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
 import { join } from "../site/js/load.js";
-import { drawHead, drawRows, order, summary } from "../site/js/table.js";
+import { drawHead, drawRows, filtered, order, summary } from "../site/js/table.js";
 import { FROM_CSV, PAGE, PAIR, read } from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
@@ -73,6 +73,24 @@ test("the rows hold today's texts, tooltips and links", () => {
         assert.deepEqual(titles.sort(), [...Object.values(row.titles), ...PAGE.yield_titles].filter(Boolean).sort());
         assert.deepEqual(tr.all("a").map((a) => a.href), [`#sn${row.netuid}`, `https://taostats.io/subnets/${row.netuid}/chart`]);
     });
+});
+
+test("the filter keeps the rows that fit any word: a number its subnet, any other word the names holding it", () => {
+    const rows = order(PAIR, DEFAULT_SORT);
+    const kept = (text, from = rows) => filtered(from, text).map((s) => s.netuid);
+    assert.equal(filtered(rows, ""), rows);
+    assert.equal(filtered(rows, " ,  "), rows);
+    assert.deepEqual(kept("72"), [72]);
+    assert.deepEqual(kept("7"), [7]); // the whole number, not the rows whose number holds a 7
+    assert.deepEqual(kept("SN72"), [72]);
+    assert.deepEqual(kept("1, 19 64"), rows.map((s) => s.netuid).filter((netuid) => [1, 19, 64].includes(netuid)));
+    assert.deepEqual(kept("99999"), []);
+    assert.deepEqual(kept("apex"), []); // today's files carry no names
+    const named = [{ netuid: 1, name: "Apex" }, { netuid: 2, name: "Omron (v2)" }, { netuid: 3 }];
+    assert.deepEqual(kept("APE", named), [1]);
+    assert.deepEqual(kept("(v2", named), [2]); // a word is plain text, never a pattern
+    assert.deepEqual(kept("ron 3", named), [2, 3]);
+    assert.deepEqual(kept("1x", named), []);
 });
 
 test("a value that is not a number draws an empty cell, whatever it holds", () => {

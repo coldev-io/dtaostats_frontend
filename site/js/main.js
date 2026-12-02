@@ -1,24 +1,28 @@
-// The page: loads the data, draws it, and sorts it in place when a header link is clicked.
+// The page: loads the data, draws it, sorts it in place when a header link is clicked, and filters it by what is
+// typed at the last prompt.
 
 import { utcDate } from "./format.js";
 import { load } from "./load.js";
-import { drawHead, drawRows, highlighted, order, sortOf, summary } from "./table.js";
+import { drawHead, drawRows, filtered, highlighted, order, sortOf, summary } from "./table.js";
 
 const page = {
     date: document.getElementById("date"),
     head: document.querySelector("#subnets thead tr"),
     body: document.querySelector("#subnets tbody"),
     summary: document.getElementById("summary"),
+    filter: document.getElementById("filter"),
 };
 let state; // what load() gave last
 
 /** Draws the page the address names: its file name is the sort, its fragment (#sn72) the picked row. */
 function draw() {
+    if (!state) return;
     const { data } = state;
     const sort = sortOf(location.pathname);
     const rows = order(data, sort);
     drawHead(page.head, sort);
-    drawRows(page.body, rows, data, highlighted(rows, sort, data), location.hash.slice(1));
+    // the marks are those of the whole page, so a row looks the same with and without a filter
+    drawRows(page.body, filtered(rows, page.filter.value), data, highlighted(rows, sort, data), location.hash.slice(1));
     page.date.textContent = utcDate(data.time);
     page.summary.textContent = summary(data);
 }
@@ -37,6 +41,18 @@ page.head.addEventListener("click", (event) => {
 });
 addEventListener("popstate", draw);
 addEventListener("hashchange", draw);
+
+// The filter: typing anywhere on the page goes to the last prompt, as in a terminal. Esc shows all rows again.
+page.filter.addEventListener("input", draw);
+addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "Escape" && page.filter.value) {
+        page.filter.value = "";
+        draw();
+    } else if (event.key.length === 1 && event.key !== " " && event.target !== page.filter) {
+        page.filter.focus({ preventScroll: true }); // the key itself then lands in the prompt
+    }
+});
 
 // The disclaimer names the two data files by their full address on this server.
 for (const link of document.querySelectorAll("#disclaimer a")) link.textContent = link.href;

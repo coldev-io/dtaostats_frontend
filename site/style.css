@@ -42,6 +42,18 @@ td {
     text-align: right;
 }
 
+/* The last prompt takes the filter. It is today's empty prompt until someone types. */
+#filter {
+    width: 40ch;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    outline: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+}
+
 #disclaimer {
     margin: 0;
     padding: 0.1em 0;
