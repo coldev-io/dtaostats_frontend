@@ -6,10 +6,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS } from "../site/js/columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, FALLBACK_SORTS, MORE, MORE_CELLS, SORTS } from "../site/js/columns.js";
 import { ageDays, immunityLeft, unfavorable } from "../site/js/derive.js";
 import { join, readJson } from "../site/js/load.js";
-import { drawHead, drawRows, filtered, hasMore, order, summary } from "../site/js/table.js";
+import { drawHead, drawRows, filtered, hasMore, order, shownSort, sortOf, summary } from "../site/js/table.js";
 import { FROM_CSV, PAGE, PAGE_LINE, PAIR, backendJson, perBlock, read } from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
@@ -40,6 +40,48 @@ globalThis.document = { createElement: (tag) => new Element(tag) };
 
 test("the default page lists the subnets in today's order", () => {
     assert.deepEqual(order(PAIR, DEFAULT_SORT).map((s) => s.netuid), PAGE.rows.map((row) => row.netuid));
+});
+
+test("while no row has a 4-week estimate, the page without a sort name shows a column that has values: the yield, else the price", () => {
+    /** The pair with these fields set to `value` on every subnet. */
+    const set = (fields, value, from = PAIR) => ({ ...from, subnets: from.subnets.map((s) => ({ ...s, ...Object.fromEntries(fields.map((name) => [name, value])) })) });
+    const netuids = (data, sort) => order(data, sort).map((s) => s.netuid);
+    const [byYield, byPrice] = FALLBACK_SORTS;
+    assert.deepEqual(FALLBACK_SORTS.map((sort) => sort.id), ["apy", "price"]);
+
+    // today's data has the estimate: the page is today's
+    assert.ok(shownSort(DEFAULT_SORT, PAIR) === DEFAULT_SORT);
+    // a backend before its first simulation writes null; a number sent as text and NaN are no numbers either
+    for (const blank of [null, undefined, NaN, "12.5"]) {
+        const data = set(["yield_4wpct"], blank);
+        assert.ok(shownSort(DEFAULT_SORT, data) === byYield, String(blank));
+        assert.deepEqual(netuids(data, shownSort(DEFAULT_SORT, data)), netuids(data, sortOf("/apyu.html")));
+        // without the yields too, it is the price
+        const bare = set(["yield_per_year"], blank, data);
+        assert.ok(shownSort(DEFAULT_SORT, bare) === byPrice, String(blank));
+        assert.deepEqual(netuids(bare, shownSort(DEFAULT_SORT, bare)), netuids(bare, sortOf("/priceu.html")));
+    }
+    // one row with an estimate is enough for today's order
+    const one = set(["yield_4wpct"], null);
+    const at = PAIR.subnets.findLastIndex((s) => Number.isFinite(s.yield_4wpct));
+    assert.ok(at > 0);
+    one.subnets[at] = PAIR.subnets[at];
+    assert.ok(shownSort(DEFAULT_SORT, one) === DEFAULT_SORT);
+    // data that has none of the three keeps the default: there is nothing better to show
+    assert.ok(shownSort(DEFAULT_SORT, { subnets: [{ netuid: 1 }, { netuid: 2 }] }) === DEFAULT_SORT);
+    assert.ok(shownSort(DEFAULT_SORT, { subnets: [] }) === DEFAULT_SORT);
+
+    // a page that is named in the address is that page, with or without values
+    const named = sortOf("/est_yieldu.html");
+    assert.deepEqual(named, DEFAULT_SORT);
+    assert.ok(named !== DEFAULT_SORT && shownSort(named, set(["yield_4wpct"], null)) === named);
+    assert.ok(shownSort(sortOf("/"), PAIR) === DEFAULT_SORT && sortOf("/index.html") === DEFAULT_SORT);
+
+    // the default and each fallback list the highest value first
+    for (const sort of [DEFAULT_SORT, ...FALLBACK_SORTS]) {
+        const keys = order(PAIR, sort).map((s) => SORTS.get(sort.id).key(s, PAIR)).filter(Number.isFinite);
+        assert.ok(keys.length > 1 && keys[0] === Math.max(...keys) && keys[0] > keys.at(-1), sort.id);
+    }
 });
 
 test("the line under the table is the first part of today's, which is all the files carry", () => {

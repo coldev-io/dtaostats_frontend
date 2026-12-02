@@ -267,3 +267,10 @@ export const SORTS = new Map(COLUMNS.flatMap((column) => column.head).filter((pa
 
 /** The page without a sort name shows `4w est`, highest first. */
 export const DEFAULT_SORT = { id: "est_yield", page: "u" };
+
+/**
+ * `4w est` is a simulated value: a backend's file has none until its first simulation is through. While no row
+ * has one, the page without a sort name shows the first of these that some row has a value for: the yield in α,
+ * then the price, highest first.
+ */
+export const FALLBACK_SORTS = [{ id: "apy", page: "u" }, { id: "price", page: "u" }];

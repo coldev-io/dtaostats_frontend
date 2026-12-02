@@ -3,11 +3,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, MORE_TEXT } from "../site/js/columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, MORE_TEXT, SORTS } from "../site/js/columns.js";
 import { utcDate } from "../site/js/format.js";
 import { TIMEOUT_MS, join, readJson } from "../site/js/load.js";
 import { STALE_SECONDS } from "../site/js/status.js";
-import { highlighted, order, sortOf, summary } from "../site/js/table.js";
+import { highlighted, order, shownSort, sortOf, summary } from "../site/js/table.js";
 import { ORIGIN, open } from "./page.js";
 import { read } from "./sample.js";
 
@@ -302,6 +302,44 @@ test("a plain click on a column name sorts in place and puts that page's name in
     assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
     page.go("/#sn1", "hashchange"); // a click on a subnet number
     assert.deepEqual(picked(page), ["sn1"]);
+});
+
+test("until the data holds a 4-week estimate, the page without a sort name is sorted by a column that has values, and its address stays", async () => {
+    /** The JSON as a backend writes it before its first simulation is through: no estimate on any subnet. */
+    const before = (text) => {
+        const doc = JSON.parse(text);
+        for (const key of Object.keys(doc)) if (/^sn\d+$/.test(key)) doc[key].yield_4wpct = null;
+        return JSON.stringify(doc);
+    };
+    /** The sorted column as the header says it: the text of its link and the direction. */
+    const sortedBy = (page) =>
+        page.head.children.filter((th) => th.attributes["aria-sort"]).map((th) => `${links(th).map((a) => a.textContent).join(" ")} ${th.attributes["aria-sort"]}`);
+    const files = server();
+    files.text = before(JSON_TEXT);
+    const bare = data(files.text);
+    const shown = shownSort(DEFAULT_SORT, bare);
+    assert.ok(shown !== DEFAULT_SORT);
+
+    const page = await open("/#sn72", files.answer);
+    assert.deepEqual(ids(page), named(order(bare, shown)));
+    assert.notDeepEqual(ids(page), named(order(bare, DEFAULT_SORT)));
+    assert.deepEqual(sortedBy(page), [`${SORTS.get(shown.id).text} descending`]);
+    assert.deepEqual(picked(page), ["sn72"]);
+
+    // the simulation is through: the next file has the estimate, and the same address shows today's order
+    files.text = later(1);
+    await block(page);
+    assert.deepEqual(ids(page), named(order(data(later(1)), DEFAULT_SORT)));
+    assert.deepEqual(sortedBy(page), [`${SORTS.get(DEFAULT_SORT.id).text} descending`]);
+    assert.deepEqual(page.pushed, []);
+    assert.deepEqual(picked(page), ["sn72"]);
+
+    // a page that is named in the address is that page, also while its column is empty
+    const empty = server();
+    empty.text = before(JSON_TEXT);
+    const byName = await open("/est_yieldu.html", empty.answer);
+    assert.deepEqual(ids(byName), named(order(bare, sortOf("/est_yieldu.html"))));
+    assert.deepEqual(sortedBy(byName), [`${SORTS.get(DEFAULT_SORT.id).text} descending`]);
 });
 
 test("the link under the table adds a backend's simulated yields, is off at first, and keeps the choice in the address", async () => {

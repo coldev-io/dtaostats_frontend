@@ -1,7 +1,7 @@
 // The table: which rows in which order (plain functions), then the DOM for them. Data reaches the page only as
 // text nodes and as attribute values set through DOM properties, never as markup.
 
-import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, SORTS } from "./columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, FALLBACK_SORTS, MORE, MORE_CELLS, SORTS } from "./columns.js";
 import { totals } from "./derive.js";
 import { fixed } from "./format.js";
 
@@ -9,6 +9,17 @@ import { fixed } from "./format.js";
 export function sortOf(path) {
     const match = /([a-z_]+)([du])\.html$/.exec(path);
     return match && SORTS.has(match[1]) ? { id: match[1], page: match[2] } : DEFAULT_SORT;
+}
+
+/**
+ * The sort a page shows for the sort its name stands for. A named page shows its own. The page without a sort
+ * name shows the default while any row has a number for it; else the first of FALLBACK_SORTS that some row has a
+ * number for, so that the page does not open in the order of the file; with none of them, the default.
+ */
+export function shownSort(sort, data) {
+    if (sort !== DEFAULT_SORT) return sort;
+    const filled = (candidate) => data.subnets.some((s) => Number.isFinite(SORTS.get(candidate.id).key(s, data)));
+    return [DEFAULT_SORT, ...FALLBACK_SORTS].find(filled) ?? DEFAULT_SORT;
 }
 
 /** True when the page lists the lowest value first. On three columns the "d" page is the descending one. */

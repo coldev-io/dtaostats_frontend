@@ -5,7 +5,7 @@ import { MORE_TEXT } from "./columns.js";
 import { utcDate } from "./format.js";
 import { load } from "./load.js";
 import { origin, warnings } from "./status.js";
-import { drawHead, drawRows, filtered, hasMore, highlighted, order, sortOf, summary } from "./table.js";
+import { drawHead, drawRows, filtered, hasMore, highlighted, order, shownSort, sortOf, summary } from "./table.js";
 
 /** How often the page asks the server for new data. A file that did not change costs one short answer. */
 const REFRESH_MS = 60_000;
@@ -52,7 +52,7 @@ function draw() {
     if (!state) return;
     shown = state;
     const { data } = state;
-    const sort = sortOf(location.pathname);
+    const sort = shownSort(sortOf(location.pathname), data);
     const rows = order(data, sort);
     const kept = filtered(rows, page.filter.value);
     const refocus = focusedLink();
