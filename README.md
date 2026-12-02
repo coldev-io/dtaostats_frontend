@@ -103,7 +103,11 @@ For a backend author, the frontend understands:
   `dereg_rank`, `immune`;
 - any other per-subnet field: shown as a generic column (numbers get one
   precision per column, booleans show `yes`);
-- any extra top-level scalar (e.g. `emission`): appended to the summary line;
+- top-level totals, printed in the original's wording on the summary line:
+  `emission_per_block`, `root_selling_per_block`, `burned_per_block`,
+  `locked_increase_per_block`, then `chain_buy_per_block`,
+  `tao_injected_per_block`, `alpha_burned_total`, `dereg_next`; any other
+  top-level scalar is appended as `key value`;
 - the layouts `{"sn1": {...}}`, `{"subnets": [{"netuid": 1, ...}]}` and
   `{"subnets": {"sn1": {...}}}`.
 

@@ -42,7 +42,7 @@ test('summary line totals all subnets and reports the filtered share', () => {
   const p = pipeline();
   const meta = parseJson(JSON.parse(fixture('dtaostats.json'))).meta;
   assert.equal(summaryText(meta, p.rows, p.rows), 'block #9630140: τ in pools: 33968.4 total, 17589.8 locked (51.8%)');
-  assert.match(summaryText({ ...meta, emission: 0.5 }, p.rows, [p.row(93)]), /emission 0.5 \| shown: 1 subnets, 21666.4 τ in$/);
+  assert.match(summaryText({ ...meta, foo: 0.5 }, p.rows, [p.row(93)]), /foo 0.5 \| shown: 1 subnets, 21666.4 τ in$/);
 });
 
 test('CSV export keeps full precision', () => {
@@ -56,4 +56,16 @@ test('CSV export neutralises spreadsheet formulas in text', () => {
   const cols = [{ id: 'x' }, { id: 'y' }];
   const rows = [{ _v: { x: '=HYPERLINK("x")', y: -1.5 } }];
   assert.equal(toCsv(rows, cols), 'x,y\n"\'=HYPERLINK(""x"")",-1.5\n');
+});
+
+test('summary line uses the original wording for backend totals', () => {
+  const p = pipeline();
+  const meta = {
+    block: 9631063, time: 1, emission_per_block: 0.5, emission_per_day: 3600, tao_injected_per_block: 0.1768,
+    chain_buy_per_block: 0.3232, root_selling_per_block: 0.1158, root_claims_sold_last_block: 0,
+    burned_per_block: 0.075, alpha_burned_total: 84850256.4, locked_increase_per_block: 0.133, dereg_next: 40,
+  };
+  assert.equal(summaryText(meta, p.rows, p.rows), 'block #9631063: τ in pools: 33968.4 total, 17589.8 locked (51.8%), '
+    + 'emission 0.500 τ/block, root selling 0.116 τ/block, 0.075 τ/block burned (as alpha), 0.133 τ/block increase of locked τ, '
+    + '0.323 τ/block chain buys, 0.177 τ/block injected, 84.85 Mα burned in total, next dereg: SN 40');
 });

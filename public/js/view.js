@@ -53,10 +53,26 @@ export function bodyHtml(rows, cols, ctx, changed) {
   return rows.map((r) => rowHtml(r, cols, ctx, changed, starts)).join('');
 }
 
+// Top-level numbers a backend may provide, in the wording (and order) of the
+// original summary line; the last ones are additions of newer backends.
+const SUMMARY_FIELDS = [
+  ['emission_per_block', (v) => `emission ${fixed(v, 3)} τ/block`],
+  ['root_selling_per_block', (v) => `root selling ${fixed(v, 3)} τ/block`],
+  ['burned_per_block', (v) => `${fixed(v, 3)} τ/block burned (as alpha)`],
+  ['locked_increase_per_block', (v) => `${fixed(v, 3)} τ/block increase of locked τ`],
+  ['chain_buy_per_block', (v) => `${fixed(v, 3)} τ/block chain buys`],
+  ['tao_injected_per_block', (v) => `${fixed(v, 3)} τ/block injected`],
+  ['root_claims_sold_last_block', (v) => (v ? `${fixed(v, 3)} τ root claims sold last block` : '')],
+  ['alpha_burned_total', (v) => `${fixed(v / 1e6, 2)} Mα burned in total`],
+  ['dereg_next', (v) => `next dereg: SN ${v}`],
+];
+const SUMMARY_KNOWN = new Set(['block', 'time', 'emission_per_day', ...SUMMARY_FIELDS.map(([k]) => k)]);
+
 /**
- * The bold summary line under the table:
- * "block #9630140: τ in pools: 1895061.0 total, 916130.3 locked (48.3%)".
- * Extra top-level scalars of a newer backend are appended as key=value.
+ * The bold summary line under the table, as on dtaostats.io:
+ * "block #9630140: τ in pools: 1895061.0 total, 916130.3 locked (48.3%),
+ *  emission 0.500 τ/block, root selling 0.117 τ/block, ...".
+ * Top-level scalars without a wording are appended as "key value".
  */
 export function summaryText(meta, rows, shownRows) {
   const sum = (rs, k) => rs.reduce((a, r) => a + (typeof r[k] === 'number' && Number.isFinite(r[k]) ? r[k] : 0), 0);
@@ -65,7 +81,10 @@ export function summaryText(meta, rows, shownRows) {
   const parts = [];
   parts.push(`${typeof meta.block === 'number' ? `block #${meta.block}` : 'block ?'}: τ in pools: ${fixed(taoIn, 1)} total`);
   if (locked) parts.push(`${fixed(locked, 1)} locked (${fixed((locked / taoIn) * 100, 1)}%)`);
-  const extra = Object.entries(meta).filter(([k, v]) => !['block', 'time'].includes(k) && (typeof v === 'number' || typeof v === 'string'));
+  for (const [k, say] of SUMMARY_FIELDS) {
+    if (typeof meta[k] === 'number' && Number.isFinite(meta[k])) { const t = say(meta[k]); if (t) parts.push(t); }
+  }
+  const extra = Object.entries(meta).filter(([k, v]) => !SUMMARY_KNOWN.has(k) && (typeof v === 'number' || typeof v === 'string'));
   for (const [k, v] of extra) parts.push(`${k} ${typeof v === 'number' ? +v.toPrecision(6) : String(v).slice(0, 60)}`);
   let text = parts.join(', ');
   if (shownRows.length !== rows.length) text += ` | shown: ${shownRows.length} subnets, ${fixed(sum(shownRows, 'tao_in'), 1)} τ in`;
