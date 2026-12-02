@@ -1,0 +1,97 @@
+// The table as the browser gets it: the order of the default page, the line under it, and the DOM that
+// table.js builds, checked against dtaostats.io's page of the sample's run (fixtures/page.json).
+
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { test } from "node:test";
+import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
+import { join, readCsv, readJson } from "../site/js/load.js";
+import { drawHead, drawRows, order, summary } from "../site/js/table.js";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const PAGE = JSON.parse(read("./fixtures/page.json"));
+const FROM_JSON = readJson(read("../sample/dtaostats.json"));
+const FROM_CSV = readCsv(read("../sample/dtaostats.csv"));
+const PAIR = join(FROM_JSON, FROM_CSV);
+
+/** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
+class Element {
+    constructor(tag) {
+        this.tag = tag;
+        this.children = [];
+        this.attributes = {};
+    }
+    append(...nodes) {
+        this.children.push(...nodes);
+    }
+    replaceChildren(...nodes) {
+        this.children = nodes;
+    }
+    setAttribute(name, value) {
+        this.attributes[name] = value;
+    }
+    get text() {
+        return this.children.map((node) => (typeof node === "string" ? node : node.text)).join("");
+    }
+    all(tag) {
+        const below = this.children.filter((node) => node instanceof Element);
+        return [...below.filter((node) => node.tag === tag), ...below.flatMap((node) => node.all(tag))];
+    }
+}
+globalThis.document = { createElement: (tag) => new Element(tag) };
+
+test("the default page lists the subnets in today's order", () => {
+    assert.deepEqual(order(PAIR, DEFAULT_SORT).map((s) => s.netuid), PAGE.rows.map((row) => row.netuid));
+});
+
+test("the line under the table is the first part of today's, which is all the files carry", () => {
+    const line = PAGE.lines.find((text) => text.startsWith("block #"));
+    assert.ok(line.startsWith(summary(PAIR) + ", emission "));
+    assert.ok(summary(join(undefined, FROM_CSV)).startsWith("τ in pools: ")); // the CSV has no block number
+});
+
+test("the header row spans all cells and reads as today's header line", () => {
+    const row = new Element("tr");
+    drawHead(row, DEFAULT_SORT);
+    assert.equal(row.children.length, COLUMNS.length);
+    assert.equal(row.children.reduce((sum, th) => sum + th.colSpan, 0), CELLS.length);
+    assert.equal(row.text, PAGE.header.map((part) => part.text).join(""));
+    assert.deepEqual(row.all("a").map((a) => [a.href, a.title, a.text]), PAGE.header.filter((part) => part.href).map((part) => [part.href, part.title, part.text]));
+    assert.deepEqual(row.children.map((th) => th.attributes["aria-sort"]).filter(Boolean), ["descending"]);
+});
+
+test("the rows hold today's texts, tooltips and links", () => {
+    const body = new Element("tbody");
+    drawRows(body, order(PAIR, DEFAULT_SORT), PAIR, "sn72");
+    assert.equal(body.children.length, PAGE.rows.length);
+    body.children.forEach((tr, at) => {
+        const row = PAGE.rows[at];
+        assert.equal(tr.id, `sn${row.netuid}`);
+        assert.equal(tr.className, row.netuid === 72 ? "picked" : "");
+        tr.children.forEach((td, i) => {
+            if (i === 3 || i === 4) assert.equal(td.text, ""); // m.price and the dereg mark are in neither file
+            else assert.ok(td.text === row.cells[i] || (td.text === "" && row.cells[i].trim() === ""), `sn${row.netuid} cell ${i}`);
+        });
+        const titles = [...tr.children.map((td) => td.title), ...tr.all("a").map((a) => a.title)].filter(Boolean);
+        assert.deepEqual(titles.sort(), [...Object.values(row.titles), ...PAGE.yield_titles].filter(Boolean).sort());
+        assert.deepEqual(tr.all("a").map((a) => a.href), [`#sn${row.netuid}`, `https://taostats.io/subnets/${row.netuid}/chart`]);
+    });
+});
+
+test("a value that is not a number draws an empty cell, whatever it holds", () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    const data = { ...PAIR, subnets: [{ ...PAIR.subnets[0], tao_in: hostile, liq_price: hostile, yield_per_day: hostile, alpha_protocol: hostile }] };
+    const body = new Element("tbody");
+    drawRows(body, data.subnets, data, "");
+    assert.ok(!body.text.includes("<"));
+    assert.ok(body.all("td").every((td) => !String(td.title ?? "").includes("<")));
+});
+
+test("no script of the site writes markup or runs text as code", () => {
+    const folder = new URL("../site/js/", import.meta.url);
+    const banned = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|setAttribute\("on/;
+    for (const name of readdirSync(folder)) {
+        assert.ok(!banned.test(readFileSync(new URL(name, folder), "utf8")), name);
+    }
+    assert.ok(!/<script(?![^>]*\bsrc=)|\bon[a-z]+=|style=/.test(read("../site/index.html")));
+});

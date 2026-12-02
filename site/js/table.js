@@ -1,0 +1,77 @@
+// The table: which rows in which order (plain functions), then the DOM for them. Data reaches the page only as
+// text nodes and as attribute values set through DOM properties, never as markup.
+
+import { CELLS, COLUMNS, DEFAULT_SORT, SORTS } from "./columns.js";
+import { totals } from "./derive.js";
+import { fixed } from "./format.js";
+
+/** The sort a page name stands for: "priced.html" is { id: "price", page: "d" }. Any other name is the default. */
+export function sortOf(path) {
+    const match = /([a-z_]+)([du])\.html$/.exec(path);
+    return match && SORTS.has(match[1]) ? { id: match[1], page: match[2] } : DEFAULT_SORT;
+}
+
+/** True when the page lists the lowest value first. On three columns the "d" page is the descending one. */
+const ascending = (sort) => (sort.page === "d") !== Boolean(SORTS.get(sort.id).down);
+
+/** The page name a header link leads to: the sorted column turns around, every other column opens its "d" page. */
+export const pageOf = (link, sort) => `${link.id}${link.id === sort.id && sort.page === "d" ? "u" : "d"}.html`;
+
+/** The subnets of a page in its order. Rows without a value for the sorted column go last, in either direction. */
+export function order(data, sort) {
+    const column = SORTS.get(sort.id);
+    const sign = ascending(sort) ? 1 : -1;
+    const tie = column.tie ?? (() => 0); // the sort is stable, so 0 keeps the file's order
+    const rows = column.rows ? data.subnets.filter((s) => column.rows(s, data)) : data.subnets;
+    return rows
+        .map((s) => ({ s, key: column.key(s, data) }))
+        .sort((a, b) => {
+            const blank = !Number.isFinite(a.key) - !Number.isFinite(b.key);
+            if (blank || !Number.isFinite(a.key)) return blank || tie(a.s, b.s);
+            return sign * (a.key - b.key) || tie(a.s, b.s);
+        })
+        .map((row) => row.s);
+}
+
+/** The line under the table. The files give the pool totals; the block number needs the JSON. */
+export function summary(data) {
+    const { taoIn, taoLocked } = totals(data.subnets);
+    return (Number.isFinite(data.block) ? `block #${data.block}: ` : "") +
+        `τ in pools: ${fixed(taoIn, 1)} total, ${fixed(taoLocked, 1)} locked (${fixed((100 * taoLocked) / taoIn, 1)}%)`;
+}
+
+function element(tag, properties, ...children) {
+    const node = Object.assign(document.createElement(tag), properties);
+    node.append(...children);
+    return node;
+}
+
+/** Fills the header row: one cell per column group, each sort link leading to its page. */
+export function drawHead(row, sort) {
+    row.replaceChildren(...COLUMNS.map((column) => {
+        const th = element("th", { colSpan: column.cells.length });
+        for (const part of column.head) {
+            if (!part.id) th.append(part);
+            else th.append(element("a", { href: pageOf(part, sort), title: part.title }, part.text));
+            if (part.id === sort.id) th.setAttribute("aria-sort", ascending(sort) ? "ascending" : "descending");
+        }
+        return th;
+    }));
+}
+
+/** Fills the table body, one row per subnet. The row named in the address (#sn72) is the picked one. */
+export function drawRows(body, rows, data, picked) {
+    body.replaceChildren(...rows.map((s) => {
+        const id = `sn${s.netuid}`;
+        const tr = element("tr", { id, className: id === picked ? "picked" : "" });
+        for (const cell of CELLS) {
+            const text = cell.text(s, data);
+            const title = cell.title?.(s, data) ?? "";
+            const td = element("td", title && !cell.href ? { title } : {});
+            if (cell.href && text) td.append(element("a", { href: cell.href(s, data), ...(title && { title }) }, text));
+            else td.append(text);
+            tr.append(td);
+        }
+        return tr;
+    }));
+}

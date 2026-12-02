@@ -29,6 +29,19 @@ a {
     text-decoration: none;
 }
 
+/* The table is today's fixed-width text, one cell per number: every cell holds its exact text, spaces included. */
+table {
+    border-collapse: collapse;
+    white-space: pre;
+}
+
+th,
+td {
+    padding: 0;
+    font-weight: normal;
+    text-align: right;
+}
+
 #disclaimer {
     margin: 0;
     padding: 0.1em 0;
