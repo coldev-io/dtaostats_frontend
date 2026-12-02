@@ -1,0 +1,170 @@
+// Reads dtaostats.json and dtaostats.csv from the page's own server and joins them into one list of subnets.
+// Either file alone draws the page, with blank cells for what it lacks; together they fill each other's gaps.
+
+// The CSV columns the page reads, under the names it uses for them (the JSON's name where the JSON has the
+// value). Every other column keeps its own name.
+const CSV_NAMES = {
+    "sn": "netuid",
+    "alpha_in/alpha_held": "alpha_ratio",
+    "est_yield_per_4week%": "yield_4wpct",
+    "net_yield_per_4week%": "net_yield_per_4week",
+    "yield_per_day%": "yield_per_day",
+    "yield_per_week%": "yield_per_week",
+    "yield_per_4week%": "yield_per_4week",
+    "yield_per_year%": "yield_per_year",
+    "price_drop_one_day%": "price_drop_one_day",
+    "price_drop_one_week%": "price_drop_one_week",
+    "price_drop_four_weeks%": "price_drop_four_weeks",
+};
+
+// The site writes both files in one run, and a reader can catch the JSON of one run with the CSV of the next.
+// These numbers are written at full precision in both files, so equal values mean one run.
+const SAME_RUN = [
+    "price", "low_price", "tao_in", "alpha_in", "alpha_out", "alpha_held", "alpha_burned", "alpha_ratio",
+    "tao_locked", "tao_dereg_excess", "liq_price", "root_prop",
+];
+
+/** CSV text to rows of strings. Quoted fields are read too: today's file has none, a subnet name may need them. */
+function csvRows(text) {
+    const rows = [[""]];
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        const row = rows[rows.length - 1];
+        if (quoted) {
+            if (c === '"' && text[i + 1] === '"') {
+                row[row.length - 1] += '"';
+                i++;
+            } else if (c === '"') quoted = false;
+            else row[row.length - 1] += c;
+        } else if (c === '"') quoted = true;
+        else if (c === ",") row.push("");
+        else if (c === "\n") rows.push([""]);
+        else if (c !== "\r") row[row.length - 1] += c;
+    }
+    return rows.filter((row) => row.length > 1 || row[0] !== "");
+}
+
+function csvValue(text) {
+    if (text.trim() === "") return undefined;
+    const number = Number(text);
+    return Number.isNaN(number) ? text : number;
+}
+
+/** dtaostats.csv to { subnets }: one object per row, with the JSON's field names. */
+export function readCsv(text) {
+    const [header, ...rows] = csvRows(text);
+    const names = (header ?? []).map((name) => CSV_NAMES[name] ?? name);
+    const subnets = rows
+        .map((row) => Object.fromEntries(row.map((value, i) => [names[i], csvValue(value)])))
+        .filter((s) => Number.isInteger(s.netuid));
+    if (subnets.length === 0) throw new Error("dtaostats.csv has no subnet rows");
+    return { subnets };
+}
+
+/** dtaostats.json to { block, time, ..., subnets }: the "sn<netuid>" entries become the list, in file order. */
+export function readJson(text) {
+    let doc;
+    try {
+        doc = JSON.parse(text);
+    } catch (error) {
+        // Python writes NaN and Infinity, which JSON does not have. Such a value becomes a blank cell.
+        const bare = /"(?:[^"\\]|\\.)*"|-?\b(?:NaN|Infinity)\b/g;
+        doc = JSON.parse(text.replace(bare, (match) => (match[0] === '"' ? match : "null")));
+    }
+    const data = { subnets: [] };
+    for (const [key, value] of Object.entries(doc ?? {})) {
+        const netuid = /^sn(\d+)$/.exec(key)?.[1];
+        if (netuid && value && typeof value === "object") data.subnets.push({ ...value, netuid: Number(netuid) });
+        else data[key] = value;
+    }
+    if (data.subnets.length === 0) throw new Error("dtaostats.json has no sn<netuid> entries");
+    return data;
+}
+
+function sameRun(json, csv) {
+    if (json.subnets.length !== csv.subnets.length) return false;
+    const rows = new Map(csv.subnets.map((s) => [s.netuid, s]));
+    return json.subnets.every((s) => {
+        const row = rows.get(s.netuid);
+        return row && SAME_RUN.every((name) => s[name] === undefined || row[name] === undefined || s[name] === row[name]);
+    });
+}
+
+/**
+ * Joins the parsed files (either may be undefined). The JSON's value wins where both have one. A CSV of another
+ * run is left out and named in `left`. Gives { block, time, subnets, inputs, left }.
+ */
+export function join(json, csv) {
+    if (!json && !csv) throw new Error("no data file");
+    if (json && csv && !sameRun(json, csv)) return { ...join(json), left: "the csv is of another run" };
+    const rows = new Map((csv?.subnets ?? []).map((s) => [s.netuid, s]));
+    const subnets = (json ?? csv).subnets.map((s) => ({ ...rows.get(s.netuid), ...s }));
+    return { ...json, subnets, inputs: [json && "json", csv && "csv"].filter(Boolean).join(" + "), left: "" };
+}
+
+/** One data file from the page's own server; `last` is what the previous call gave for it. */
+async function get(name, last, fetchFile) {
+    const response = await fetchFile(name, { cache: "no-store", headers: last?.etag ? { "If-None-Match": last.etag } : {} });
+    const answer = {
+        seen: Date.parse(response.headers.get("Date")) || Date.now(),
+        cache: response.headers.get("X-Cache-Status") ?? "",
+    };
+    if (response.status === 304) return { ...last, ...answer };
+    if (response.status === 404) return answer;
+    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+    return {
+        ...answer,
+        text: await response.text(),
+        etag: response.headers.get("ETag"),
+        source: response.headers.get("X-Data-Source") ?? "",
+        modified: Date.parse(response.headers.get("Last-Modified")),
+    };
+}
+
+const unchanged = (file, last) => (file.etag ? file.etag === last?.etag : file.text === last?.text);
+
+function parse(file, read, name, problems) {
+    if (file.text === undefined) return undefined;
+    try {
+        return read(file.text);
+    } catch (error) {
+        problems.push(`${name} unreadable: ${error.message}`);
+        return undefined;
+    }
+}
+
+/**
+ * Loads both files and gives the page's state; `last` is the state of the previous call.
+ *   data      the joined subnets (see join), with `source`: where the server took the files from
+ *   file      the file the data is built on: the JSON's answer, or the CSV's when there is no usable JSON
+ *   now       the server's clock in ms, so that a wrong clock on the viewer's side cannot hide stale data
+ *   problems  what the reader should know, in words
+ * `data` is the same object as before when the server has nothing new.
+ * Throws when the server cannot be reached or no file is usable; the caller keeps what it shows.
+ */
+export async function load(last = {}, fetchFile = fetch) {
+    const [json, csv] = await Promise.all([
+        get("dtaostats.json", last.json, fetchFile),
+        get("dtaostats.csv", last.csv, fetchFile),
+    ]);
+    const state = { ...last, json, csv, now: Math.max(json.seen, csv.seen), held: false };
+    state.file = last.file && last.file === last.csv ? csv : json;
+    if (last.data && !last.held && unchanged(json, last.json) && unchanged(csv, last.csv)) return state;
+
+    const problems = [];
+    const fromJson = parse(json, readJson, "dtaostats.json", problems);
+    // A CSV from another source than the JSON (say the bundled sample next to a live JSON) cannot be of its run.
+    const paired = fromJson === undefined || csv.source === json.source;
+    const fromCsv = paired ? parse(csv, readCsv, "dtaostats.csv", problems) : undefined;
+    const data = join(fromJson, fromCsv);
+    // Caught between two runs of the writer: keep the table once and ask again. If the next answer does not
+    // fit together either, the JSON is shown alone.
+    if (data.left && last.data && !last.held) return { ...state, held: true };
+    if (data.left) problems.push(data.left);
+
+    const file = fromJson ? json : csv;
+    data.source = file.source;
+    data.time ??= file.modified / 1000; // the CSV has no time of its own: the file's time stands in
+    return { ...state, data, file, problems };
+}

@@ -1,0 +1,203 @@
+// The loader: reading each file, joining the pair, and what happens when a file is missing, broken or of another run.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { join, load, readCsv, readJson } from "../site/js/load.js";
+
+const sample = (name) => readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8");
+const JSON_TEXT = sample("dtaostats.json");
+const CSV_TEXT = sample("dtaostats.csv");
+
+/** The sample CSV with one cell changed: what a reader gets when the files are of two runs. */
+function otherRun(csv = CSV_TEXT) {
+    const lines = csv.split("\n");
+    const column = lines[0].split(",").indexOf("tao_in");
+    const cells = lines[1].split(",");
+    cells[column] = String(Number(cells[column]) + 0.5);
+    lines[1] = cells.join(",");
+    return lines.join("\n");
+}
+
+test("the JSON gives the block, the time and one entry per subnet in file order", () => {
+    const data = readJson(JSON_TEXT);
+    assert.equal(data.block, 9631888);
+    assert.equal(Math.floor(data.time), 1796186923);
+    assert.equal(data.subnets.length, 128);
+    assert.deepEqual(data.subnets.map((s) => s.netuid), Object.keys(JSON.parse(JSON_TEXT)).slice(2).map((key) => Number(key.slice(2))));
+    assert.equal(data.subnets.find((s) => s.netuid === 72).tao_in, 5309.692505519);
+});
+
+test("the CSV gives the same subnets under the JSON's field names", () => {
+    const { subnets } = readCsv(CSV_TEXT);
+    const sn72 = subnets.find((s) => s.netuid === 72);
+    assert.equal(subnets.length, 128);
+    assert.equal(sn72.alpha_ratio, 1.8440879719854992); // csv column alpha_in/alpha_held
+    assert.equal(sn72.yield_4wpct, 3.1248); // csv column est_yield_per_4week%
+    assert.equal(sn72.yield_per_day, 0.1374); // csv column yield_per_day%
+    assert.equal(sn72.alpha_burned, 715638.0590924614); // not the column alpha_burned%, which keeps its own name
+    assert.equal(sn72["alpha_burned%"], 28.0358);
+    assert.equal(sn72.alpha_protocol, 0); // written as the int text 0
+    assert.equal(sn72.underwater, "True"); // text stays text
+    assert.equal(sn72.registered_at, 5064327);
+});
+
+test("the pair joins by subnet number, and the JSON's value wins where both files have one", () => {
+    const data = join(readJson(JSON_TEXT), readCsv(CSV_TEXT));
+    const sn72 = data.subnets.find((s) => s.netuid === 72);
+    assert.equal(data.inputs, "json + csv");
+    assert.equal(data.left, "");
+    assert.equal(data.subnets.length, 128);
+    assert.equal(sn72.yield_4wpct, 3.124771322217068); // the JSON's full value, not the CSV's 4 decimals
+    assert.equal(sn72.yield_per_day, 0.1374); // from the CSV only
+    assert.equal(sn72.trading_price, 0.0015674356228626148); // from the JSON only
+});
+
+test("either file alone is enough", () => {
+    const fromJson = join(readJson(JSON_TEXT), undefined);
+    const fromCsv = join(undefined, readCsv(CSV_TEXT));
+    assert.equal(fromJson.inputs, "json");
+    assert.equal(fromCsv.inputs, "csv");
+    assert.equal(fromCsv.subnets.length, 128);
+    assert.equal(fromCsv.block, undefined); // the CSV has no block and no time
+    assert.throws(() => join(undefined, undefined), /no data file/);
+});
+
+test("a CSV of another run is left out, and so is one with another set of subnets", () => {
+    const json = readJson(JSON_TEXT);
+    const moved = join(json, readCsv(otherRun()));
+    assert.equal(moved.inputs, "json");
+    assert.equal(moved.left, "the csv is of another run");
+    assert.equal(moved.subnets[0].yield_per_day, undefined);
+
+    const shorter = CSV_TEXT.split("\n").filter((line, i) => i !== 5).join("\n");
+    assert.equal(join(json, readCsv(shorter)).inputs, "json");
+});
+
+test("empty and broken files are refused with a reason", () => {
+    assert.throws(() => readJson(""), SyntaxError);
+    assert.throws(() => readJson("<html>502 Bad Gateway</html>"), SyntaxError);
+    assert.throws(() => readJson("{}"), /no sn<netuid> entries/);
+    assert.throws(() => readJson("null"), /no sn<netuid> entries/);
+    assert.throws(() => readJson('{"block": 1, "sn1": 5}'), /no sn<netuid> entries/);
+    assert.throws(() => readCsv(""), /no subnet rows/);
+    assert.throws(() => readCsv(CSV_TEXT.split("\n")[0]), /no subnet rows/);
+    assert.throws(() => readCsv("<html>502 Bad Gateway</html>"), /no subnet rows/);
+});
+
+test("a partial file is read as far as it goes", () => {
+    const data = readJson('{"block": 7, "sn3": {"price": 0.5}, "sn9": {}}');
+    assert.deepEqual(data.subnets, [{ price: 0.5, netuid: 3 }, { netuid: 9 }]);
+    const { subnets } = readCsv("sn,price,tao_in\n3,0.5,\nx,1,2\n9,,4\n");
+    assert.deepEqual(subnets, [{ netuid: 3, price: 0.5, tao_in: undefined }, { netuid: 9, price: undefined, tao_in: 4 }]);
+});
+
+test("NaN and Infinity, which Python writes and JSON does not have, become empty values", () => {
+    const data = readJson('{"block": 1, "sn1": {"price": NaN, "liq_price": -Infinity, "low_price": Infinity, "name": "NaN, Infinity"}}');
+    assert.deepEqual(data.subnets[0], { price: null, liq_price: null, low_price: null, name: "NaN, Infinity", netuid: 1 });
+});
+
+test("amounts sent as strings keep every digit, and unknown keys pass through", () => {
+    const data = readJson('{"block": 1, "meta": {"version": "x"}, "sn1": {"tao_in_rao": "18893182474450800001", "new_field": 2}}');
+    assert.equal(data.subnets[0].tao_in_rao, "18893182474450800001");
+    assert.equal(data.subnets[0].new_field, 2);
+    assert.deepEqual(data.meta, { version: "x" });
+    assert.equal(readCsv("sn,new_column\n1,2.5\n").subnets[0].new_column, 2.5);
+});
+
+test("the CSV reader takes quoted fields and CRLF line ends", () => {
+    const { subnets } = readCsv('sn,name,price\r\n1,"Alpha, ""the first""",0.5\r\n2,"two\nlines",1\r\n');
+    assert.deepEqual(subnets, [
+        { netuid: 1, name: 'Alpha, "the first"', price: 0.5 },
+        { netuid: 2, name: "two\nlines", price: 1 },
+    ]);
+});
+
+// ---- load(): the two requests, as the page makes them
+
+const NOW = Date.parse("2026-12-02T04:50:00Z");
+
+/** A stand-in for the page's server: `files` maps a name to { body, etag, source } or { status }. */
+function server(files) {
+    return async (name, options) => {
+        const file = files[name];
+        const headers = { Date: new Date(NOW).toUTCString() };
+        if (!file) return new Response(null, { status: 404, headers });
+        if (file.status) return new Response("", { status: file.status, headers });
+        if (options.headers["If-None-Match"] === file.etag) return new Response(null, { status: 304, headers });
+        return new Response(file.body, {
+            headers: { ...headers, "ETag": file.etag, "X-Data-Source": file.source ?? "folder", "Last-Modified": "Wed, 02 Dec 2026 04:48:52 GMT" },
+        });
+    };
+}
+
+const PAIR = {
+    "dtaostats.json": { body: JSON_TEXT, etag: '"j1"' },
+    "dtaostats.csv": { body: CSV_TEXT, etag: '"c1"' },
+};
+
+test("load gives the joined pair, its source and the server's clock", async () => {
+    const state = await load({}, server(PAIR));
+    assert.equal(state.data.inputs, "json + csv");
+    assert.equal(state.data.source, "folder");
+    assert.equal(state.now, NOW);
+    assert.equal(state.file, state.json);
+    assert.deepEqual(state.problems, []);
+});
+
+test("an unchanged pair costs two 304s and keeps the data object", async () => {
+    const first = await load({}, server(PAIR));
+    const second = await load(first, server(PAIR));
+    assert.equal(second.data, first.data);
+    assert.equal(second.json.text, JSON_TEXT);
+});
+
+test("a pair caught between two runs keeps the table once, then shows the JSON alone", async () => {
+    const first = await load({}, server(PAIR));
+    const mixed = server({ ...PAIR, "dtaostats.csv": { body: otherRun(), etag: '"c2"' } });
+    const held = await load(first, mixed);
+    assert.equal(held.data, first.data);
+    assert.equal(held.held, true);
+    const shown = await load(held, mixed);
+    assert.equal(shown.data.inputs, "json");
+    assert.deepEqual(shown.problems, ["the csv is of another run"]);
+    const healed = await load(shown, server(PAIR));
+    assert.equal(healed.data.inputs, "json + csv");
+    assert.deepEqual(healed.problems, []);
+});
+
+test("on a first load a pair of two runs shows the JSON alone and says why", async () => {
+    const state = await load({}, server({ ...PAIR, "dtaostats.csv": { body: otherRun(), etag: '"c2"' } }));
+    assert.equal(state.data.inputs, "json");
+    assert.deepEqual(state.problems, ["the csv is of another run"]);
+});
+
+test("a missing file is no problem, the other one is shown", async () => {
+    const jsonOnly = await load({}, server({ "dtaostats.json": PAIR["dtaostats.json"] }));
+    assert.equal(jsonOnly.data.inputs, "json");
+    assert.deepEqual(jsonOnly.problems, []);
+
+    const csvOnly = await load({}, server({ "dtaostats.csv": PAIR["dtaostats.csv"] }));
+    assert.equal(csvOnly.data.inputs, "csv");
+    assert.equal(csvOnly.file, csvOnly.csv);
+    assert.equal(csvOnly.data.time, Date.parse("2026-12-02T04:48:52Z") / 1000); // the file's time stands in
+    assert.equal((await load(csvOnly, server({ "dtaostats.csv": PAIR["dtaostats.csv"] }))).file.text, CSV_TEXT);
+});
+
+test("a broken JSON falls back to the CSV and is named", async () => {
+    const state = await load({}, server({ ...PAIR, "dtaostats.json": { body: "<html>", etag: '"j2"' } }));
+    assert.equal(state.data.inputs, "csv");
+    assert.equal(state.problems.length, 1);
+    assert.match(state.problems[0], /^dtaostats\.json unreadable: /);
+});
+
+test("a CSV from another source than the JSON is not joined", async () => {
+    const state = await load({}, server({ ...PAIR, "dtaostats.csv": { ...PAIR["dtaostats.csv"], source: "sample" } }));
+    assert.equal(state.data.inputs, "json");
+});
+
+test("load throws when the server fails or has no file, so the page keeps what it shows", async () => {
+    await assert.rejects(load({}, server({ ...PAIR, "dtaostats.json": { status: 500 } })), /dtaostats\.json: HTTP 500/);
+    await assert.rejects(load({}, server({})), /no data file/);
+    await assert.rejects(load({}, async () => { throw new TypeError("fetch failed"); }), /fetch failed/);
+});
