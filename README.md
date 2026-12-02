@@ -34,6 +34,20 @@ To serve your own backend's output, write `dtaostats.json` and/or
 `dtaostats.csv` into `./data/`: a file there takes precedence over the upstream
 one, no restart needed.
 
+### Running the full stack
+
+With a checkout of the Python backend (`dtaostats_python`) next to this one,
+which writes `out/dtaostats.json` and `out/dtaostats.csv`:
+
+```sh
+(cd ../dtaostats_python && docker compose up -d)
+DTAOSTATS_DATA_DIR=../dtaostats_python/out docker compose up -d
+```
+
+The page then shows the backend's numbers, including `m.price`, the dereg
+order and its summary totals. Any directory that receives `dtaostats.json` /
+`dtaostats.csv` works the same way (e.g. the output of `dtaostats_native`).
+
 Without Docker, any static file server works:
 
 ```sh

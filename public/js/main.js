@@ -402,7 +402,7 @@ function bindEvents() {
 
 async function main() {
   app.cfg = await loadConfig((msg) => log.warn('config', msg));
-  const host = app.cfg.promptHost || location.hostname || 'dtaostats.io';
+  const host = app.cfg.promptHost || location.hostname || 'localhost';
   document.querySelectorAll('.host').forEach((el) => { el.textContent = host; });
   for (const a of document.querySelectorAll('a[data-source]')) {
     const url = app.cfg.sources.find((s) => s.endsWith(a.dataset.source));
