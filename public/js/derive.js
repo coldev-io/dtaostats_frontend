@@ -102,7 +102,8 @@ export function deregInfo(rows, meta, cfg) {
     let markerTitle = '';
     if (unfavorable) {
       marker = '💀';
-      markerTitle = `UNFAVORABLE DEREG LOGIC - DO NOT TOUCH (${immune && immuneLeft ? `${immuneLeft.toFixed(1)} days of immunity left` : 'not immune'})`;
+      const immunity = immune && immuneLeft ? `${immuneLeft.toFixed(1)} days of immunity left` : 'not immune';
+      markerTitle = `UNFAVORABLE DEREG LOGIC - DO NOT TOUCH (${immunity})`;
     } else if (young) {
       marker = '+';
       markerTitle = ageDays !== null ? `${ageDays.toFixed(1)} days old, not ready for takeover` : 'not ready for takeover';
