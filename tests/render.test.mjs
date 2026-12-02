@@ -1,6 +1,8 @@
 // Renders fixture rows and compares them with the same rows of the original
 // dtaostats.io page (tests/fixtures/original_rows.html, captured together
-// with the JSON and CSV fixtures at block 9631332).
+// with the JSON and CSV fixtures at block 9632643). The subnets cover the
+// row variants: 💀 with "now" (40), 💀 with immunity left (86), "+" too young
+// for a takeover (69), protocol alpha (69, 125 " 8.0"), plain (72, 93, 115).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,8 +48,11 @@ function rendered(row) {
 
 const { rows } = load();
 const bySn = new Map(rows.map((r) => [r.sn, r]));
+// The deregistration order comes from moving prices, which only the backend's
+// JSON carries (dereg_rank); at this block dtaostats.io marked subnet 40 "now".
+bySn.get(40).dereg_rank = 1;
 
-for (const sn of [93, 33, 72, 86, 130]) {
+for (const sn of [40, 69, 72, 86, 93, 115, 125]) {
   test(`subnet ${sn} renders the same values as dtaostats.io`, () => {
     assert.deepEqual(rendered(bySn.get(sn)).tokens, original(sn).tokens);
   });
@@ -59,7 +64,7 @@ for (const sn of [93, 33, 72, 86, 130]) {
 }
 
 test('the unfavorable deregistration rule is recognised from the data', () => {
-  assert.deepEqual(rows.filter((r) => r.dereg_unfavorable).map((r) => r.sn).sort((a, b) => a - b), [86, 130]);
+  assert.deepEqual(rows.filter((r) => r.dereg_unfavorable).map((r) => r.sn).sort((a, b) => a - b), [40, 86]);
 });
 
 test('+ marks subnets younger than a year (no ownership takeover yet); 💀 takes precedence', () => {
@@ -70,6 +75,14 @@ test('+ marks subnets younger than a year (no ownership takeover yet); 💀 take
   assert.deepEqual(cell({ age_blocks: TAKEOVER_AGE_BLOCKS })[1], '  ');
   assert.deepEqual(cell({})[1], '  ');
   assert.equal(cell({ age_blocks: 1000, dereg_unfavorable: true })[1].text, '💀');
+});
+
+test('m.price is hidden for dtaostats.io data and shown when the data has moving_price', () => {
+  const mprice = COLUMNS.find((c) => c.id === 'mprice');
+  assert.ok(!visibleColumns(rows).includes(mprice));
+  const backend = combine({ block: 9632643, sn40: { trading_price: 0.0013920, moving_price: 0.0013981, dereg_rank: 1 } }, null);
+  assert.ok(visibleColumns(backend.rows).includes(mprice));
+  assert.deepEqual(mprice.cell(backend.rows[0])[0], { text: '1.398 mτ/α', title: 'next in line for deregistration: #1' });
 });
 
 test('the dereg column is always shown and says "now" only for the next subnet in line', () => {
@@ -89,7 +102,7 @@ test('JSON alone still renders, with the CSV-only columns hidden', () => {
 
 test('CSV alone still renders', () => {
   const csvOnly = load({ json: false }).rows;
-  assert.equal(csvOnly.length, 5);
+  assert.equal(csvOnly.length, 7);
   assert.ok(visibleColumns(csvOnly).some((c) => c.id === 'yield'));
 });
 
