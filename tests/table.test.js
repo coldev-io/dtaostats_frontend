@@ -2,8 +2,10 @@
 // table.js builds, checked against dtaostats.io's page of the sample's run (fixtures/page.json).
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
 import { join } from "../site/js/load.js";
 import { drawHead, drawRows, filtered, order, summary } from "../site/js/table.js";
@@ -118,6 +120,14 @@ test("a value that is not a number draws an empty cell, whatever it holds", () =
     drawRows(body, data.subnets, data, new Set(), "");
     assert.ok(!body.text.includes("<"));
     assert.ok(body.all("td").every((td) => !String(td.title ?? "").includes("<")));
+});
+
+test("every script of the site parses, main.js too, which no test can import without a page", () => {
+    const folder = new URL("../site/js/", import.meta.url);
+    const names = readdirSync(folder);
+    assert.ok(names.includes("main.js"));
+    // node --check reads a file as a module and exits with an error on a syntax fault; it runs nothing
+    for (const name of names) execFileSync(process.execPath, ["--check", fileURLToPath(new URL(name, folder))], { stdio: "pipe" });
 });
 
 test("no script of the site writes markup or runs text as code", () => {
