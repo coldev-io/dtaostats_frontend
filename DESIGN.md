@@ -16,32 +16,49 @@ every file is served with `Cache-Control: no-cache` + ETag, which also means an
 upgrade is never hidden behind a stale cache (no fingerprinted file names
 without a build step).
 
-## Same look, real table
+## A terminal someone left open
 
-The original is preformatted text padded with `&nbsp;`. Here it is a `<table>`
-with the original stylesheet's colours, Courier, five-row banding and green
-hover, so columns stay aligned for any value width, the header and the subnet
-column can be sticky, and screen readers get table semantics and `aria-sort`.
-Labels, header tooltips and value tooltips are the original texts.
+The owners' guidance for this part: "Does not have to be _exactly_ the same.
+Fixed width font and color scheme should stay. Should still look and feel like
+you bumped into a terminal session someone left open on a vt100 terminal.
+Anti-polished. People come for the numbers not the design."
 
-Fidelity is tested, not eyeballed: on the reference snapshot (block 9630140) all
-3200 cells, the 💀 / `+` markers and 383 of 384 value tooltips are identical to
-what dtaostats.io printed (one differs by a rounding step, 2698.9 vs 2699.0 τ).
-The column tests keep a few of those rows as golden values.
+So the first thing a visitor sees is the original's own output: `date --utc`,
+the `python tokenomics.py --step 20` prompt, and the fixed-width lines with
+Python-style field widths, the original's header links, tooltips and stylesheet
+rules (Courier, green on black, bands of five rows, crosshair hover). Every
+feature added since is expressed as something a terminal has:
 
-Deliberate differences: `-0.0%` is printed `0.0%`; pairs the original prints as
-one token (`1.8 mτ/α=13.1%`, `3093.4/367.5`) are two adjacent cells so each half
-sorts on its own, which is why `/prot` has a header now; `d/w/4w pricedrop` is
-three sortable headers (`d/`, `w/`, `4w drop`); `DPY WPY FPY APY` likewise.
+- The prompt line is the control. It always shows the command that would print
+  the current view (`--sort tao_in --reverse --table | grep apy>100`), and
+  editing it changes the view. Valid edits apply while typing; Enter reports
+  mistakes the way argparse and bash would (`tokenomics.py: error: argument
+  --sort: invalid choice: 'x'`, `bash: rm: command not found`).
+- Status is a shell comment after the date (`# data 47s old, 128/128 subnets,
+  refresh in 58s`). Key hints are another comment line, and errors print like
+  stderr.
+- Help is `tokenomics.py --help` output. The column picker is `--columns`
+  output with `[x]` / `[ ]` toggles. Pins use the original's own `highlight`
+  row class.
+- No borders, rounded corners, shadows, checkboxes or animation besides the
+  blinking cursor. Changed values turn bold for a few seconds instead of
+  flashing. Colours stay within the original's greys, greens and red, and a
+  stylesheet test enforces all of this.
 
-For anyone who wants the original exactly, `[t]ext` (`?view=text`) prints the
-original's lines instead of the table: the same `<i>` rows, Python-style field
-widths, header links and the original stylesheet's rules, built from the same
-prepared values as the table. On the reference snapshot 127 of 128 rows are
-byte-identical HTML and the remaining one differs only in that rounded tooltip;
-a test keeps the header and four rows as goldens. Filter, sort, pins and
-permalinks work there too; the column picker does not, since the layout is
-fixed.
+Fidelity is tested, not eyeballed. On the reference snapshot (block 9630140)
+the header line is identical and 127 of 128 rows are byte-identical HTML. The
+remaining row differs only by one rounding step inside a tooltip (2698.9 vs
+2699.0 τ). A test keeps the header and four rows as goldens.
+
+## The table, on request
+
+`--table` (key `t`) switches to a `<table>` with the same colours, banding,
+labels and tooltips, for what fixed-width text cannot do: columns that stay
+aligned for any value width, a sticky subnet column, a column picker, fields
+the frontend has no layout for yet, and table semantics with `aria-sort` for
+screen readers. Its 3200 cells match the reference too. Pairs the original
+prints as one token (`1.8 mτ/α=13.1%`, `3093.4/367.5`, `d/w/4w pricedrop`) are
+separate cells there, so each half sorts on its own.
 
 ## Data handling
 
@@ -94,10 +111,10 @@ The backend updates about every two minutes; the page polls every 60 s (config)
 with revalidation, so an unchanged file costs a 304 and an unchanged snapshot
 does not re-render (a source that recovers within the same block does).
 Polling stops while the tab is hidden and resumes at once when it is visible
-again. Failures back off exponentially (to 10 min) and the
-last good data stays on screen with a red status line. Data older than 10 min
-turns the timestamp red. Values that changed since the previous snapshot flash
-once; sort, filter, scroll position and pins are kept.
+again. Failures back off exponentially (to 10 min) and the last good data stays
+on screen with a red error line. Data older than 10 min is marked STALE in red.
+In the table, values that changed since the previous snapshot are bold for a
+few seconds. Sort, filter, scroll position and pins are kept.
 
 ## nginx
 
@@ -122,17 +139,18 @@ once; sort, filter, scroll position and pins are kept.
 - The filter is a small term language rather than a regex: what people ask of
   this table is "subnets with APY over 100" or "my five subnets", and a regex
   over formatted numbers cannot express that. Comparisons are in the units on
-  screen (`price<2` means 2 mτ/α). Unknown terms are reported next to the input
+  screen (`price<2` means 2 mτ/α). Unknown terms are reported under the prompt
   instead of being ignored.
 - The state lives in the query string (`history.replaceState`, so filtering does
-  not fill the back button); default values are left out to keep links short.
-  The command line above the table mirrors it (`--sort tao_in --reverse`).
+  not fill the back button) and in the command line, which are two spellings of
+  the same thing. Default values are left out of both.
 - Pins are personal, so they stay in `localStorage` and are not part of the URL.
   Re-renders keep keyboard focus on the control that had it.
-- The default view is the classic column set, i.e. the dtaostats.io page;
-  added columns and fields the registry does not know are opt-in through the
-  column picker (the console lists them). On phones the compact preset is the
-  default; the page scrolls sideways with the subnet column pinned.
+- In the table, the default column set is the dtaostats.io page. Added columns
+  and fields the registry does not know are opt-in through `--columns` (the
+  console lists them). On phones the compact preset is the default.
+- On phones the text view scrolls sideways, as a terminal would. That is the
+  price of keeping the original's layout, and `t` gives the compact table.
 
 ## Code layout
 
@@ -140,8 +158,8 @@ once; sort, filter, scroll position and pins are kept.
 parts that do not touch that state live in their own modules and are unit
 tested without a browser: loading and merging into one signed snapshot
 (`data.js`), the refresh loop and its backoff (`refresher.js`), URL state,
-presets and pins (`state.js`), and the column registry, filter language and
-HTML builders. `events.js` only translates DOM events into calls of handlers
+presets and pins (`state.js`), the command line (`cli.js`), and the column
+registry, filter language and HTML builders. `events.js` only translates DOM events into calls of handlers
 that `main.js` passes in.
 
 ## Logging
