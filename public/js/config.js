@@ -16,7 +16,7 @@ export const DEFAULTS = Object.freeze({
   takeoverDays: 365,
   unfavorableFromBlock: 8400000,
   movingPriceKeys: ['moving_price', 'subnet_moving_price', 'm_price', 'mprice', 'ema_price'],
-  promptHost: '', // empty: use the host name the page is served from
+  promptHost: 'dtaostats.io', // host in the prompt lines; empty = the host the page is served from
 });
 
 /** Merge user config over defaults, keeping only known keys of a matching type. */
