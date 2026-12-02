@@ -83,3 +83,21 @@ test("an answer of the live source that is not the file gives the sample, or the
     assert.ok(withCopy.length > 0);
     for (const code of withCopy) assert.ok(codes.includes(code), String(code));
 });
+
+test("the server checks the live source's certificate, and passes on nothing of the viewer's request", () => {
+    const set = (name) => [...LIVE.matchAll(new RegExp(`^ +${name} ([^;]+);$`, "gm"))].map((match) => match[1]);
+    // The source is read over TLS under its own name, and its certificate must lead to an authority on the
+    // system's list. With the check off, anyone on the way could hand the page other numbers.
+    assert.deepEqual(set("proxy_ssl_verify"), ["on"]);
+    assert.deepEqual(set("proxy_ssl_server_name"), ["on"]);
+    assert.deepEqual(set("proxy_ssl_trusted_certificate"), ["/etc/ssl/certs/ca-certificates.crt"]);
+    assert.equal(set("proxy_ssl_verify_depth").length, 1);
+    assert.ok(Number(set("proxy_ssl_verify_depth")[0]) >= 1);
+    // No header and no body of the viewer's request reach the source. It is told this server's own name for itself.
+    assert.deepEqual(set("proxy_pass_request_headers"), ["off"]);
+    assert.deepEqual(set("proxy_pass_request_body"), ["off"]);
+    assert.deepEqual(set("proxy_set_header"), ['User-Agent "dtaostats-frontend"']);
+    // This is the one place where the server reads from another one.
+    assert.equal(CONF.match(/^ +proxy_pass /gm).length, 1);
+    assert.match(LIVE, /^ +proxy_pass \$\{DATA_URL\}\$file;$/m);
+});
