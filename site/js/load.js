@@ -51,10 +51,15 @@ function csvValue(text) {
     return Number.isNaN(number) ? text : number;
 }
 
-/** dtaostats.csv to { subnets }: one object per row, with the JSON's field names. */
+/**
+ * dtaostats.csv to { subnets }: one object per row, with the JSON's field names. A row with fewer fields than the
+ * header is the mark of a file caught half-written, and the whole file is refused.
+ */
 export function readCsv(text) {
     const [header, ...rows] = csvRows(text);
     const names = (header ?? []).map((name) => CSV_NAMES[name] ?? name);
+    const short = rows.findIndex((row) => row.length < names.length);
+    if (short !== -1) throw new Error(`row ${short + 1} has ${rows[short].length} of ${names.length} fields`);
     const subnets = rows
         .map((row) => Object.fromEntries(row.map((value, i) => [names[i], csvValue(value)])))
         .filter((s) => Number.isInteger(s.netuid));
@@ -72,22 +77,26 @@ export function readJson(text) {
         const bare = /"(?:[^"\\]|\\.)*"|-?\b(?:NaN|Infinity)\b/g;
         doc = JSON.parse(text.replace(bare, (match) => (match[0] === '"' ? match : "null")));
     }
-    const data = { subnets: [] };
+    const data = {};
+    const subnets = [];
     for (const [key, value] of Object.entries(doc ?? {})) {
         const netuid = /^sn(\d+)$/.exec(key)?.[1];
-        if (netuid && value && typeof value === "object") data.subnets.push({ ...value, netuid: Number(netuid) });
+        if (netuid && value && typeof value === "object") subnets.push({ ...value, netuid: Number(netuid) });
         else data[key] = value;
     }
-    if (data.subnets.length === 0) throw new Error("dtaostats.json has no sn<netuid> entries");
-    return data;
+    if (subnets.length === 0) throw new Error("dtaostats.json has no sn<netuid> entries");
+    return { ...data, subnets }; // the list is the page's own: a key of that name in the file does not replace it
 }
 
 function sameRun(json, csv) {
     if (json.subnets.length !== csv.subnets.length) return false;
     const rows = new Map(csv.subnets.map((s) => [s.netuid, s]));
+    // Only two numbers can differ. A value that is missing in a file, or that Python wrote as NaN or Infinity
+    // (null from the JSON, the text "nan" from the CSV), says nothing about the run.
+    const differ = (a, b) => Number.isFinite(a) && Number.isFinite(b) && a !== b;
     return json.subnets.every((s) => {
         const row = rows.get(s.netuid);
-        return row && SAME_RUN.every((name) => s[name] === undefined || row[name] === undefined || s[name] === row[name]);
+        return row && !SAME_RUN.some((name) => differ(s[name], row[name]));
     });
 }
 

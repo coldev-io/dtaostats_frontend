@@ -97,6 +97,52 @@ test("NaN and Infinity, which Python writes and JSON does not have, become empty
     assert.deepEqual(data.subnets[0], { price: null, liq_price: null, low_price: null, name: "NaN, Infinity", netuid: 1 });
 });
 
+test("a value that is no number in both files, as Python writes NaN, does not make two runs of one", () => {
+    const lines = CSV_TEXT.split("\n");
+    const header = lines[0].split(",");
+    const cells = lines[1].split(",");
+    const netuid = Number(cells[header.indexOf("sn")]);
+    const inJson = new RegExp(`("sn${netuid}"\\s*:\\s*\\{[^}]*"liq_price"\\s*:\\s*)[^,}\\s]+`);
+    for (const [jsonWord, csvWord] of [["NaN", "nan"], ["Infinity", "inf"], ["-Infinity", "-inf"]]) {
+        cells[header.indexOf("liq_price")] = csvWord;
+        const csv = readCsv([lines[0], cells.join(","), ...lines.slice(2)].join("\n"));
+        const json = readJson(JSON_TEXT.replace(inJson, `$1${jsonWord}`));
+        const [fromCsv, fromJson] = [csv, json].map((file) => file.subnets.find((s) => s.netuid === netuid).liq_price);
+        assert.deepEqual([fromCsv, fromJson], [csvWord, null]); // both changes took, and neither value is a number
+        const data = join(json, csv);
+        assert.equal(data.inputs, "json + csv", jsonWord);
+        assert.equal(data.left, "");
+    }
+});
+
+test("a key of the file named like the page's own list of subnets does not replace the list", () => {
+    const texts = [
+        '{"block": 1, "subnets": [1, 2], "sn1": {"price": 1}}',
+        '{"sn1": {"price": 1}, "subnets": 2, "block": 1}',
+        '{"sn1": {"price": 1}, "subnets": {"sn5": {}}}',
+    ];
+    for (const text of texts) assert.deepEqual(readJson(text).subnets, [{ price: 1, netuid: 1 }], text);
+});
+
+/** The sample CSV cut inside its last row, `missing` fields before its end, as a reader meets a file being written. */
+function cutShort(missing) {
+    const lines = CSV_TEXT.trimEnd().split("\n");
+    const all = lines[0].split(",").length;
+    const fields = missing === undefined ? 3 : all - missing;
+    const text = [...lines.slice(0, -1), lines.at(-1).split(",").slice(0, fields - 1).join(",") + ","].join("\n");
+    return { text, reason: `row ${lines.length - 1} has ${fields} of ${all} fields`, rows: lines.length - 1 };
+}
+
+test("a CSV cut inside a row is refused with the row named; cut between two rows it is a shorter file", () => {
+    const cut = cutShort();
+    assert.throws(() => readCsv(cut.text), { message: cut.reason });
+    const lastField = cutShort(1); // every field but the last one is there
+    assert.throws(() => readCsv(lastField.text), { message: lastField.reason });
+    const whole = cut.text.slice(0, cut.text.lastIndexOf("\n") + 1);
+    assert.equal(readCsv(whole).subnets.length, cut.rows - 1);
+    assert.equal(join(readJson(JSON_TEXT), readCsv(whole)).inputs, "json");
+});
+
 test("amounts sent as strings keep every digit, and unknown keys pass through", () => {
     const data = readJson('{"block": 1, "meta": {"version": "x"}, "sn1": {"tao_in_rao": "18893182474450800001", "new_field": 2}}');
     assert.equal(data.subnets[0].tao_in_rao, "18893182474450800001");
@@ -189,6 +235,13 @@ test("a broken JSON falls back to the CSV and is named", async () => {
     assert.equal(state.data.inputs, "csv");
     assert.equal(state.problems.length, 1);
     assert.match(state.problems[0], /^dtaostats\.json unreadable: /);
+});
+
+test("a half-written CSV is left out and named, and the JSON is shown alone", async () => {
+    const cut = cutShort();
+    const state = await load({}, server({ ...PAIR, "dtaostats.csv": { body: cut.text, etag: '"c3"' } }));
+    assert.equal(state.data.inputs, "json");
+    assert.deepEqual(state.problems, [`dtaostats.csv unreadable: ${cut.reason}`]);
 });
 
 test("a CSV from another source than the JSON is not joined", async () => {
