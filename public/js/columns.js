@@ -115,6 +115,27 @@ export function legacySort(pathname) {
   return col ? { key: col.id, dir: m[2] === 'd' ? 'asc' : 'desc' } : null;
 }
 
+// Descriptions of fields that have no column of their own but are known to
+// come from backends (the original's takeover block, the Python backend's
+// additions). They become the header tooltip of the generic column.
+const FIELD_NOTES = {
+  TH: 'takeover budget in τ', TH0f: 'takeover budget / τ in', w2: 'balancer τ weight', phi: 'φ = min(0.05, TH0f)',
+  stakef: 'TH0f - φ', adebt: 'α debt: φ · α in', abought: 'α bought back by the chain with the takeover budget',
+  X1: 'takeover intermediate a / (a + stakef)', X2: 'takeover intermediate (1 + stakef) / (a + stakef)',
+  F: 'takeover factor (original only)', gain: 'takeover gain at TH (original only)',
+  balancer_weight_tao: 'balancer τ weight w', alpha_staked: 'α staked (part of α held)', alpha_pending: 'α pending distribution (part of α held)',
+  alpha_burned_counter: 'chain counter AlphaBurned', tao_emission: 'τ emission to the subnet this block',
+  tao_in_emission: 'τ injected into the pool this block', chain_buy_tao: 'τ spent on a chain buy this block',
+  alpha_emission: 'α emission per block', alpha_in_emission: 'α injected into the pool per block',
+  burn_share: 'emission share burned', recycle_share: 'emission share recycled', owner_share: 'emission share of the owner',
+  validator_share: 'emission share of validators', miner_share: 'emission share of miners', root_share: 'share of α emission paid to root',
+  gamma_share: 'gamma emission share (total)', gamma_targets: 'gamma emission per target netuid',
+  dividend_stake: 'stake the yields are computed on', validator_take: 'validator take',
+  emitting: 'receives emission this block', owner_lock_refund: 'owner lock refunded on dissolution',
+  takeover_alpha: 'α conviction needed for an ownership takeover', takeover_tao: 'τ needed to buy the takeover α now',
+  owner: 'owner coldkey',
+};
+
 /**
  * Decimals for a column of unknown numbers: one precision per column (so the
  * decimal points line up), chosen from the largest magnitude. null = no common
@@ -142,7 +163,7 @@ function genericColumn(key, rows) {
   // give it its own id so the two never overwrite each other
   const id = KNOWN_IDS.has(key) ? `field:${key}` : key;
   return {
-    id, label: key, title: `${key}: field from the data file without a description in this frontend yet`,
+    id, label: key, title: FIELD_NOTES[key] ? `${key}: ${FIELD_NOTES[key]}` : `${key}: field from the data file without a description in this frontend yet`,
     src: [key], group: 'generic', bool, available: true, fmt,
   };
 }

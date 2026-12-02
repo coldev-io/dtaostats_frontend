@@ -66,3 +66,10 @@ test('summary line with the backend totals', () => {
   assert.match(s, /next dereg: SN 40$/);
   assert.ok(!/emission_per_day|_per_block/.test(s));
 });
+
+test('known backend fields get a description instead of the generic tooltip', () => {
+  const p = backend();
+  assert.equal(p.col('takeover_tao').title, 'takeover_tao: τ needed to buy the takeover α now');
+  const undescribed = p.columns.filter((c) => c.group === 'generic' && /without a description/.test(c.title));
+  assert.deepEqual(undescribed.map((c) => c.id), []);
+});
