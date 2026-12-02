@@ -153,7 +153,11 @@ export const COLUMNS = [
     id: 'alpha_held',
     fields: ['alpha_held'],
     head: [link('alpha_held', 'kαheld', 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha'), '/prot'],
-    cell: (r) => [r.alpha_protocol > 0 ? `${kilo(r.alpha_held)}/${kilo(r.alpha_protocol)}` : kilo(r.alpha_held)],
+    // "held/prot" with prot right-aligned in 4 characters ("1046.9/ 8.0"), as the original
+    // prints it; without protocol alpha the 5-character slot stays blank so held values line up.
+    cell: (r) => [r.alpha_protocol > 0
+      ? `${kilo(r.alpha_held)}/${kilo(r.alpha_protocol).padStart(4)}`
+      : `${kilo(r.alpha_held)}     `],
   },
   {
     id: 'burned',
