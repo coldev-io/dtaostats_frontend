@@ -130,12 +130,3 @@ export function encodeState({ sort, q, hide, view }, defaults) {
   const s = p.toString();
   return s ? `?${s}` : '';
 }
-
-/** The command line shown above the table, reflecting the current view. */
-export function commandLine(sort, defaultSort, label) {
-  let cmd = 'python tokenomics.py --step 20';
-  if (sort && !(defaultSort && sort.key === defaultSort.key && sort.dir === defaultSort.dir)) {
-    cmd += ` --sort ${label}${sort.dir === 'desc' ? ' --reverse' : ''}`;
-  }
-  return cmd;
-}

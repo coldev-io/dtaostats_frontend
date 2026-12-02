@@ -13,54 +13,53 @@
 <body>
 <header id="top">
 <div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# date --utc</span></div>
-<div class="line"><b id="clock">loading ...</b> <span id="age" class="dim"></span></div>
-<div class="line cmdline"><label for="filter" class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# <span id="cmd">python tokenomics.py --step 20</span> | grep </label><input id="filter" type="search" autocomplete="off" spellcheck="false" placeholder="93  1-10  apy>100  underwater  !immune   (press /)" aria-describedby="filter-error"><span id="filter-error" class="problem" aria-live="polite"></span></div>
-<div class="line bar dim" id="bar"><span id="count"></span> · <span id="refresh-in"></span> <button type="button" data-act="refresh" title="reload the data now (r)">[r]efresh</button> <button type="button" data-act="pause" id="pause" title="pause/resume auto-refresh (p)">[p]ause</button> <button type="button" data-act="columns" title="choose columns (c)">[c]olumns</button> <button type="button" data-act="view" id="view-toggle" title="switch between the table and the original fixed-width text (t)">[t]ext</button> <button type="button" data-act="export" title="download the rows and columns shown, full precision (e)">[e]xport csv</button> <button type="button" data-act="help" title="help (?)">[?] help</button></div>
+<div class="line"><b id="clock">loading ...</b><span class="dim">  # <span id="age"></span><span id="count"></span>, <span id="refresh-in"></span></span></div>
+<div class="line cmdline"><label for="cmd" class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# </label><input id="cmd" type="text" value="python tokenomics.py --step 20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="keys cmd-error"></div>
+<div id="cmd-error" class="line problem" aria-live="polite"></div>
 <div id="status" class="line" role="status" hidden></div>
-<div id="colpicker" class="panel" hidden>
-<div class="line">presets: <button type="button" data-preset="classic">[classic]</button> <button type="button" data-preset="compact">[compact]</button> <button type="button" data-preset="all">[all]</button> <button type="button" data-act="columns">[close]</button></div>
-<div id="colpicker-list"></div>
+<div id="keys" class="line dim"># edit the command and press Enter, or: <button type="button" data-act="grep">/ grep</button>  <button type="button" data-act="view" id="view-toggle">t table</button>  <button type="button" data-act="columns">c columns</button>  <button type="button" data-act="export">e csv</button>  <button type="button" data-act="refresh">r refresh</button>  <button type="button" data-act="pause" id="pause">p pause</button>  <button type="button" data-act="help">? help</button></div>
+<div id="help" hidden>
+<div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# python tokenomics.py --help</span></div>
+<pre>usage: tokenomics.py [-h] [--step N] [--sort COLUMN] [--reverse] [--table] [| grep TERMS]
+
+dTAO subnet tokenomics. Edit the command line at the top and press Enter.
+
+options:
+  -h, --help      show this help
+  --sort COLUMN   sort by a column: its id, header or data field (tao_in, apy, τin);
+                  clicking a header does the same, clicking again reverses
+  --reverse       descending order
+  --table         a table with a sticky header and a column picker (key t)
+  | grep TERMS    keep matching subnets; terms are ANDed, ! negates a term:
+                    93   1,3,5   10-20         subnet numbers and ranges
+                    apy&gt;100   tao_in&lt;=500     compare in the units shown (prices in mτ/α)
+                    underwater dereg immune young skull pinned     flags
+
+markers:
+  now   next subnet to be deregistered (lowest m.price, not immune)
+  💀    unfavorable dereg logic      +  not ready for takeover
+  a highlighted row is pinned by you (click it, or * on a focused row; kept in this browser)
+
+keys:
+  /  grep    Esc  undo edit    t  table/text    c  columns    e  csv of the view
+  r  refresh    p  pause    *  pin    ?  this help
+
+Hover a header or a value for its explanation. The numbers refresh by themselves;
+every view is a permalink, and old pages such as priced.html (ascending) or
+apyu.html (descending) still work.</pre>
 </div>
-<div id="help" class="panel" hidden>
-<pre>NAME
-    dtaostats - dTAO subnet tokenomics
-
-SORTING
-    Click a column header to sort ascending, again for descending. Every view
-    is a permalink (?sort=..&amp;dir=..&amp;q=..). Old page names such as
-    priced.html (ascending) or apyu.html (descending) still work.
-
-FILTER  (terms are combined with AND; prefix ! negates a term)
-    93   1,3,5   10-20        subnet numbers and ranges
-    apy>100   tao_in&lt;=500   compare a column, in the units shown in the table
-    τin&gt;1000  kαheld&gt;500   a column is named by id, header label or data field
-    underwater  dereg  immune  young  skull  pinned      flags
-
-MARKERS
-    now   next subnet in line for deregistration (lowest m.price, not immune)
-    💀    unfavorable dereg logic; +  not ready for takeover
-    row highlighted: pinned by you (click a row, or * on a focused row; kept in this browser)
-
-KEYS
-    /  filter    Esc  clear    r  refresh    p  pause    c  columns
-    e  export    t  text view    *  pin focused row    ?  this help
-
-TEXT VIEW  (the default; t or ?view=table switches to the table)
-    The original's fixed-width lines, character for character; filter, sort and
-    pins work, the column picker does not.
-
-Hover a header or a value for its explanation. Prices are in mτ/α (milli-TAO per alpha).
-Data refreshes automatically; changed values flash briefly.</pre>
-<button type="button" data-act="help">[close]</button>
+<div id="colpicker" hidden>
+<div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# python tokenomics.py --columns</span></div>
+<div id="colpicker-list"></div>
 </div>
 </header>
 <main>
-<table id="grid">
+<div id="text"><div id="text-head"></div><div id="text-body"></div></div>
+<table id="grid" hidden>
 <thead id="head"></thead>
 <tbody id="body"></tbody>
 </table>
-<div id="text" hidden><div id="text-head"></div><div id="text-body"></div></div>
-<noscript><p class="line">This page needs JavaScript to render the table. The raw numbers are in <a href="dtaostats.csv">dtaostats.csv</a> and <a href="dtaostats.json">dtaostats.json</a>.</p></noscript>
+<noscript><p class="line">This page needs JavaScript to print the numbers. They are in <a href="dtaostats.csv">dtaostats.csv</a> and <a href="dtaostats.json">dtaostats.json</a>.</p></noscript>
 </main>
 <footer>
 <div class="line"><b id="summary"></b></div>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyFilter, commandLine, decodeState, encodeState, findColumn, parseFilter, sortRows } from '../public/js/query.js';
+import { applyFilter, decodeState, encodeState, findColumn, parseFilter, sortRows } from '../public/js/query.js';
 import { pipeline } from './helpers.mjs';
 
 const sns = (rows) => rows.map((r) => r.sn);
@@ -67,12 +67,6 @@ test('URL state round-trips and omits defaults', () => {
   assert.equal(decodeState('?view=table').view, 'table');
   assert.equal(decodeState('?view=text').view, 'text'); // the default; old links still work
   assert.deepEqual(decodeState('', { key: 'price', dir: 'asc' }).sort, { key: 'price', dir: 'asc' });
-});
-
-test('command line reflects the sort', () => {
-  const def = { key: 'est_yield', dir: 'desc' };
-  assert.equal(commandLine(def, def, 'est_yield'), 'python tokenomics.py --step 20');
-  assert.equal(commandLine({ key: 'tao_in', dir: 'desc' }, def, 'tao_in'), 'python tokenomics.py --step 20 --sort tao_in --reverse');
 });
 
 test('object prototype names are not flags, empty values are errors', () => {
