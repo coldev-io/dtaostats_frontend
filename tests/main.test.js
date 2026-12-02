@@ -25,14 +25,15 @@ const FIRST = data(JSON_TEXT);
 
 /**
  * The page's server with a JSON in its data folder and no CSV. It answers as nginx does: with its clock, the
- * source and a tag, and with a 304 when the page names the tag it has. Setting `down` makes it unreachable.
+ * source and a tag, and with a 304 when the page names the tag it has. Setting `down` makes it unreachable;
+ * `cache` is its word on the copy it serves, which nginx gives for a live source only.
  */
 function server() {
-    const it = { text: JSON_TEXT, now: (Math.ceil(FIRST.time) + 5) * 1000, down: "", requests: [] };
+    const it = { text: JSON_TEXT, now: (Math.ceil(FIRST.time) + 5) * 1000, down: "", cache: "", requests: [] };
     it.answer = async (name, options) => {
         it.requests.push(name);
         if (it.down) throw new TypeError(it.down);
-        const headers = { "Date": new Date(it.now).toUTCString(), "X-Data-Source": "folder" };
+        const headers = { "Date": new Date(it.now).toUTCString(), "X-Data-Source": "folder", "X-Cache-Status": it.cache };
         if (name !== "dtaostats.json") return new Response("", { status: 404, headers });
         headers.ETag = `"${JSON.parse(it.text).block}"`;
         if (options.headers["If-None-Match"] === headers.ETag) return new Response(null, { status: 304, headers });
@@ -110,11 +111,13 @@ test("the page asks its server once a minute, not while its tab is hidden, and a
     const page = await open("/", files.answer);
     assert.deepEqual(page.timers.map((timer) => timer.ms), [PERIOD]);
     const [first] = page.rows();
+    const written = page.byId("status").children;
 
     await minute(page);
     assert.deepEqual(files.requests.slice(2), ["dtaostats.json", "dtaostats.csv"]);
     assert.ok(page.rows()[0] === first, "a file that did not change is not drawn again");
     assert.equal(page.said.length, 1, "and not logged again");
+    assert.ok(page.byId("status").children === written, "a status line that did not change is not written again");
 
     // hidden: the timer goes on, the page does not ask
     page.document.hidden = true;
@@ -147,24 +150,45 @@ test("new data is drawn without moving the keyboard off its link, and it waits w
     assert.ok(links(page.byId("sn72"))[0] !== link, "the row is a new one");
     assert.ok(page.document.activeElement === links(page.byId("sn72"))[0], "its link has the keyboard");
 
-    // text is selected: the table stays as it is ...
+    // text is selected: the table stays as it is, and the date line says that newer data waits ...
+    const WAITS = "newer data waits until no text is selected";
+    const status = () => page.byId("status").textContent;
     page.selection.isCollapsed = false;
     files.text = later(20);
     const [row] = page.rows();
     await minute(page);
     assert.ok(page.rows()[0] === row, "the table is the one that was there");
     assert.equal(page.byId("date").textContent, utcDate(data(later(10)).time));
+    assert.equal(status(), `  ${WAITS}`);
     page.document.fire("selectionchange"); // the selection changes and is still one
+    assert.ok(page.rows()[0] === row, "the table is the one that was there");
+    // the warnings are about the table: its data grows old, the data that waits is not old yet
+    files.now += (STALE_SECONDS + 3 * 60) * 1000;
+    await minute(page);
+    assert.equal(status(), `  ${WAITS}; data is ${STALE_SECONDS / 60 + 1} minutes old`);
+    // a refresh that fails meanwhile does not call the table the last data read
+    files.down = "Failed to fetch";
+    await minute(page);
+    assert.equal(status(), `  refresh failed (Failed to fetch); ${WAITS}; data is ${STALE_SECONDS / 60 + 2} minutes old`);
+    files.down = "";
+    await minute(page);
+    assert.equal(status(), `  ${WAITS}; data is ${STALE_SECONDS / 60 + 1} minutes old`);
     assert.ok(page.rows()[0] === row, "the table is the one that was there");
     // ... until nothing is selected any more
     page.selection.isCollapsed = true;
     page.document.fire("selectionchange");
     assert.ok(page.rows()[0] !== row, "the table is drawn anew");
     assert.equal(page.byId("date").textContent, utcDate(data(later(20)).time));
+    assert.equal(status(), "");
     // a caret that moves while nothing waits draws nothing
     const [drawn] = page.rows();
     page.document.fire("selectionchange");
     assert.ok(page.rows()[0] === drawn, "nothing is drawn");
+
+    // a page that opens while text is selected draws its first table all the same: there is nothing to lose yet
+    const early = await open("/", server().answer, true);
+    assert.equal(early.rows().length, FIRST.subnets.length);
+    assert.equal(early.byId("status").textContent, "");
 });
 
 test("a plain click on a column name sorts in place and puts that page's name in the address; any other click is left to the browser", async () => {
@@ -256,6 +280,15 @@ test("a refresh that fails keeps the table and says so after the date, next to t
     const page = await open("/", files.answer);
     const [row] = page.rows();
     const status = (of = page) => of.byId("status").textContent;
+
+    // what the server says about the file it has is taken up although the file, and so the table, stays
+    files.cache = "STALE";
+    await minute(page);
+    assert.ok(page.rows()[0] === row, "the table is the one that was there");
+    assert.equal(status(), "  the live source cannot be reached, this is its last copy");
+    files.cache = "";
+    await minute(page);
+    assert.equal(status(), "");
 
     files.down = "Failed to fetch";
     await minute(page);

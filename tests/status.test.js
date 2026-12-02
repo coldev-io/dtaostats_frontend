@@ -40,6 +40,17 @@ test("a stale copy of the live source, a failed refresh and the reader's problem
     assert.deepEqual(warnings(undefined, "dtaostats.json: HTTP 500", at(0)), ["no data: dtaostats.json: HTTP 500"]);
 });
 
+test("newer data that waits for a selection to end is said, next to the age of what the page shows", () => {
+    const WAITS = "newer data waits until no text is selected";
+    assert.deepEqual(warnings(state("folder"), "", at(0), true), [WAITS]);
+    assert.deepEqual(warnings(state("folder"), "", at(0), false), []);
+    assert.deepEqual(warnings(state("live"), "", at(STALE_SECONDS + 60), true), [WAITS, `data is ${STALE_SECONDS / 60 + 1} minutes old`]);
+    assert.deepEqual(warnings(state("sample"), "", at(0), true), [WAITS, "bundled sample, not live data"]);
+    // a refresh that fails while newer data waits: what the page shows is then not the last data read
+    assert.deepEqual(warnings(state("folder"), "Failed to fetch", at(0), true), ["refresh failed (Failed to fetch)", WAITS]);
+    assert.deepEqual(warnings(undefined, "", at(0), true), []); // before the first table nothing waits
+});
+
 test("the tooltip of the date line names the block, the files and their source", () => {
     assert.equal(origin(state("sample")), `block ${PAIR.block}, ${PAIR.subnets.length} subnets, read from dtaostats.json and dtaostats.csv of the bundled sample`);
     assert.equal(origin(state("folder")).split(" of ").pop(), "the data folder");

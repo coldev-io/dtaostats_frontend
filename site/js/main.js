@@ -19,10 +19,13 @@ const page = {
     tip: document.getElementById("tip"),
 };
 let state; // what load() gave last
-let readAt = 0; // when it gave it, on the clock of performance.now()
+let shown; // what the table shows: `state`, or older data while text on the page is selected
+let readAt = 0; // when load() gave `state`, on the clock of performance.now()
 let askedAt = 0; // when the server was last asked, on the same clock
 let failed = ""; // why the last refresh did not work, if it did not
-let waiting = false; // new data is held back while text on the page is selected
+
+/** True while newer data than the table shows is held back. */
+const waiting = () => Boolean(shown) && shown.data !== state.data;
 
 /** A way to put the keyboard back on the table link that holds it now, once the table is redrawn. */
 function focusedLink() {
@@ -36,6 +39,7 @@ function focusedLink() {
 /** Draws the page the address names: its file name is the sort, its fragment (#sn72) the picked row. */
 function draw() {
     if (!state) return;
+    shown = state;
     const { data } = state;
     const sort = sortOf(location.pathname);
     const rows = order(data, sort);
@@ -47,13 +51,17 @@ function draw() {
     page.date.textContent = Number.isFinite(data.time) ? utcDate(data.time) : "";
     page.date.title = origin(state);
     page.summary.textContent = summary(data);
-    waiting = false;
+    drawStatus();
 }
 
-/** Writes the warnings after the date. The age of the data is taken from the server's clock, not the viewer's. */
+/**
+ * Writes the warnings after the date. They are about the data the table shows, and say so when newer data
+ * waits. The age of the data is taken from the server's clock, not the viewer's.
+ */
 function drawStatus() {
     const now = state ? state.now + performance.now() - readAt : Date.now();
-    page.status.textContent = warnings(state, failed, now).map((text, i) => (i ? "; " : "  ") + text).join("");
+    const text = warnings(shown, failed, now, waiting()).map((phrase, i) => (i ? "; " : "  ") + phrase).join("");
+    if (page.status.textContent !== text) page.status.textContent = text; // a screen reader reads out each write
 }
 
 /** Asks the server again. New data is drawn; if the server cannot be reached the page keeps what it shows. */
@@ -66,9 +74,9 @@ async function refresh() {
         readAt = performance.now();
         failed = "";
         if (fresh) console.info(`dtaostats: ${origin(state)}, in ${Math.round(readAt - askedAt)} ms`);
-        // a redraw would drop a selection someone is about to copy: wait until it is gone
-        if (fresh && getSelection().isCollapsed) draw();
-        else if (fresh) waiting = true;
+        // a redraw would drop a selection someone is about to copy: the table waits until it is gone
+        if (fresh && (!shown || getSelection().isCollapsed)) draw();
+        else if (!waiting()) shown = state; // the same table: what the server says of its files may be new
     } catch (error) {
         failed = error.message;
     }
@@ -82,7 +90,7 @@ function tick() {
 setInterval(tick, REFRESH_MS);
 document.addEventListener("visibilitychange", tick);
 document.addEventListener("selectionchange", () => {
-    if (waiting && getSelection().isCollapsed) draw();
+    if (waiting() && getSelection().isCollapsed) draw();
 });
 
 // A plain click on a header link sorts in place and puts that page's name in the address, so Back, Forward, a

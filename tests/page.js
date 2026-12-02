@@ -86,10 +86,10 @@ export class Element {
 
 /**
  * Opens the page at `address` ("/priced.html#sn72") and runs main.js on it until its first refresh is over.
- * `server` answers the page's requests the way the browser's own request function would. Gives what a test
- * needs to act as the reader, the clock and the browser.
+ * `server` answers the page's requests the way the browser's own request function would. `selected` opens the
+ * page with text on it selected. Gives what a test needs to act as the reader, the clock and the browser.
  */
-export async function open(address, server) {
+export async function open(address, server, selected = false) {
     const html = read("../site/index.html");
     const window = new Element("window");
     const document = new Element("document", { hidden: false });
@@ -122,7 +122,7 @@ export async function open(address, server) {
     const url = new URL(address, ORIGIN);
     const pushed = [];
     const clock = { ms: 1000 };
-    const selection = { isCollapsed: true };
+    const selection = { isCollapsed: !selected };
     const timers = [];
     const said = [];
     // what the page waits for: each answer of the server, and each reading of an answer's text

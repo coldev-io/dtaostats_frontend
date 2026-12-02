@@ -13,14 +13,16 @@ function age(seconds) {
 
 /**
  * The warnings for the date line, as short phrases. There are none when the page shows fresh data of its source.
- *   state   what load() gave last; undefined before the first answer
+ *   state   what the page shows, as load() gave it; undefined before the first answer
  *   failed  the message of the last refresh if it did not work, else ""
  *   now     the server's clock in ms
+ *   newer   true while newer data than `state` waits to be drawn, because text on the page is selected
  */
-export function warnings(state, failed, now) {
+export function warnings(state, failed, now, newer = false) {
     if (!state) return failed ? [`no data: ${failed}`] : [];
     const { data, file, problems } = state;
-    const list = failed ? [`refresh failed (${failed}), this is the last data read`] : [];
+    const list = failed ? [`refresh failed (${failed})${newer ? "" : ", this is the last data read"}`] : [];
+    if (newer) list.push("newer data waits until no text is selected");
     const seconds = now / 1000 - data.time;
     if (data.source === "sample") list.push("bundled sample, not live data");
     else if (!Number.isFinite(data.time)) list.push("the data does not say when it was written");
