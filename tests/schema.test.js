@@ -1,5 +1,5 @@
-// The backend's JSON Schema and the page. schema/dtaostats.schema.json is a byte copy of the file the backend
-// carries; nothing here checks data against it, which is the backend's work. These tests hold the names: every
+// The backend's JSON Schema and the page. schema/dtaostats.schema.json is the backend's file with its descriptions
+// in plain words; nothing here checks data against it, which is the backend's work. These tests hold the names: every
 // field the page reads from a JSON has to be in the schema, as a number, where the page looks for it.
 
 import assert from "node:assert/strict";
@@ -114,4 +114,22 @@ test("the README's sell scenario of each forecast column is the one the schema g
             assert.deepEqual([...new Set([...names].map(scenario))], [said], text);
         }
     }
+});
+
+test("the schema's descriptions are in plain words, without the codes of the work behind it", () => {
+    const codes = /\b(?:Addend(?:um|a)|[Rr]uling \d|P[123]|SA\d\d|C\d{4}|G\d{1,2}|r[123]c?|section \d)\b/;
+    const descriptions = [];
+    const collect = (node) => {
+        if (Array.isArray(node)) node.forEach(collect);
+        else if (node && typeof node === "object") {
+            for (const [key, value] of Object.entries(node)) {
+                if (key === "description" && typeof value === "string") descriptions.push(value);
+                else collect(value);
+            }
+        }
+    };
+    collect(SCHEMA);
+    assert.equal(descriptions.length, read("../schema/dtaostats.schema.json").match(/"description":/g).length);
+    // "P2 addition: " at the start is the origin marker the parts' shared check_schema.py reads; it stays
+    for (const text of descriptions) assert.doesNotMatch(text.replace(/^P2 addition: /, ""), codes);
 });

@@ -199,7 +199,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-123 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+124 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (every line of every sort page byte for byte, tooltips, highlights), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
@@ -232,7 +232,7 @@ site/js/derive.js, site/js/format.js  the values the page computes; number and d
 site/js/load.js, site/js/status.js  read the two files and join them; the warnings after the date
 site/js/table.js, site/js/main.js  order, filter and highlights, the rows; refresh, clicks and keys
 sample/, data/            the bundled data (see Data), and the default DATA_DIR, empty
-schema/dtaostats.schema.json  the backend's JSON Schema, a byte copy: a test holds the page's field names to it
+schema/dtaostats.schema.json  the backend's JSON Schema in plain words: a test holds the page's field names to it
 tests/, docs/page.png     unit tests, fixtures/, smoke/, the parts' shared check_schema.py; the picture above
 package.json              tells node that the scripts are modules; it lists no package
 LICENSE, coldev.json, submit_work.py  come with the repository this one starts from
