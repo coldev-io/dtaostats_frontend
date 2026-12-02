@@ -45,10 +45,38 @@ feature added since is expressed as something a terminal has:
   flashing. Colours stay within the original's greys, greens and red, and a
   stylesheet test enforces all of this.
 
-Fidelity is tested, not eyeballed. On the reference snapshot (block 9630140)
-the header line is identical and 127 of 128 rows are byte-identical HTML. The
-remaining row differs only by one rounding step inside a tooltip (2698.9 vs
-2699.0 τ). A test keeps the header and four rows as goldens.
+Fidelity is tested, not eyeballed. The JSON and CSV dtaostats.io served at
+block 9633853 and all 42 per-column pages it printed at that block are in
+`tests/fixtures/sortpages`. Every header line and every subnet line is
+byte-identical, and every page lists the same rows in the same order. Matching
+them taught the original's habits:
+- The "d" page of τ in, αin:αheld and liq ratio is descending.
+- The price-drop pages sort by the 7-day drop.
+- Ties keep one order in both directions (Python's stable `sorted(reverse=True)`),
+  and τde ties go by price.
+- A negative zero prints as `-0.0%`.
+- The tooltip's "roughly equal" means a trade under 1 kα.
+
+The data cannot carry three things: m.price exists only as printed, a few
+values tie at the CSV's 4 decimals, and the price pages highlight some rows
+for reasons not in the data. The test names these. On the older reference
+snapshot (block 9630140) one tooltip differs: 2698.9 vs 2699.0 τ. With the
+CSV's own eq_price the value is 2698.94986, so the original must have used a
+value about 5e-8 higher, right at the rounding boundary.
+
+The first glance is the original's: its prompt, header and rows, plus one
+short comment after the date (data age, next refresh, `[p]ause`, `[?]help`).
+Everything else lives in `--help`.
+
+Accessibility without changing the look:
+- A skip link appears only on keyboard focus.
+- Padded fixed-width text reads badly in a screen reader, so in the text view
+  the lines are hidden from assistive technology. A visually hidden table with
+  a caption naming the sort stands in for them.
+- Links in both are out of the tab order. Keyboard users work through the
+  labelled command line and the keys, and never focus anything invisible.
+- On phones (below 760px) the text view prints compact fixed-width lines:
+  subnet, prices, dereg, τ in, APY and the two 4-week yields.
 
 ## The table, on request
 
@@ -77,7 +105,9 @@ separate cells there, so each half sorts on its own.
   `dereg_next`). Only for data without them, such as today's dtaostats.json,
   does it fall back to rules read off the reference page (60-day immunity, 💀
   for registrations from block 8.4M, `+` below one year), and the console says
-  which rules were inferred. Equilibrium trades under 1 kα are shown as "roughly
+  which rules were inferred. A test checks that with backend fields the
+  markers stay the same when that block is moved or switched off
+  (`unfavorableFromBlock` in config.js). Equilibrium trades under 1 kα are shown as "roughly
   equal", as on the reference. `m.price` and the `now` marker appear as soon
   as a backend writes `moving_price` (the Python backend does).
 - Unknown fields become generic columns, opt-in (one precision per column so decimals
@@ -149,8 +179,6 @@ few seconds. Sort, filter, scroll position and pins are kept.
 - In the table, the default column set is the dtaostats.io page. Added columns
   and fields the registry does not know are opt-in through `--columns` (the
   console lists them). On phones the compact preset is the default.
-- On phones the text view scrolls sideways, as a terminal would. That is the
-  price of keeping the original's layout, and `t` gives the compact table.
 
 ## Code layout
 

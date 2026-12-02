@@ -3,8 +3,11 @@
 The [dtaostats.io](https://dtaostats.io) page, rebuilt as a static page that reads
 `dtaostats.json` / `dtaostats.csv`. It still looks like a terminal session someone
 left open: `date --utc`, then `python tokenomics.py --step 20` and the original's
-fixed-width lines (character for character), green on black, the same tooltips and
-taostats chart links. The usability is added as terminal affordances:
+fixed-width lines, green on black, the same tooltips and taostats chart links. Fed
+the same data, it prints every one of the original's 42 sort pages byte for byte
+(tested). The only addition at first glance is a short comment after the date
+(data age, next refresh, `[p]ause`, `[?]help`). Everything else is a terminal
+affordance:
 
 - the prompt line is the control: edit it to
   `python tokenomics.py --step 20 --sort tao_in --reverse | grep apy>100 !immune`
@@ -16,6 +19,8 @@ taostats chart links. The usability is added as terminal affordances:
 - click a row to pin a subnet you watch (`grep pinned` shows only those)
 - `--table` (key `t`) switches to a table with a column picker. Fields the
   frontend does not know yet show up there without a frontend change
+- phones get compact fixed-width lines; screen readers get a hidden table
+  with a caption instead of the padded text; a skip link leads to the numbers
 
 No build step and no npm packages: plain HTML, CSS and JavaScript modules,
 served by the official nginx image.
@@ -23,6 +28,8 @@ served by the official nginx image.
 ![screenshot: the default view, fed by the Python backend](docs/screenshot.png)
 
 ![screenshot: --sort tao_in --reverse --table | grep apy>40](docs/table-view.png)
+
+<img src="docs/phone.png" alt="screenshot: the compact lines on a phone" width="300">
 
 ## Install and run
 
@@ -93,9 +100,11 @@ docker compose run --rm test        # or, with Node >= 22: node --test 'tests/*.
 ```
 
 The tests cover parsing, merging, formatting, derivations, filtering, sorting,
-the command line, URL state and HTML escaping. The fidelity tests compare the
-text lines (byte for byte) and the table cells with what dtaostats.io printed
-for the same snapshot (`tests/fixtures/`). A stylesheet test keeps out rounded
+the command line, URL state and HTML escaping. The fidelity tests feed the
+JSON and CSV dtaostats.io served at one block and compare the output with the
+42 sort pages it printed at that block: every header and row line byte for
+byte, every row order (`tests/sortpages.test.mjs`), plus the table cells of an
+earlier snapshot. A stylesheet test keeps out rounded
 corners, shadows, animation other than the cursor, and colours outside the
 original palette.
 
