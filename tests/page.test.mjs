@@ -7,11 +7,13 @@ const root = new URL('../public/', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const html = read('index.html');
 
-test('every element id used by main.js exists exactly once in index.html', () => {
+test('every element id used by the scripts exists exactly once in index.html', () => {
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length, 'duplicate ids');
-  const used = [...read('js/main.js').matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
-  for (const id of new Set(used)) assert.ok(ids.includes(id), `#${id} missing`);
+  for (const f of readdirSync(new URL('js/', root))) {
+    const used = [...read(`js/${f}`).matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
+    for (const id of new Set(used)) assert.ok(ids.includes(id), `#${id} (used in ${f}) missing`);
+  }
 });
 
 test('all relative module imports resolve', () => {
