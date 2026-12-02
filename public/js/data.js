@@ -121,37 +121,65 @@ export function combine(json, csvRows) {
 
 const close = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-6 * Math.abs(b);
 
+/** r[key] = 100 * r[part] / r[whole], unless the data already has it. */
+function percentOf(r, key, part, whole) {
+  if (r[key] === undefined && r[part] !== undefined && r[whole] > 0) r[key] = (100 * r[part]) / r[whole];
+}
+
+/** low%, burn%, liq ratio and αin:αheld when the data only has the parts. */
+function deriveRatios(r) {
+  percentOf(r, 'low_ratio', 'low_price', 'price');
+  percentOf(r, 'bratio', 'alpha_burned', 'alpha_out');
+  percentOf(r, 'liq_ratio', 'liq_price', 'price');
+  if (r.alpha_ratio === undefined && r.alpha_in > 0 && r.alpha_held > 0) r.alpha_ratio = r.alpha_in / r.alpha_held;
+}
+
+/** Market cap: every alpha (pool and held) at the current price. */
+function deriveMcap(r) {
+  if (r.price > 0 && r.alpha_in >= 0 && r.alpha_held >= 0) r.mcap = r.price * (r.alpha_in + r.alpha_held);
+}
+
+/**
+ * Subnets on the newer deregistration rule get a liquidation price of
+ * tao_in / (alpha_in + alpha_held) instead of tao_in / alpha_held. When the
+ * data has no explicit flag, recognise the rule from how liq_price was computed.
+ */
+function deriveDeregRule(r) {
+  const { tao_in: tao, alpha_in: ain, alpha_held: held } = r;
+  if (r.dereg_unfavorable !== undefined || r.liq_price === undefined || !(tao > 0 && held > 0)) return;
+  r.dereg_unfavorable = close(r.liq_price, tao / (ain + held)) && !close(r.liq_price, tao / held);
+}
+
+/** Blocks of network immunity left (negative once it has ended). */
+function deriveImmunity(r, block, immunityPeriod) {
+  if (r.immunity_left === undefined && Number.isFinite(r.registered_at) && Number.isFinite(block)) {
+    r.immunity_left = r.registered_at + immunityPeriod - block;
+  }
+}
+
+/**
+ * The trade that moves the pool price to the equilibrium price
+ * (constant-product approximation of the pool).
+ */
+function deriveEquilibriumTrade(r) {
+  const { tao_in: tao, alpha_in: ain, eq_price: eq } = r;
+  if (!(eq > 0 && tao > 0 && ain > 0)) return;
+  const k = tao * ain;
+  const alphaAfter = Math.sqrt(k / eq);
+  r.eq_trade = { sell: alphaAfter > ain, alpha: Math.abs(alphaAfter - ain), tao: Math.abs(tao - k / alphaAfter) };
+}
+
 /**
  * Fill in values that can be computed from other fields.
  * `context` = {block, immunityPeriod} (immunity in blocks).
  */
 export function derive(row, { block, immunityPeriod }) {
-  const r = row;
-  const { price, tao_in: tao, alpha_in: ain, alpha_held: held } = r;
-  if (r.low_ratio === undefined && r.low_price !== undefined && price > 0) r.low_ratio = (100 * r.low_price) / price;
-  if (r.bratio === undefined && r.alpha_burned !== undefined && r.alpha_out > 0) r.bratio = (100 * r.alpha_burned) / r.alpha_out;
-  if (r.alpha_ratio === undefined && ain > 0 && held > 0) r.alpha_ratio = ain / held;
-  if (r.liq_ratio === undefined && r.liq_price !== undefined && price > 0) r.liq_ratio = (100 * r.liq_price) / price;
-  if (price > 0 && ain >= 0 && held >= 0) r.mcap = price * (ain + held);
-
-  // Subnets on the newer deregistration rule get a liquidation price of
-  // tao_in / (alpha_in + alpha_held) instead of tao_in / alpha_held. When the
-  // data has no explicit flag, recognise the rule from how liq_price was computed.
-  if (r.dereg_unfavorable === undefined && r.liq_price !== undefined && tao > 0 && held > 0) {
-    r.dereg_unfavorable = close(r.liq_price, tao / (ain + held)) && !close(r.liq_price, tao / held);
-  }
-  if (r.immunity_left === undefined && Number.isFinite(r.registered_at) && Number.isFinite(block)) {
-    r.immunity_left = r.registered_at + immunityPeriod - block;
-  }
-
-  // The trade that moves the pool price to the equilibrium price
-  // (constant-product approximation of the pool).
-  if (r.eq_price > 0 && tao > 0 && ain > 0) {
-    const k = tao * ain;
-    const alphaAfter = Math.sqrt(k / r.eq_price);
-    r.eq_trade = { sell: alphaAfter > ain, alpha: Math.abs(alphaAfter - ain), tao: Math.abs(tao - k / alphaAfter) };
-  }
-  return r;
+  deriveRatios(row);
+  deriveMcap(row);
+  deriveDeregRule(row);
+  deriveImmunity(row, block, immunityPeriod);
+  deriveEquilibriumTrade(row);
+  return row;
 }
 
 /** Network-wide totals for the footer line. */
