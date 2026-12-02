@@ -59,6 +59,20 @@ Checked with axe-core 4.14 (WCAG 2.2 AA, no violations on any page) and a keyboa
 Automated tools find only part of the problems, so a screen-reader pass by a person is
 still worth doing.
 
+## Phones and tablets
+
+dtaostats.io has no phone layout, so a phone shrinks the 1,650 px table until the text is
+about 4 px high. Here the page has a viewport tag, and a set of rules in `style.css` that
+apply on touch screens only (`@media (hover: none) and (pointer: coarse)`):
+
+- only the table scrolls sideways; the prompt lines wrap to the screen;
+- rows sit about 24 px apart, so a finger opens the subnet it aims at;
+- the subnet number stays in view while the table scrolls;
+- a "Column help" list under the table gives each header's tooltip, since touch has no hover;
+- an `apple-touch-icon` for the home screen.
+
+A mouse screen matches none of these rules, so the desktop page is unchanged.
+
 ## Data contract
 
 `public/data.js` merges the two files by subnet number. Two producers write them: today's

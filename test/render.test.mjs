@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { normalise, parseCsv } from '../public/data.js';
 import { renderRow, renderFooter } from '../public/format.js';
-import { renderHeader, sortRows, sortFor, DEFAULT_SORT, describeSort } from '../public/columns.js';
+import { COLUMNS, renderHeader, sortRows, sortFor, DEFAULT_SORT, describeSort } from '../public/columns.js';
 import { renderPage, renderError } from '../public/page.js';
 
 const fx = (f) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
@@ -186,4 +186,21 @@ test('JSON alone still renders a row', () => {
   const only = normalise(JSON.parse(fx('dtaostats.json')), null);
   assert.ok(only.rows.length > 100);
   assert.match(renderRow(only.rows[0]), /^<i id="sn\d+" class="" role="row">/);
+});
+
+test('phones: viewport tag, touch-only rules, and column help for every column', () => {
+  const index = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(index, /<meta name="viewport" content="width=device-width, initial-scale=1" \/>/);
+  assert.doesNotMatch(index, /user-scalable|maximum-scale/);
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(hover: none\) and \(pointer: coarse\)/);
+  // Outside the touch rules the help stays hidden, so the desktop page is unchanged.
+  const desktopCss = css.slice(0, css.indexOf('@media (hover: none)'));
+  assert.match(desktopCss, /\.colhelp \{\s*display: none;/);
+  assert.doesNotMatch(css, /(html|body)\s*\{[^}]*overflow-x:\s*hidden/);
+  const b = normalise(JSON.parse(fx('backend/dtaostats.json')), fx('backend/dtaostats.csv'));
+  const page = renderPage(b, DEFAULT_SORT, b.time);
+  // The help sits on the table's own line, so the desktop text gains no line.
+  assert.match(page, /<\/main><details class="colhelp">/);
+  assert.equal(page.match(/<dt>/g).length, COLUMNS.length);
 });

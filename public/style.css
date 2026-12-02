@@ -171,3 +171,67 @@ button.refresh {
 #rows:focus {
 	outline: none;
 }
+
+/* Column help for touch screens (built by renderColumnHelp); other screens keep the
+   header tooltips and never show it. */
+.colhelp {
+	display: none;
+}
+
+/* Touch screens only (phones and tablets). A mouse screen matches no rule here, so the
+   desktop page stays exactly as the live site. The viewport tag in index.html makes
+   phones lay the page out at their own width; these rules keep it readable there. */
+@media (hover: none) and (pointer: coarse) {
+	html {
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+	}
+	/* Only the table scrolls sideways; the lines around it wrap to the screen. */
+	main {
+		display: block;
+		overflow-x: auto;
+	}
+	body > span, body > b {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	/* Rows about 24 px apart, so a finger hits the link it aims at. */
+	i {
+		padding: 0.5em 0;
+		background: black;
+	}
+	#rows > span[role="row"] {
+		display: inline-block;
+		line-height: 1em;
+		padding: 0.5em 0;
+		background: black;
+	}
+	/* The subnet number stays in view while the table scrolls sideways. */
+	#rows [role="cell"]:first-child, #rows [role="columnheader"]:first-child {
+		display: inline-block;
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		background: inherit;
+	}
+	.colhelp {
+		display: block;
+		white-space: normal;
+		max-width: 40em;
+		margin: 1em 0;
+	}
+	.colhelp summary {
+		color: #0f0;
+		text-decoration: underline;
+		padding: 0.5em 0;
+		cursor: pointer;
+	}
+	.colhelp dt {
+		color: #0f0;
+		font-weight: bold;
+		margin-top: 0.6em;
+	}
+	.colhelp dd {
+		margin: 0 0 0 1em;
+	}
+}

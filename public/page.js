@@ -2,7 +2,7 @@
 // Pure: data and options in, HTML string out.
 
 import { escapeHtml, renderRow, renderFooter, srOnly } from './format.js';
-import { renderHeader, sortWithNote } from './columns.js';
+import { renderColumnHelp, renderHeader, sortWithNote } from './columns.js';
 
 const PROMPT = '(.venv) root@dtaostats.io:/var/www/html# ';
 
@@ -34,7 +34,7 @@ export function renderPage(data, sort, time, opts = {}) {
     `<a class="skip" href="#rows">Skip to the subnet rows</a>` + prompt('date --utc'),
     `<b>${time ? gnuDate(time) : 'unknown'}</b>`,
     prompt('python tokenomics.py --step 20'),
-    `<main id="main"><h1 class="sr-only">${escapeHtml(title)}</h1>${note}<span id="rows" tabindex="-1" role="table" aria-label="${escapeHtml(title)}">${table}</span></main>`,
+    `<main id="main"><h1 class="sr-only">${escapeHtml(title)}</h1>${note}<span id="rows" tabindex="-1" role="table" aria-label="${escapeHtml(title)}">${table}</span></main>` + renderColumnHelp(),
     renderFooter(data.block, data.rows, data.totals),
     prompt('echo "$DISCLAIMER"'),
     `<i class="disclaimer">${DISCLAIMER}</i>`,

@@ -46,6 +46,13 @@ export function renderHeader() {
   return `<span role="row"> ${heads.join('')}</span>`;
 }
 
+// What each column means, for touch screens, which never show the header tooltips.
+// Hidden on other screens by style.css, so the desktop page stays as it was.
+export function renderColumnHelp() {
+  const rows = COLUMNS.map(([, title, label]) => `<dt>${label.replace(/\s+/g, ' ')}</dt><dd>${escapeHtml(title)}</dd>`);
+  return `<details class="colhelp"><summary>Column help</summary><dl>${rows.join('')}</dl></details>`;
+}
+
 // Words for the page title and heading, e.g. "sorted by τ in, highest first".
 export function describeSort(page) {
   const c = COLUMNS.find(([p]) => p === page) ?? COLUMNS.find((c) => c[3] === DEFAULT_SORT.key);
