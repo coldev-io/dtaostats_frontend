@@ -1,7 +1,7 @@
 // Builds the whole page body as a terminal transcript, like the original dtaostats.io.
 // Pure: data and options in, HTML string out.
 
-import { escapeHtml, renderRow, renderFooter } from './format.js';
+import { escapeHtml, renderRow, renderFooter, srOnly } from './format.js';
 import { renderHeader, sortWithNote } from './columns.js';
 
 const PROMPT = '(.venv) root@dtaostats.io:/var/www/html# ';
@@ -24,23 +24,26 @@ export function gnuDate(seconds) {
 const prompt = (cmd = '') => `<span>${PROMPT}${escapeHtml(cmd)}</span>`;
 
 // data: from normalise(); sort: { key, dir }; time: seconds since epoch shown on the date line.
-export function renderPage(data, sort, time) {
+// opts.title: words for the hidden heading and table name; opts.paused: auto-refresh state.
+export function renderPage(data, sort, time, opts = {}) {
   const sorted = sortWithNote(data.rows, sort);
+  const title = opts.title ?? 'dtaostats';
+  const table = [renderHeader(), ...sorted.rows.map(renderRow)].join('\n');
+  const note = sorted.note ? `<span role="note"># ${escapeHtml(sorted.note)}</span>\n` : '';
   const lines = [
-    prompt('date --utc'),
+    `<a class="skip" href="#rows">Skip to the subnet rows</a>` + prompt('date --utc'),
     `<b>${time ? gnuDate(time) : 'unknown'}</b>`,
     prompt('python tokenomics.py --step 20'),
-    renderHeader(),
-    ...(sorted.note ? [`<span># ${escapeHtml(sorted.note)}</span>`] : []),
-    ...sorted.rows.map(renderRow),
+    `<main id="main"><h1 class="sr-only">${escapeHtml(title)}</h1>${note}<span role="table" aria-label="${escapeHtml(title)}">${table}</span></main>`,
     renderFooter(data.block, data.rows, data.totals),
     prompt('echo "$DISCLAIMER"'),
-    `<i style="width:100%;white-space:pre-line;">${DISCLAIMER}</i>`,
-    prompt(),
+    `<i class="disclaimer" style="width:100%;white-space:pre-line;">${DISCLAIMER}</i>`,
+    prompt() + `<button type="button" class="refresh" aria-pressed="${opts.paused ? 'true' : 'false'}">${opts.paused ? 'resume' : 'pause'} auto-refresh</button>`,
   ];
-  return lines.join('\n');
+  // The live page's body starts with a newline, which shows as an empty first line.
+  return '\n' + lines.join('\n');
 }
 
 export function renderError(message) {
-  return [prompt('python tokenomics.py --step 20'), `<b class="problem">${escapeHtml(message)}</b>`, prompt()].join('\n');
+  return [prompt('python tokenomics.py --step 20'), `<b class="problem" role="alert">${escapeHtml(message)}</b>`, prompt()].join('\n');
 }

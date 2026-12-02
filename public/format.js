@@ -38,66 +38,72 @@ export function marketCap(r) {
 // Row ---------------------------------------------------------------------------------
 
 // The marker after the subnet number: skull for unfavourable dereg logic, plus for an old
-// subnet not ready for takeover, else two spaces. Comes from the data when present.
+// subnet not ready for takeover, else two spaces. The symbol keeps its hover tooltip, is
+// hidden from screen readers, and the same words follow as visually hidden text.
 function marker(r) {
   if (!r.marker) return NBSP + NBSP;
   const sym = escapeHtml(r.marker.symbol);
-  const txt = r.marker.title ? u(r.marker.title, sym) : sym;
-  return r.marker.symbol === '+' ? txt + NBSP : txt;
+  const title = r.marker.title ? ` title="${escapeHtml(r.marker.title)}"` : '';
+  const said = r.marker.title ? srOnly(`, ${r.marker.title}`) : '';
+  return `<u aria-hidden="true"${title}>${sym}</u>${said}` + (r.marker.symbol === '+' ? NBSP : '');
 }
+
+// Text for screen readers only; takes no space on screen.
+export const srOnly = (text) => `<span class="sr-only">${escapeHtml(text)}</span>`;
+
+// One table cell. The row stays one line of fixed-width text on screen; the roles let
+// screen readers move by row and column. A title becomes the cell's description.
+const cell = (html, title) => `<span role="cell"${title ? ` title="${escapeHtml(title)}"` : ''}>${html}</span>`;
 
 export function renderRow(r) {
   const sn = String(r.sn).padStart(3);
   const price = mt(r.price);
-  const parts = [];
+  const cells = [];
 
-  parts.push(`<a href="#sn${r.sn}">${sn}</a>`);
-  parts.push(marker(r));
-  parts.push(
-    `<a href="https://taostats.io/subnets/${r.sn}/chart" class="${r.price_problem ? 'problem' : ''}" title="mcap: ${fixed(marketCap(r) / 1000, 1)}kτ">${fixed(price, 3)} mτ/α</a>`,
+  cells.push(cell(`<a href="#sn${r.sn}">${sn}</a>` + marker(r)));
+  cells.push(
+    cell(`<a href="https://taostats.io/subnets/${r.sn}/chart" class="${r.price_problem ? 'problem' : ''}" title="mcap: ${fixed(marketCap(r) / 1000, 1)}kτ">${fixed(price, 3)} mτ/α</a>`),
   );
-  parts.push(Number.isFinite(r.moving_price) ? ` ${fixed(mt(r.moving_price), 3, 6)} mτ/α` : `      - mτ/α`);
-  parts.push(` ${escapeHtml(String(r.dereg ?? '').slice(0, 3).padEnd(3))}`);
-  parts.push(`${fixed(mt(r.low_price), 1, 7)} mτ/α=${fixed(r.low_ratio, 1, 4)}%`);
-  parts.push(Number.isFinite(r.eq_price) ? fixed(mt(r.eq_price), 4, 9) : '        -');
-  parts.push(fixed(r.tao_in, 1, 9));
-  parts.push(fixed(r.alpha_in / 1000, 1, 8));
-  parts.push(fixed(r.alpha_held / 1000, 1, 8));
-  parts.push(r.alpha_protocol > 0 ? `/${fixed(r.alpha_protocol / 1000, 1, 4)}` : '     ');
-  parts.push(
-    ' ' +
-      u(
-        `${intStr(r.alpha_out)} α out - ${intStr(r.alpha_held)} α held = ${intStr(r.alpha_burned)} α burned`,
-        `${fixed(r.alpha_burned / 1000, 1, 6)}=${fixed(r.burn_ratio, 1, 4)}%`,
-      ),
-  );
+  cells.push(cell(Number.isFinite(r.moving_price) ? ` ${fixed(mt(r.moving_price), 3, 6)} mτ/α` : `      - mτ/α`));
+  cells.push(cell(` ${escapeHtml(String(r.dereg ?? '').slice(0, 3).padEnd(3))}`));
+  cells.push(cell(`${fixed(mt(r.low_price), 1, 7)} mτ/α=`));
+  cells.push(cell(`${fixed(r.low_ratio, 1, 4)}%`));
+  cells.push(cell(Number.isFinite(r.eq_price) ? fixed(mt(r.eq_price), 4, 9) : '        -'));
+  cells.push(cell(fixed(r.tao_in, 1, 9)));
+  cells.push(cell(fixed(r.alpha_in / 1000, 1, 8)));
+  cells.push(cell(fixed(r.alpha_held / 1000, 1, 8) + (r.alpha_protocol > 0 ? `/${fixed(r.alpha_protocol / 1000, 1, 4)}` : '     ')));
+  const burnTitle = `${intStr(r.alpha_out)} α out - ${intStr(r.alpha_held)} α held = ${intStr(r.alpha_burned)} α burned`;
+  cells.push(cell(` ${fixed(r.alpha_burned / 1000, 1, 6)}=`, burnTitle));
+  cells.push(cell(`${fixed(r.burn_ratio, 1, 4)}%`, burnTitle));
   const ratio = r.alpha_in / r.alpha_held;
-  parts.push(ratio >= 1 ? ` ${fixed(ratio, 2)}:1.00` : ` 1.00:${fixed(1 / ratio, 2)}`);
-  parts.push(fixed(r.tao_locked, 1, 10));
-  parts.push(fixed(r.tao_dereg_excess, 1, 7));
+  cells.push(cell(ratio >= 1 ? ` ${fixed(ratio, 2)}:1.00` : ` 1.00:${fixed(1 / ratio, 2)}`));
+  cells.push(cell(fixed(r.tao_locked, 1, 10)));
+  cells.push(cell(fixed(r.tao_dereg_excess, 1, 7)));
 
   let eqTitle = '';
   if (Number.isFinite(r.eq_price) && r.eq_price > 0) {
     const t = tradeToPrice(r.tao_in, r.alpha_in, r.eq_price);
     eqTitle = `${t.buy ? 'buying' : 'selling'} ${fixed(t.alpha / 1000, 1)} kα for ${fixed(t.tao, 1)} τ would lead to equilibrium between price and liquidation price at ${fixed(mt(r.eq_price), 2)} mτ/α`;
   }
-  const liq = `${fixed(mt(r.liq_price), 2, 6)} mτ/α=${fixed(r.liq_ratio, 1, 5)}%`;
-  parts.push(' ' + (eqTitle ? u(eqTitle, liq) : liq));
+  cells.push(cell(` ${fixed(mt(r.liq_price), 2, 6)} mτ/α=`, eqTitle));
+  cells.push(cell(`${fixed(r.liq_ratio, 1, 5)}%`, eqTitle));
 
-  parts.push(` ${fixed(r.root_prop, 3)}`);
-  parts.push(
-    ' ' +
-      u('DPY; daily percentage yield of α', `${fixed(r.yield_day, 1, 3)}%`) +
-      u('WPY; weekly percentage yield of α', `${fixed(r.yield_week, 1, 4)}%`) +
-      u('FPY; 4-weekly percentage yield of α', `${fixed(r.yield_4week, 1, 5)}%`) +
-      u('APY; annual percentage yield of α', `${fixed(r.yield_year, 1, 6)}%`),
+  cells.push(cell(` ${fixed(r.root_prop, 3)}`));
+  cells.push(
+    cell(
+      ' ' +
+        u('DPY; daily percentage yield of α', `${fixed(r.yield_day, 1, 3)}%`) +
+        u('WPY; weekly percentage yield of α', `${fixed(r.yield_week, 1, 4)}%`) +
+        u('FPY; 4-weekly percentage yield of α', `${fixed(r.yield_4week, 1, 5)}%`) +
+        u('APY; annual percentage yield of α', `${fixed(r.yield_year, 1, 6)}%`),
+    ),
   );
-  parts.push(` ${fixed(r.drop_day, 1, 4)}% ${fixed(r.drop_week, 1, 4)}%${fixed(r.drop_4week, 1, 5)}%`);
-  parts.push(` ${fixed(r.net_yield, 1, 5)}%`);
-  parts.push(` ${fixed(r.miner_burn, 1, 5)}%`);
-  parts.push(` ${fixed(r.est_yield, 1, 5)}%`);
+  cells.push(cell(` ${fixed(r.drop_day, 1, 4)}% ${fixed(r.drop_week, 1, 4)}%${fixed(r.drop_4week, 1, 5)}%`));
+  cells.push(cell(` ${fixed(r.net_yield, 1, 5)}%`));
+  cells.push(cell(` ${fixed(r.miner_burn, 1, 5)}%`));
+  cells.push(cell(` ${fixed(r.est_yield, 1, 5)}%`));
 
-  return `<i id="sn${r.sn}" class="">${parts.join('')}</i>`;
+  return `<i id="sn${r.sn}" class="" role="row">${cells.join('')}</i>`;
 }
 
 // Footer line with pool totals. Emission and flow figures only appear when the data has them.

@@ -39,6 +39,26 @@ working:
 The page fetches the files again every 5 minutes (`data-refresh-minutes` on the script
 tag). It redraws only when the block changes.
 
+## Accessibility
+
+The page looks like the original, but it is built so that more people can use it:
+
+- The table is one line of text a row, as before, with ARIA table roles on it. Screen
+  readers can move by row and column, and read each column header.
+- The skull and `+` markers are read out in words; the symbol itself is hidden from
+  screen readers.
+- Tooltips show for keyboard users too, under the focused link.
+- A skip link (first Tab) jumps past the 22 header links to the first subnet.
+- After a refresh, keyboard focus goes back to the link it was on. The last line has a
+  button to pause the auto-refresh; `?refresh=0` starts paused.
+- Each sort page has its own title, for example "dtaostats: subnets sorted by τ in,
+  highest first".
+- Loading and error messages are announced.
+
+Checked with axe-core 4.14 (WCAG 2.2 AA, no violations on any page) and a keyboard walk.
+Automated tools find only part of the problems, so a screen-reader pass by a person is
+still worth doing.
+
 ## Data contract
 
 `public/data.js` merges the two files by subnet number:

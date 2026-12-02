@@ -33,8 +33,25 @@ export const COLUMNS = [
 // The front page: best estimated 4-week yield first.
 export const DEFAULT_SORT = { key: 'est_yield', dir: 'desc' };
 
+// One header row. Each column is a columnheader for screen readers; on screen it is the
+// same single line as the original. The "dereg" label sits in the m.price gap on the live
+// page but is its own column here, so headers and cells pair up one to one (23 each).
 export function renderHeader() {
-  return ' ' + COLUMNS.map(([page, title, label, , , gap]) => `<a href="${page}.html" title="${escapeHtml(title)}">${label}</a>${gap}`).join('');
+  const th = (html) => `<span role="columnheader">${html}</span>`;
+  const heads = COLUMNS.map(([page, title, label, , , gap]) => {
+    const link = `<a href="${page}.html" title="${escapeHtml(title)}">${label}</a>`;
+    if (page === 'mpriced') return th(link + '&nbsp;&nbsp;') + th('dereg&nbsp;&nbsp;');
+    return th(link + gap);
+  });
+  return `<span role="row"> ${heads.join('')}</span>`;
+}
+
+// Words for the page title and heading, e.g. "sorted by τ in, highest first".
+export function describeSort(page) {
+  const c = COLUMNS.find(([p]) => p === page) ?? COLUMNS.find((c) => c[3] === DEFAULT_SORT.key);
+  const { dir } = sortFor(page);
+  const label = c[2].replace(/\s+/g, ' ');
+  return `sorted by ${label}, ${dir === 'desc' ? 'highest' : 'lowest'} first`;
 }
 
 // Page name (from the URL path or ?sort=) to a sort order.

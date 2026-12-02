@@ -2,7 +2,7 @@
 // Settings come from data-* attributes on the <script> tag in index.html.
 
 import { normalise } from './data.js';
-import { sortFor } from './columns.js';
+import { sortFor, describeSort } from './columns.js';
 import { renderPage, renderError } from './page.js';
 
 const script = document.querySelector('script[data-json]');
@@ -38,6 +38,9 @@ async function load() {
 }
 
 let lastBlock = null;
+let lastData = null;
+// ?refresh=0 starts with auto-refresh paused; the button on the last line toggles it.
+let paused = new URLSearchParams(location.search).get('refresh') === '0';
 
 // CSS :target does not follow rows rebuilt by script, so the #snNN row gets the .target
 // class instead. Returns true when it scrolled to that row.
@@ -57,21 +60,52 @@ window.addEventListener('pagehide', () => sessionStorage.setItem(SCROLL_KEY, Str
 
 window.addEventListener('hashchange', () => markTarget(false));
 
+function draw(data, time) {
+  const page = currentPage();
+  const title = `dtaostats: subnets ${describeSort(page)}`;
+  document.title = title;
+  // The whole body is rebuilt, so remember the focused link and put focus back after.
+  const focusedHref = document.activeElement?.getAttribute?.('href');
+  const focusedRefresh = document.activeElement?.classList?.contains('refresh');
+  const y = lastBlock === null ? Number(sessionStorage.getItem(SCROLL_KEY) || 0) : window.scrollY;
+  const first = lastData === null;
+  document.body.innerHTML = renderPage(data, sortFor(page), time, { title, paused });
+  if (!markTarget(first)) window.scrollTo(0, y);
+  const again = focusedRefresh
+    ? document.querySelector('button.refresh')
+    : focusedHref && document.querySelector(`a[href="${CSS.escape(focusedHref)}"]`);
+  again?.focus({ preventScroll: true });
+  lastData = { data, time };
+}
+
 async function refresh() {
+  if (paused && lastData) return;
   try {
     const { data, time } = await load();
     if (data.block !== null && data.block === lastBlock) return;
-    const first = lastBlock === null;
+    draw(data, time);
     lastBlock = data.block;
-    const y = first ? Number(sessionStorage.getItem(SCROLL_KEY) || 0) : window.scrollY;
-    document.body.innerHTML = renderPage(data, sortFor(currentPage()), time);
-    if (!markTarget(first)) window.scrollTo(0, y);
     console.info(`dtaostats: block ${data.block ?? '?'}, ${data.rows.length} subnets`);
   } catch (e) {
     console.error('dtaostats:', e);
     if (lastBlock === null) document.body.innerHTML = renderError(`could not load data (${e.message})`);
   }
 }
+
+document.addEventListener('click', (e) => {
+  // Skip link: move keyboard focus to the first subnet link, past the 22 header links.
+  if (e.target.closest('a.skip')) {
+    e.preventDefault();
+    document.querySelector('i[role="row"] a')?.focus();
+  }
+  if (e.target.closest('button.refresh')) {
+    paused = !paused;
+    console.info(`dtaostats: auto-refresh ${paused ? 'paused' : 'resumed'}`);
+    if (lastData) draw(lastData.data, lastData.time);
+    document.querySelector('button.refresh')?.focus();
+    if (!paused) refresh();
+  }
+});
 
 refresh();
 setInterval(refresh, REFRESH_MS);

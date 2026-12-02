@@ -73,3 +73,92 @@ i.target, i.target * {
 	color: black;
 	background: #0f0 !important;
 }
+
+/* Accessibility additions. None of them change how the page looks to a mouse user. */
+
+/* Table roles sit on inline spans so each row stays one line of text; keep the colours
+   the original gives that text (the plain "span" rule above would turn it grey). */
+[role="table"], [role="row"], [role="columnheader"], [role="cell"], [role="note"] {
+	color: inherit;
+}
+main {
+	display: inline;
+}
+/* The live page runs in quirks mode (its doctype is "html5"), where rows sit flush.
+   In standards mode a baseline gap adds about 0.7 px a row; aligning to the top removes it. */
+i[role="row"] {
+	vertical-align: top;
+}
+/* Links now sit one level down, inside a cell; same look as "i>a" above. :where() keeps
+   this weaker than a[title], as "i>a" is, so price links stay bold and underlined. */
+:where(i > [role="cell"]) > a {
+	font-style: normal;
+	color: #0f0;
+	text-decoration: none;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Skip link: hidden until it has keyboard focus. */
+a.skip {
+	position: absolute;
+	left: -10000px;
+}
+a.skip:focus {
+	left: 1em;
+	top: 0.2em;
+	color: black;
+	background: #0f0;
+	padding: 0.1em 0.4em;
+}
+
+/* Keyboard users get the tooltip text too: shown under the link while it has focus. */
+a[title] {
+	position: relative;
+}
+/* Focus shows as the site's own hover fill (black on green), not an outline, so the ring
+   does not wrap the tooltip below. */
+a:focus-visible, button.refresh:focus-visible {
+	outline: none;
+	color: black;
+	background: #0f0;
+}
+a[title]:focus-visible::after {
+	content: attr(title);
+	position: absolute;
+	left: 0;
+	top: 1.4em;
+	z-index: 1;
+	width: max-content;
+	max-width: 40em;
+	white-space: normal;
+	font-weight: normal;
+	color: black;
+	background: #0d0;
+	padding: 0.2em 0.4em;
+}
+
+/* Links in the disclaimer are underlined, so they do not rely on colour alone. */
+i.disclaimer a {
+	text-decoration: underline;
+}
+
+/* Pause or resume the auto-refresh, written like a command on the last prompt line. */
+button.refresh {
+	font: inherit;
+	color: #0f0;
+	background: none;
+	border: 0;
+	padding: 0;
+	text-decoration: underline;
+	cursor: pointer;
+}

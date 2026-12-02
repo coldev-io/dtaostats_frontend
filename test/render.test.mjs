@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { normalise, parseCsv } from '../public/data.js';
 import { renderRow, renderFooter } from '../public/format.js';
-import { renderHeader, sortRows, sortFor, DEFAULT_SORT } from '../public/columns.js';
-import { renderPage } from '../public/page.js';
+import { renderHeader, sortRows, sortFor, DEFAULT_SORT, describeSort } from '../public/columns.js';
+import { renderPage, renderError } from '../public/page.js';
 
 const fx = (f) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
 const live = fx('index.html');
@@ -16,10 +16,16 @@ const data = normalise(JSON.parse(fx('dtaostats.json')), fx('dtaostats.csv'));
 
 const liveRows = new Map([...live.matchAll(/<i id="sn(\d+)" class="">(.*?)<\/i>/g)].map((m) => [Number(m[1]), m[0]]));
 
+// What a sighted reader sees: tags and screen-reader-only text removed.
+const shown = (html) => html.replace(/<span class="sr-only">.*?<\/span>/g, '').replace(/<[^>]+>/g, '');
+// Tooltips in order, with repeats next to each other merged (a tooltip now sits on both
+// cells it explains).
+const titles = (html) => [...html.matchAll(/title="([^"]*)"/g)].map((m) => m[1]).filter((x, i, a) => x !== a[i - 1]);
+
 // Neither published file has the moving price or dereg rank yet, so those two spots are
 // blanked on both sides before comparing. Markers are compared in full.
 function blankUnknown(html) {
-  return html.replace(/(mτ\/α<\/a>) *\S+ mτ\/α (.{3})/, '$1 MPRICE DRG');
+  return shown(html).replace(/(mτ\/α) +\S+ mτ\/α (.{3})/, '$1 MPRICE DRG');
 }
 
 test('every live subnet is in the data', () => {
@@ -33,13 +39,17 @@ test('rows match the live page character for character (apart from m.price and d
     const ours = blankUnknown(renderRow(r));
     const theirs = blankUnknown(liveRows.get(r.sn));
     if (ours !== theirs) bad.push(`sn${r.sn}\n ours:   ${ours}\n theirs: ${theirs}`);
+    const [ot, tt] = [titles(renderRow(r)), titles(liveRows.get(r.sn))];
+    if (ot.join('|') !== tt.join('|')) bad.push(`sn${r.sn} tooltips\n ours:   ${ot}\n theirs: ${tt}`);
   }
   assert.deepEqual(bad, []);
 });
 
 test('header matches the live page', () => {
   const m = live.match(/tokenomics\.py --step 20<\/span>\n(.*)\n/);
-  assert.equal(renderHeader(), m[1]);
+  assert.equal(shown(renderHeader()), shown(m[1]));
+  assert.deepEqual(titles(renderHeader()), titles(m[1]));
+  assert.deepEqual([...renderHeader().matchAll(/href="([^"]+)"/g)].map((x) => x[1]), [...m[1].matchAll(/href="([^"]+)"/g)].map((x) => x[1]));
 });
 
 test('front page order matches the live page', () => {
@@ -102,7 +112,7 @@ test('all 21 saved sort pages: same order as live, allowing for minutes of drift
 
 test('a page whose column has no data falls back to the front-page order, with a note', () => {
   assert.equal(sortRows(data.rows, sortFor('mpriced')).length, data.rows.length);
-  assert.match(renderPage(data, sortFor('mpriced'), data.time), /<span># m\.price is not in the data yet, showing the default order<\/span>/);
+  assert.match(renderPage(data, sortFor('mpriced'), data.time), /<span role="note"># m\.price is not in the data yet, showing the default order<\/span>/);
 });
 
 test('data values cannot inject HTML', () => {
@@ -118,12 +128,38 @@ test('page has date line, header, rows, footer and disclaimer in order', () => {
   assert.deepEqual([...idx].sort((a, b) => a - b), idx);
 });
 
-test('dereg markers render like the live page', () => {
+test('dereg markers render like the live page, and are read out', () => {
   const r = { ...data.rows.find((x) => x.sn === 40), marker: { symbol: '💀', title: 'UNFAVORABLE DEREG LOGIC - DO NOT TOUCH (not immune)' }, dereg: 'now' };
-  assert.match(renderRow(r), /> 40<\/a><u title="UNFAVORABLE DEREG LOGIC - DO NOT TOUCH \(not immune\)">💀<\/u><a href="https:/);
-  assert.match(renderRow(r), /mτ\/α now {4}0\.5 mτ\/α/);
+  const html = renderRow(r);
+  assert.match(shown(html), /^ 40💀[0-9]/);
+  assert.match(html, /<u aria-hidden="true" title="UNFAVORABLE DEREG LOGIC - DO NOT TOUCH \(not immune\)">💀<\/u><span class="sr-only">, UNFAVORABLE DEREG LOGIC - DO NOT TOUCH \(not immune\)<\/span>/);
+  assert.match(shown(html), /mτ\/α now {4}0\.5 mτ\/α/);
   const p = { ...data.rows.find((x) => x.sn === 69), marker: { symbol: '+', title: '207.5 days old, not ready for takeover' } };
-  assert.match(renderRow(p), /> 69<\/a><u title="207\.5 days old, not ready for takeover">\+<\/u>&nbsp;<a href=/);
+  assert.match(renderRow(p).replace(/&nbsp;/g, ' '), /^<i id="sn69"[^>]*><span role="cell"><a href="#sn69"> 69<\/a><u aria-hidden="true" title="207\.5 days old, not ready for takeover">\+<\/u><span class="sr-only">[^<]*<\/span> <\/span>/);
+});
+
+test('header and every row have the same 23 columns for screen readers', () => {
+  assert.equal(renderHeader().match(/role="columnheader"/g).length, 23);
+  for (const r of data.rows) assert.equal(renderRow(r).match(/role="cell"/g).length, 23, `sn${r.sn}`);
+});
+
+test('page has a main landmark, a heading, a skip link and a pause button', () => {
+  const html = renderPage(data, sortFor('tao_ind'), data.time, { title: 'dtaostats: subnets sorted by τ in, highest first' });
+  assert.match(html, /<a class="skip" href="#rows">/);
+  assert.match(html, /<main id="main"><h1 class="sr-only">dtaostats: subnets sorted by τ in, highest first<\/h1><span role="table" aria-label="dtaostats: subnets sorted by τ in, highest first">/);
+  assert.match(html, /<button type="button" class="refresh" aria-pressed="false">pause auto-refresh<\/button>/);
+  assert.match(renderPage(data, DEFAULT_SORT, data.time, { paused: true }), /aria-pressed="true">resume auto-refresh/);
+  assert.match(html, /<i class="disclaimer"/);
+});
+
+test('sort descriptions for the page title', () => {
+  assert.equal(describeSort('tao_ind'), 'sorted by τ in, highest first');
+  assert.equal(describeSort('index'), 'sorted by 4w est, highest first');
+  assert.equal(describeSort('snd'), 'sorted by SN, lowest first');
+});
+
+test('error message is announced', () => {
+  assert.match(renderError('could not load data'), /role="alert"/);
 });
 
 test('CSV parser keeps all columns', () => {
@@ -134,5 +170,5 @@ test('CSV parser keeps all columns', () => {
 test('JSON alone still renders a row', () => {
   const only = normalise(JSON.parse(fx('dtaostats.json')), null);
   assert.ok(only.rows.length > 100);
-  assert.match(renderRow(only.rows[0]), /^<i id="sn\d+" class="">/);
+  assert.match(renderRow(only.rows[0]), /^<i id="sn\d+" class="" role="row">/);
 });
