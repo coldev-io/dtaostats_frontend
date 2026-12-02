@@ -19,8 +19,9 @@ const CSV_NAMES = {
 
 // A backend's JSON keeps what today's JSON lacks in groups inside each subnet's entry: `observed` for what it read
 // at the block, `sim` for what it simulated, by sell scenario and by horizon in blocks (a day, a week, four
-// weeks). The page knows these numbers under the names on the left, which are the CSV's. The scenarios are the
-// ones today's columns stand for: the price drops and the 4-week net yield count root's selling.
+// weeks). The page knows these numbers under the names on the left, the CSV's where the CSV has the number. The
+// scenarios are the ones today's columns stand for: the price drops and the 4-week net yield count root's selling.
+// The simulated yields in α are in no file of today; the page shows them on request (MORE in columns.js).
 export const GROUPED = {
     moving_price: "observed.moving_price",
     registered_at: "observed.registered_at",
@@ -34,6 +35,15 @@ export const GROUPED = {
     price_drop_one_week: "sim.root.50400.price_drop_pct",
     price_drop_four_weeks: "sim.root.201600.price_drop_pct",
     net_yield_per_4week: "sim.root.201600.net_yield_pct",
+    alpha_yield_none_day: "sim.none.7200.alpha_yield_pct",
+    alpha_yield_none_week: "sim.none.50400.alpha_yield_pct",
+    alpha_yield_none_four_weeks: "sim.none.201600.alpha_yield_pct",
+    alpha_yield_root_day: "sim.root.7200.alpha_yield_pct",
+    alpha_yield_root_week: "sim.root.50400.alpha_yield_pct",
+    alpha_yield_root_four_weeks: "sim.root.201600.alpha_yield_pct",
+    alpha_yield_root_miner_day: "sim.root_miner.7200.alpha_yield_pct",
+    alpha_yield_root_miner_week: "sim.root_miner.50400.alpha_yield_pct",
+    alpha_yield_root_miner_four_weeks: "sim.root_miner.201600.alpha_yield_pct",
 };
 
 // The site writes both files in one run, and a reader can catch the JSON of one run with the CSV of the next.

@@ -6,10 +6,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS } from "../site/js/columns.js";
 import { ageDays, immunityLeft, unfavorable } from "../site/js/derive.js";
 import { join, readJson } from "../site/js/load.js";
-import { drawHead, drawRows, filtered, order, summary } from "../site/js/table.js";
+import { drawHead, drawRows, filtered, hasMore, order, summary } from "../site/js/table.js";
 import { FROM_CSV, PAGE, PAGE_LINE, PAIR, backendJson, perBlock, read } from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
@@ -135,6 +135,47 @@ test("one JSON in a backend's layout draws every cell of today's page, m.price a
     // the two cells that today's files leave empty hold text now: a price on every row, the word on one
     assert.equal(body.children.filter((tr) => tr.children[3].text.trim() !== "").length, PAGE.rows.length);
     assert.deepEqual(body.children.filter((tr) => tr.children[4].text.trim() !== "").map((tr) => tr.id), [`sn${data.dereg_next}`]);
+});
+
+test("on request the table adds a backend's simulated α yields after today's columns, each scenario at its three horizons", () => {
+    const horizons = (day, week, fourWeeks) => ({ 7200: { alpha_yield_pct: day }, 50400: { alpha_yield_pct: week }, 201600: { alpha_yield_pct: fourWeeks } });
+    const sim = { none: horizons(0.14, 0.96, 3.81), root: horizons(0.23, 1.57, 6.42), root_miner: horizons(0.31, 2.18, 8.74) };
+    const data = join(readJson(JSON.stringify({ block: 1, sn1: { tao_in: 5, sim }, sn2: { tao_in: 7 } })));
+    assert.ok(hasMore(data));
+    assert.ok(!hasMore(PAIR) && !hasMore({ subnets: [] })); // today's files hold none of it
+
+    const head = new Element("tr");
+    drawHead(head, DEFAULT_SORT, true);
+    assert.equal(head.children.slice(0, COLUMNS.length).map((th) => th.text).join(""), PAGE.header.map((part) => part.text).join(""));
+    const added = head.children.slice(COLUMNS.length);
+    assert.deepEqual(added.map((th) => th.text), [" sim αyld d/w/4w", " +root selling", " +miner selling"]);
+    assert.deepEqual(added.map((th) => th.colSpan), MORE.map((column) => column.cells.length));
+    assert.deepEqual(added.flatMap((th) => th.all("a")), []); // these columns have no sort pages
+
+    const body = new Element("tbody");
+    drawRows(body, data.subnets, data, new Set(), "", true);
+    const [first, second] = body.children.map((tr) => tr.children.slice(CELLS.length));
+    assert.deepEqual(first.map((td) => td.text), ["  0.1%", "  1.0%", "  3.8%", "  0.2%", "  1.6%", "  6.4%", "  0.3%", "  2.2%", "  8.7%"]);
+    assert.deepEqual(second.map((td) => td.text), Array(MORE_CELLS.length).fill("")); // a subnet without the group
+    assert.deepEqual(first.map((td) => td.title), [
+        "SIMULATED daily percentage yield of α, without selling",
+        "SIMULATED weekly percentage yield of α, without selling",
+        "SIMULATED 4-weekly percentage yield of α, without selling",
+        "SIMULATED daily percentage yield of α, with root selling",
+        "SIMULATED weekly percentage yield of α, with root selling",
+        "SIMULATED 4-weekly percentage yield of α, with root selling",
+        "SIMULATED daily percentage yield of α, with root selling and miners selling all their earnings",
+        "SIMULATED weekly percentage yield of α, with root selling and miners selling all their earnings",
+        "SIMULATED 4-weekly percentage yield of α, with root selling and miners selling all their earnings",
+    ]);
+
+    // without the request the same data draws today's cells and no more
+    const plain = new Element("tbody");
+    drawRows(plain, data.subnets, data, new Set(), "");
+    assert.deepEqual(plain.children.map((tr) => tr.children.length), data.subnets.map(() => CELLS.length));
+    const plainHead = new Element("tr");
+    drawHead(plainHead, DEFAULT_SORT);
+    assert.equal(plainHead.children.length, COLUMNS.length);
 });
 
 test("the cells that start with a joining sign, and only those, are set against the cell before them", () => {

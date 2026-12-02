@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CELLS, COLUMNS, SORTS } from "../site/js/columns.js";
+import { CELLS, COLUMNS, MORE, MORE_CELLS, SORTS } from "../site/js/columns.js";
 import { GROUPED } from "../site/js/load.js";
 import { PER_BLOCK } from "../site/js/table.js";
 import { read } from "./sample.js";
@@ -36,7 +36,7 @@ function namesRead() {
     const names = { row: new Set(), data: new Set() };
     for (const value of [1, undefined]) {
         const [row, data] = [recorder(names.row, value), recorder(names.data, value)];
-        for (const cell of CELLS) [cell.text, cell.title, cell.href].forEach((part) => part?.(row, data));
+        for (const cell of [...CELLS, ...MORE_CELLS]) [cell.text, cell.title, cell.href].forEach((part) => part?.(row, data));
         for (const link of SORTS.values()) {
             [link.key, link.rows, link.highlight].forEach((part) => part?.(row, data));
             link.tie?.(row, row);
@@ -68,6 +68,21 @@ test("the page reads every key the schema requires of a subnet's entry", () => {
     const { row } = namesRead();
     assert.ok(ROW.required.length > 0);
     assert.deepEqual(ROW.required.filter((key) => !row.has(key)), []);
+});
+
+test("the columns added on request are the schema's sell scenarios, each at the schema's horizons and under its label", () => {
+    const label = at(SCHEMA, "meta.labels.sim").const;
+    assert.equal(typeof label, "string");
+    const scenarios = MORE.map((group) => {
+        const names = new Set();
+        group.cells.forEach((cell) => cell.text(recorder(names, 1), {}));
+        const paths = [...names].map((name) => GROUPED[name].split("."));
+        assert.deepEqual(paths.map((path) => path[2]), Object.keys(at(ROW, `sim.${paths[0][1]}`).properties)); // a day, a week, four weeks
+        assert.deepEqual([...new Set(paths.map((path) => path[1]))], [paths[0][1]]);
+        for (const cell of group.cells) assert.ok(cell.title().startsWith(`${label} `), cell.title());
+        return paths[0][1];
+    });
+    assert.deepEqual(scenarios, Object.keys(at(ROW, "sim").properties)); // each scenario once, in the schema's order
 });
 
 test("every amount per block of the line under the table is a number in the schema, and the README names it", () => {

@@ -233,8 +233,31 @@ export const COLUMNS = [
     },
 ];
 
+/**
+ * The columns the page adds on request, after the last one of today's page: what a backend's JSON holds beyond
+ * today's files. That is the simulated yield in α after a day, a week and four weeks, under each sell scenario.
+ * dtaostats.io has no such columns, so their header texts and tooltips are this page's own; the tooltips use the
+ * site's words for a yield and for who sells.
+ */
+const simulated = (head, scenario, selling) => ({
+    head: [head],
+    cells: [["day", "daily"], ["week", "weekly"], ["four_weeks", "4-weekly"]].map(([span, word]) => ({
+        text: percent(field(`alpha_yield_${scenario}_${span}`), 5),
+        title: () => `SIMULATED ${word} percentage yield of α, ${selling}`,
+    })),
+});
+
+export const MORE = [
+    simulated(" sim αyld d/w/4w", "none", "without selling"),
+    simulated(" +root selling", "root", "with root selling"),
+    simulated(" +miner selling", "root_miner", "with root selling and miners selling all their earnings"),
+];
+
 /** The cells of one row, left to right. */
 export const CELLS = COLUMNS.flatMap((column) => column.cells);
+
+/** The cells that MORE adds to a row. */
+export const MORE_CELLS = MORE.flatMap((column) => column.cells);
 
 /** The sort links by page name. */
 export const SORTS = new Map(COLUMNS.flatMap((column) => column.head).filter((part) => part.id).map((link) => [link.id, link]));

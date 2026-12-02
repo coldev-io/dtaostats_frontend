@@ -190,13 +190,21 @@ test("a backend's groups are read under the page's names, and a group that is mi
             yield_per_day: 0.1, yield_per_week: 0.7, yield_per_4week: 2.8, yield_per_year: 36.5,
         },
         sim: {
-            none: { 7200: { alpha_yield_pct: 11, price_drop_pct: 12 } },
+            none: {
+                7200: { alpha_yield_pct: 11, price_drop_pct: 12 },
+                50400: { alpha_yield_pct: 13, price_drop_pct: 14 },
+                201600: { alpha_yield_pct: 15, price_drop_pct: 16 },
+            },
             root: {
                 7200: { alpha_yield_pct: 21, price_drop_pct: 22 },
                 50400: { alpha_yield_pct: 23, price_drop_pct: 24 },
                 201600: { alpha_yield_pct: 25, price_drop_pct: 26, net_yield_pct: 27 },
             },
-            root_miner: { 201600: { alpha_yield_pct: 31, price_drop_pct: 32, est_yield_pct: 33 } },
+            root_miner: {
+                7200: { alpha_yield_pct: 31, price_drop_pct: 32 },
+                50400: { alpha_yield_pct: 33, price_drop_pct: 34 },
+                201600: { alpha_yield_pct: 35, price_drop_pct: 36, est_yield_pct: 37 },
+            },
         },
     };
     const data = readJson(JSON.stringify({ block: 1, dereg_next: 7, sn7: entry }));
@@ -205,6 +213,9 @@ test("a backend's groups are read under the page's names, and a group that is mi
         moving_price: 0.25, registered_at: 1000, alpha_protocol: 3, eq_price: 0.125,
         yield_per_day: 0.1, yield_per_week: 0.7, yield_per_4week: 2.8, yield_per_year: 36.5,
         price_drop_one_day: 22, price_drop_one_week: 24, price_drop_four_weeks: 26, net_yield_per_4week: 27,
+        alpha_yield_none_day: 11, alpha_yield_none_week: 13, alpha_yield_none_four_weeks: 15,
+        alpha_yield_root_day: 21, alpha_yield_root_week: 23, alpha_yield_root_four_weeks: 25,
+        alpha_yield_root_miner_day: 31, alpha_yield_root_miner_week: 33, alpha_yield_root_miner_four_weeks: 35,
     });
     assert.deepEqual([s.price, s.observed, s.sim], [entry.price, entry.observed, entry.sim]); // the entry's own keys stay
     assert.equal(data.dereg_next, 7); // the subnet next in line for deregistration stands at the top of the file

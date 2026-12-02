@@ -1,7 +1,7 @@
 // The table: which rows in which order (plain functions), then the DOM for them. Data reaches the page only as
 // text nodes and as attribute values set through DOM properties, never as markup.
 
-import { CELLS, COLUMNS, DEFAULT_SORT, SORTS } from "./columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, SORTS } from "./columns.js";
 import { totals } from "./derive.js";
 import { fixed } from "./format.js";
 
@@ -95,9 +95,12 @@ function element(tag, properties, ...children) {
     return node;
 }
 
-/** Fills the header row: one cell per column group, each sort link leading to its page. */
-export function drawHead(row, sort) {
-    row.replaceChildren(...COLUMNS.map((column) => {
+/** True when the data holds a number for any of the columns the page adds on request. */
+export const hasMore = (data) => data.subnets.some((s) => MORE_CELLS.some((cell) => cell.text(s, data) !== ""));
+
+/** Fills the header row: one cell per column group, each sort link leading to its page. `more` adds the columns of MORE. */
+export function drawHead(row, sort, more = false) {
+    row.replaceChildren(...[...COLUMNS, ...(more ? MORE : [])].map((column) => {
         const th = element("th", { colSpan: column.cells.length, className: column.cells[0].joined ? "joined" : "" });
         for (const part of column.head) {
             if (!part.id) th.append(part);
@@ -108,12 +111,15 @@ export function drawHead(row, sort) {
     }));
 }
 
-/** Fills the table body, one row per subnet. `marked` rows are highlighted; the row named `picked` ("sn72") is the picked one. */
-export function drawRows(body, rows, data, marked, picked) {
+/**
+ * Fills the table body, one row per subnet. `marked` rows are highlighted; the row named `picked` ("sn72") is the
+ * picked one. `more` adds the cells of MORE to each row.
+ */
+export function drawRows(body, rows, data, marked, picked, more = false) {
     body.replaceChildren(...rows.map((s) => {
         const id = `sn${s.netuid}`;
         const tr = element("tr", { id, className: [marked.has(s) && "highlight", id === picked && "picked"].filter(Boolean).join(" ") });
-        for (const cell of CELLS) {
+        for (const cell of more ? [...CELLS, ...MORE_CELLS] : CELLS) {
             const text = cell.text(s, data);
             const title = cell.title?.(s, data) ?? "";
             const td = element("td", { ...(title && !cell.href && { title }), ...(cell.joined && { className: "joined" }) });
