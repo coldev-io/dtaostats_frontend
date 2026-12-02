@@ -75,8 +75,8 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
   reaches the source. Not taken: a separate application server, because nginx has the copy and the fallback.
 - *The address is the state.* Sort and picked row are in the address, as on the site, so every link to the old
   site has a working counterpart. Not taken: sort state kept in the page only, which a reload would lose.
-- *Data is text.* Values from the files reach the page as text, never as markup, and the page may load only its
-  own files (Content-Security-Policy).
+- *Data is text.* Values from the files reach the page as text, never as markup. The page may load only its own
+  files, and a data file opened by itself nothing at all (Content-Security-Policy).
 
 ### Assumptions
 
@@ -188,7 +188,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-77 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+78 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` needs a browser: it is only parsed.

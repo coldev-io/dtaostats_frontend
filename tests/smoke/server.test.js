@@ -30,6 +30,31 @@ function ask(path, headers = {}, method = "GET") {
     });
 }
 
+const WRITTEN = "Wed, 02 Dec 2026 04:48:52 GMT";
+// What a source may send along to make a viewer's browser act for it on this site. None of it may come through.
+const MEDDLING = {
+    "Set-Cookie": "tracker=1",
+    "Cache-Control": "public, max-age=86400",
+    "Expires": "Thu, 01 Jan 2099 00:00:00 GMT",
+    "Pragma": "public",
+    "Alt-Svc": 'h3=":9000"',
+    "Strict-Transport-Security": "max-age=1",
+    "Content-Security-Policy": "script-src *",
+    "Content-Security-Policy-Report-Only": "default-src 'none'; report-uri http://smoke:9000/seen",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Credentials": "true",
+    "Clear-Site-Data": '"storage"',
+    "NEL": '{"report_to": "seen", "max_age": 86400}',
+    "Report-To": '{"group": "seen", "max_age": 86400, "endpoints": [{"url": "http://smoke:9000/seen"}]}',
+    "Reporting-Endpoints": 'seen="http://smoke:9000/seen"',
+    "Link": "<http://smoke:9000/seen.js>; rel=preload; as=script",
+    "Refresh": "0; url=http://smoke:9000/seen",
+    "Content-Disposition": 'attachment; filename="other.exe"',
+};
+// The two policies of nginx/site.conf.template: for the page, and for a data file.
+const NOTHING = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const OWN_FILES = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 // The stand-in for the live source. `answer` says how it answers a path: "ok", "hang", or a status code.
 const source = {
     seen: [],
@@ -42,22 +67,30 @@ const server = http.createServer((request, response) => {
     const body = source.body[request.url];
     if (answer === "hang") return;
     if (answer !== "ok" || body === undefined) {
-        response.writeHead(answer === "ok" ? 404 : Number(answer), { "Set-Cookie": "tracker=1" });
+        response.writeHead(answer === "ok" ? 404 : Number(answer), MEDDLING);
         response.end("no");
         return;
     }
     const etag = `"v${body.length}"`;
-    // What a source may send along. The copy lives 2 s here instead of a minute, so the test need not wait one.
-    const headers = { ETag: etag, "Set-Cookie": "tracker=1", "Cache-Control": "public, max-age=86400", "X-Accel-Expires": "2", "Strict-Transport-Security": "max-age=1" };
+    // The copy lives 2 s here instead of a minute, so the test need not wait one.
+    const headers = { ETag: etag, "Last-Modified": WRITTEN, "X-Accel-Expires": "2", ...MEDDLING };
     if (request.headers["if-none-match"] === etag) {
         response.writeHead(304, headers);
         response.end();
         return;
     }
-    response.writeHead(200, { ...headers, "Content-Type": request.url.endsWith(".json") ? "application/json" : "text/csv" });
+    const type = request.url.endsWith(".json") ? "application/json" : "text/csv";
+    response.writeHead(200, { ...headers, "Content-Type": type, "Content-Length": Buffer.byteLength(body) });
     response.end(body);
 });
 const reached = (name) => source.seen.filter((request) => request.url === name).length;
+/** The meddling headers that came through in an answer. Two of the names are this server's own, with its values. */
+function meddled(answer) {
+    assert.equal(answer.headers["cache-control"], "no-cache");
+    assert.equal(answer.headers["content-security-policy"], NOTHING);
+    const own = ["cache-control", "content-security-policy"];
+    return Object.keys(MEDDLING).map((name) => name.toLowerCase()).filter((name) => name in answer.headers && !own.includes(name));
+}
 
 before(async () => {
     await new Promise((resolve) => server.listen(9000, "0.0.0.0", resolve));
@@ -82,12 +115,11 @@ test("the page, its style and its scripts are served as they are in the repo, wi
     assert.equal(page.headers["cache-control"], "no-cache");
     assert.equal(page.headers["x-content-type-options"], "nosniff");
     assert.equal(page.headers["referrer-policy"], "no-referrer");
-    const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-    assert.equal(page.headers["content-security-policy"], policy);
+    assert.equal(page.headers["content-security-policy"], OWN_FILES);
     assert.equal(page.headers.server, "nginx"); // no version
     // the icon a browser asks for by itself: an empty answer, under the same policy
     const icon = await ask("/favicon.ico");
-    assert.deepEqual([icon.status, icon.body, icon.headers["content-security-policy"]], [204, "", policy]);
+    assert.deepEqual([icon.status, icon.body, icon.headers["content-security-policy"]], [204, "", OWN_FILES]);
     assert.equal((await ask("/", { "If-None-Match": page.headers.etag })).status, 304);
 
     const style = await ask("/style.css");
@@ -136,11 +168,16 @@ test("with an empty data folder a file is read from the live source, and nothing
     assert.equal(first.body, source.body[name]);
     assert.equal(first.headers["x-data-source"], "live");
     assert.equal(first.headers["x-cache-status"], "MISS");
-    // the source's cookie and its rules for browsers stay behind
-    assert.equal(first.headers["set-cookie"], undefined);
-    assert.equal(first.headers["strict-transport-security"], undefined);
+    // The source's cookie and its rules for browsers stay behind. These are all headers of the answer: the
+    // file's own (type, length, tag, date of writing), this server's, and the two that say where the file is from.
+    const own = ["content-length", "content-type", "etag", "last-modified"];
+    const servers = ["cache-control", "connection", "content-security-policy", "date", "referrer-policy", "server", "vary", "x-content-type-options"];
+    assert.deepEqual(Object.keys(first.headers).sort(), [...own, ...servers, "x-cache-status", "x-data-source"].sort());
     assert.equal(first.headers["cache-control"], "no-cache");
     assert.equal(first.headers["x-content-type-options"], "nosniff");
+    assert.equal(first.headers["content-security-policy"], NOTHING);
+    assert.equal(first.headers["content-type"], "application/json; charset=utf-8"); // the source's type, this server's charset
+    assert.equal(first.headers["last-modified"], WRITTEN);
 
     const again = await ask(name, viewer);
     assert.equal(again.headers["x-cache-status"], "HIT");
@@ -167,7 +204,7 @@ test("when the live source fails and the server has no copy, the bundled sample 
         assert.equal(fallback.status, 200, answer);
         assert.equal(fallback.body, sample, answer);
         assert.equal(fallback.headers["x-data-source"], "sample");
-        assert.equal(fallback.headers["set-cookie"], undefined);
+        assert.deepEqual(meddled(fallback), [], answer); // nothing of the failing answer comes along
         assert.equal(reached(name), tries + 1, "the source was tried once");
     }
     // a source that accepts the request and never answers is given up after 5 s
@@ -198,7 +235,7 @@ test("when the live source fails and the server has a copy, the copy is served a
         assert.equal(stale.body, source.body[name]);
         assert.equal(stale.headers["x-data-source"], "live");
         assert.equal(stale.headers["x-cache-status"], "STALE");
-        assert.equal(stale.headers["set-cookie"], undefined);
+        assert.deepEqual(meddled(stale), [], answer);
         // a failure is not remembered: while the source fails, every request for the file asks it once more
         assert.equal(reached(name), asked + 1, answer);
     }
@@ -210,7 +247,7 @@ test("when the live source fails and the server has a copy, the copy is served a
         assert.equal(fallback.status, 200, answer);
         assert.equal(fallback.body, repo(`sample${name}`), answer);
         assert.equal(fallback.headers["x-data-source"], "sample", answer);
-        assert.equal(fallback.headers["set-cookie"], undefined);
+        assert.deepEqual(meddled(fallback), [], answer);
         assert.equal(reached(name), asked + 1, answer);
     }
     // back again: a changed file replaces the copy
@@ -250,6 +287,7 @@ test("the data folder comes first: as soon as it holds a file, the page gets the
     assert.equal(fromFolder.body, mine);
     assert.equal(fromFolder.headers["x-data-source"], "folder");
     assert.equal(fromFolder.headers["x-cache-status"], undefined);
+    assert.equal(fromFolder.headers["content-security-policy"], NOTHING);
     assert.equal((await ask("/dtaostats.csv")).status, 404, "the folder has no csv, so there is none: no mix of sources");
     assert.equal(source.seen.length, asked, "the live source is not asked while the folder holds a file");
 

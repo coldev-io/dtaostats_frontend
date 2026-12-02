@@ -6,6 +6,15 @@ log_format line '$time_iso8601 $status $request_method $request_uri $body_bytes_
 # The copies of the live source's files. /tmp is the container's only writable folder; it is in memory.
 proxy_cache_path /tmp/cache keys_zone=live:1m max_size=16m inactive=7d;
 
+# What a browser may load for an answer of this server. The page: its own files and nothing else. It has no
+# picture; img-src is for the icon a browser asks for by itself (/favicon.ico, answered empty below), which it
+# would else report as blocked. A data file: nothing at all. Whatever a source calls its file, opened by itself
+# in a browser it can run no script. The data files are the answers from the server's three inner paths below.
+map $uri $policy {
+    default                    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    ~^/(folder|live|sample)/   "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+}
+
 server {
     listen 8080;
     root /srv/site;
@@ -17,9 +26,7 @@ server {
 
     # The browser asks again on every load and gets a 304 while a file is unchanged.
     add_header Cache-Control "no-cache" always;
-    # The page loads its own files and nothing else. It has no picture: img-src is for the icon a browser asks
-    # for by itself (/favicon.ico, answered empty below), which it would else report as blocked.
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy $policy always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "no-referrer" always;
     # Where a data file came from: folder, live or sample. With live, whether it is a copy (HIT), and whether the
@@ -89,9 +96,12 @@ server {
         proxy_pass_request_body off;
         proxy_set_header User-Agent "dtaostats-frontend";
 
-        # Nothing but the file comes back: no cookie, and none of the source's own rules for browsers. How long a
-        # copy lives is set here. The one header of the source that can change it is nginx's own X-Accel-Expires;
-        # the smoke test's stand-in sends it, so that a copy ages in seconds there.
+        # Of the source's answer the viewer gets the file with its type, tag and date. Held back are the cookie
+        # and what would make a browser act for the source on this site: its caching and security rules, its
+        # reporting addresses, a link to load, a redirect by header, and a name to save the file under. nginx
+        # can hold back named headers only: one that is not named here passes.
+        # How long a copy lives is set here. The one header of the source that can change it is nginx's own
+        # X-Accel-Expires; the smoke test's stand-in sends it, so that a copy ages in seconds there.
         proxy_hide_header Set-Cookie;
         proxy_hide_header Cache-Control;
         proxy_hide_header Expires;
@@ -99,7 +109,16 @@ server {
         proxy_hide_header Alt-Svc;
         proxy_hide_header Strict-Transport-Security;
         proxy_hide_header Content-Security-Policy;
+        proxy_hide_header Content-Security-Policy-Report-Only;
         proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        proxy_hide_header Clear-Site-Data;
+        proxy_hide_header NEL;
+        proxy_hide_header Report-To;
+        proxy_hide_header Reporting-Endpoints;
+        proxy_hide_header Link;
+        proxy_hide_header Refresh;
+        proxy_hide_header Content-Disposition;
         proxy_ignore_headers Set-Cookie Cache-Control Expires Vary X-Accel-Redirect X-Accel-Limit-Rate X-Accel-Buffering X-Accel-Charset;
 
         proxy_cache live;
