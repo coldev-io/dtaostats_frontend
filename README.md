@@ -13,8 +13,7 @@ small scripts, no packages and no build step.
 docker compose up
 ```
 
-Then open http://localhost:8080; there is nothing to configure first. The page takes its numbers from the first
-of these that has them:
+Then open http://localhost:8080; nothing needs configuring. The page takes its numbers from the first of these:
 
 1. **Your files.** Put `dtaostats.json`, `dtaostats.csv` or both into `./data`, or point `DATA_DIR` at the folder
    a backend writes them to. While the folder holds one of the two, the page shows its files and nothing else.
@@ -129,7 +128,9 @@ columns are α per 1000.
   a half-written file or a file the server fails on, the page keeps its table once and asks again; if the next
   answer is no better, it shows the file it can use and names the trouble after the date.
 - A backend should write each file under another name and rename it into place, so that no reader gets half a
-  file. A CSV row shorter than its header marks one. Python's `NaN` and `Infinity` are read as empty cells.
+  file, and leave it readable by all users (mode 0644): the server runs as a user of its own, and a file it may
+  not read is named after the date. A CSV row shorter than its header marks a half-written file. Python's `NaN`
+  and `Infinity` are read as empty cells.
 - The example block is 9,631,888. `sample/` holds dtaostats.io's own two files of that block, as served on
   2026-12-02, unchanged. `tests/fixtures/page.json` is the site's page of that block in parts: the header, the
   128 rows with their 28 cells and tooltips, the lines around the table, and the order and highlights of the 37
@@ -198,7 +199,7 @@ docker compose -p dtaostats-smoke --profile smoke up --build --exit-code-from sm
 docker compose -p dtaostats-smoke --profile smoke down --volumes --rmi local
 ```
 
-9 smoke tests. They start the real image next to a stand-in for the live source, on a network with no way out,
+10 smoke tests. They start the real image next to a stand-in for the live source, on a network with no way out,
 and check the site's files and headers, every page name, the three sources in their order, what reaches the
 source and what comes back, and both fallbacks. The project name keeps the second command off a running site.
 
@@ -242,7 +243,6 @@ LICENSE, coldev.json, submit_work.py  come with the repository this one starts f
 - With today's two files `m.price` and `dereg` are empty, the two `m.price` pages have nothing to sort by, and
   the line under the table ends at the locked share: emission, root selling, burn and locked-τ growth are missing.
 - The date line shows the JSON's `time`; dtaostats.io prints the start of its run there, about a minute earlier.
-- The `+` mark and the days in the skull tooltip need both files: the block number and `registered_at`.
 - The filter knows numbers only until the data has names.
 - While the live source fails, the server asks it again at each refresh of an open page, once a minute for
   every open page and file, and the page waits as long as the server does: up to 3 seconds for a connection and

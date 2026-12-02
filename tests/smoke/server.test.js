@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { after, before, test } from "node:test";
 import { SORTS } from "../../site/js/columns.js";
@@ -293,6 +293,25 @@ test("the data folder comes first: as soon as it holds a file, the page gets the
 
     rmSync(`${DATA}/dtaostats.json`);
     assert.equal((await ask("/dtaostats.json")).headers["x-data-source"], "live");
+});
+
+test("a data file the server may not read is refused, and no other source steps in for it", async () => {
+    // What a writer leaves behind that makes its temporary file for itself alone and renames it into place.
+    // The server runs as a user of its own, so the file has to be readable by all.
+    const mine = '{"time": 4, "block": 4, "sn7": {"price": 7}}';
+    writeFileSync(`${DATA}/.dtaostats.json.new`, mine, { mode: 0o600 });
+    renameSync(`${DATA}/.dtaostats.json.new`, `${DATA}/dtaostats.json`);
+    assert.equal(statSync(`${DATA}/dtaostats.json`).mode & 0o777, 0o600);
+    const asked = source.seen.length;
+    const refused = await ask("/dtaostats.json");
+    assert.equal(refused.status, 403);
+    assert.ok(!refused.body.includes("sn7"));
+    assert.equal(source.seen.length, asked, "the live source is not asked: the folder holds the file");
+
+    chmodSync(`${DATA}/dtaostats.json`, 0o644);
+    const allowed = await ask("/dtaostats.json");
+    assert.deepEqual([allowed.status, allowed.body, allowed.headers["x-data-source"]], [200, mine, "folder"]);
+    rmSync(`${DATA}/dtaostats.json`);
 });
 
 test("the start script takes a plain http(s) address as the live source and refuses anything else", () => {

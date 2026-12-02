@@ -77,6 +77,8 @@ test("the README's versions, times and constants are the ones in the files", () 
     const kept = stale.filter((kind) => /^http\d+$/.test(kind)).map((kind) => kind.slice(4)); // "http_403" without its "_"
     assert.ok(kept.length > 1);
     states(/\bor answers ([\d, or]+)\. A redirect\b/g, `${kept.slice(0, -1).join(" ")} or ${kept.at(-1)}`);
+    // the mode a backend is asked to give its files is the one the smoke test shows the server can read
+    states(/\(mode (\d+)\)/g, inFile("./smoke/server.test.js", /\bchmodSync\([^)]+, 0o(\d+)\)/g).padStart(4, "0"));
     // "one a minute per file" is the life of the server's copy, "once a minute" the page's refresh
     assert.ok(FLAT.includes("at most one a minute per file") && FLAT.includes("once a minute"));
     assert.equal(inFile("../nginx/site.conf.template", /^ +proxy_cache_valid 200 (\d+)s;/gm), "60");
