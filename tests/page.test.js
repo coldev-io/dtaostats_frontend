@@ -2,15 +2,10 @@
 // dtaostats.io's own page of the same run. fixtures/page.json holds that page: its rows cut into their 28 cells.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CELLS, COLUMNS } from "../site/js/columns.js";
-import { join, readCsv, readJson } from "../site/js/load.js";
-
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const PAGE = JSON.parse(read("./fixtures/page.json"));
-const FROM_JSON = readJson(read("../sample/dtaostats.json"));
-const FROM_CSV = readCsv(read("../sample/dtaostats.csv"));
+import { join } from "../site/js/load.js";
+import { FROM_CSV, FROM_JSON, PAGE, withPageOnlyValues } from "./sample.js";
 
 // The cells of a row by position.
 const MARKER = 1;
@@ -41,16 +36,6 @@ function differences(data, skip = () => false) {
         });
     }
     return { compared, wrong: wrong.slice(0, 5) };
-}
-
-/** The data with the two values no file of today has, taken from the page: what a backend JSON will carry. */
-function withPageOnlyValues(data) {
-    const page = new Map(PAGE.rows.map((row) => [row.netuid, row]));
-    return {
-        ...data,
-        dereg_next: PAGE.rows.find((row) => row.dereg === "now").netuid,
-        subnets: data.subnets.map((s) => ({ ...s, moving_price: Number(page.get(s.netuid).m_price) / 1000 })),
-    };
 }
 
 test("the fixture is the page of the sample's run, cut into the same cells", () => {

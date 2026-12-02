@@ -5,14 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
-import { join, readCsv, readJson } from "../site/js/load.js";
+import { join } from "../site/js/load.js";
 import { drawHead, drawRows, order, summary } from "../site/js/table.js";
-
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const PAGE = JSON.parse(read("./fixtures/page.json"));
-const FROM_JSON = readJson(read("../sample/dtaostats.json"));
-const FROM_CSV = readCsv(read("../sample/dtaostats.csv"));
-const PAIR = join(FROM_JSON, FROM_CSV);
+import { FROM_CSV, PAGE, PAIR, read } from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
 class Element {
@@ -62,12 +57,14 @@ test("the header row spans all cells and reads as today's header line", () => {
 
 test("the rows hold today's texts, tooltips and links", () => {
     const body = new Element("tbody");
-    drawRows(body, order(PAIR, DEFAULT_SORT), PAIR, "sn72");
+    const rows = order(PAIR, DEFAULT_SORT);
+    const marked = (s, at) => at === 1 || s.netuid === 72;
+    drawRows(body, rows, PAIR, new Set(rows.filter(marked)), "sn72");
     assert.equal(body.children.length, PAGE.rows.length);
     body.children.forEach((tr, at) => {
         const row = PAGE.rows[at];
         assert.equal(tr.id, `sn${row.netuid}`);
-        assert.equal(tr.className, row.netuid === 72 ? "picked" : "");
+        assert.equal(tr.className, [marked(row, at) && "highlight", row.netuid === 72 && "picked"].filter(Boolean).join(" "));
         tr.children.forEach((td, i) => {
             if (i === 3 || i === 4) assert.equal(td.text, ""); // m.price and the dereg mark are in neither file
             else assert.ok(td.text === row.cells[i] || (td.text === "" && row.cells[i].trim() === ""), `sn${row.netuid} cell ${i}`);
@@ -82,7 +79,7 @@ test("a value that is not a number draws an empty cell, whatever it holds", () =
     const hostile = '<img src=x onerror="alert(1)">';
     const data = { ...PAIR, subnets: [{ ...PAIR.subnets[0], tao_in: hostile, liq_price: hostile, yield_per_day: hostile, alpha_protocol: hostile }] };
     const body = new Element("tbody");
-    drawRows(body, data.subnets, data, "");
+    drawRows(body, data.subnets, data, new Set(), "");
     assert.ok(!body.text.includes("<"));
     assert.ok(body.all("td").every((td) => !String(td.title ?? "").includes("<")));
 });

@@ -1,0 +1,90 @@
+// Sort parity: every sort page dtaostats.io served for the sample's run must list the same subnets in the same
+// order here, with the same rows highlighted. fixtures/page.json holds the order of each of those pages.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DEFAULT_SORT, SORTS } from "../site/js/columns.js";
+import { join } from "../site/js/load.js";
+import { highlighted, order, pageOf, sortOf } from "../site/js/table.js";
+import { FROM_JSON, PAGE, PAIR, read, withPageOnlyValues } from "./sample.js";
+
+const DATA = withPageOnlyValues(PAIR);
+const netuids = (rows) => [...rows].map((s) => s.netuid);
+const M_PRICE_PAGES = ["mpriced.html", "mpriceu.html"];
+
+test("the fixture holds sort pages of both directions and of the three columns that sort the other way", () => {
+    const names = Object.keys(PAGE.pages);
+    assert.ok(names.every((name) => sortOf(`/${name}`) !== DEFAULT_SORT), "every captured name is a known page");
+    for (const id of ["sn", "price", "tao_in", "ratio", "liq_ratio", "miner_burn"]) assert.ok(names.includes(`${id}d.html`), id);
+    assert.ok(names.filter((name) => name.endsWith("u.html")).length > 10);
+});
+
+test("every captured sort page lists the subnets in the same order here", () => {
+    const wrong = [];
+    let compared = 0;
+    for (const [name, page] of Object.entries(PAGE.pages)) {
+        if (M_PRICE_PAGES.includes(name)) continue;
+        compared++;
+        const ours = netuids(order(DATA, sortOf(`/${name}`)));
+        const at = ours.findIndex((netuid, i) => netuid !== page.order[i]);
+        if (at !== -1 || ours.length !== page.order.length) wrong.push({ name, at, ours: ours.slice(at, at + 4), page: page.order.slice(at, at + 4) });
+    }
+    assert.deepEqual(wrong, []);
+    assert.equal(compared, Object.keys(PAGE.pages).length - M_PRICE_PAGES.length);
+});
+
+test("the m.price pages list only the subnets without immunity left, ordered by their moving price", () => {
+    const shown = new Map(PAGE.rows.map((row) => [row.netuid, row.m_price]));
+    for (const name of M_PRICE_PAGES) {
+        const ours = netuids(order(DATA, sortOf(`/${name}`)));
+        const page = PAGE.pages[name].order;
+        assert.ok(page.length < PAGE.rows.length, name);
+        assert.deepEqual([...ours].sort((a, b) => a - b), [...page].sort((a, b) => a - b), name);
+        // The page shows three decimals and orders by more of them, so rows with the same shown value may differ in place.
+        assert.deepEqual(ours.map((netuid) => shown.get(netuid)), page.map((netuid) => shown.get(netuid)), name);
+    }
+});
+
+test("the price pages highlight the same rows, and no other page highlights any", () => {
+    let marked = 0;
+    for (const [name, page] of Object.entries(PAGE.pages)) {
+        const sort = sortOf(`/${name}`);
+        const rows = order(DATA, sort);
+        assert.deepEqual(netuids(rows.filter((s) => highlighted(rows, sort, DATA).has(s))), page.highlight, name);
+        marked += page.highlight.length;
+    }
+    assert.ok(marked > 0);
+});
+
+test("each of the page names, and only those, stands for its sort", () => {
+    for (const id of SORTS.keys()) {
+        for (const page of ["d", "u"]) assert.deepEqual(sortOf(`/${id}${page}.html`), { id, page });
+    }
+    for (const path of ["/", "/index.html", "/priced", "/pricex.html", "/unknownd.html", "/d.html", "/priced.html.bak"]) {
+        assert.equal(sortOf(path), DEFAULT_SORT, path);
+    }
+    assert.ok(SORTS.has(DEFAULT_SORT.id));
+});
+
+test("the server routes exactly the page names the header links to", () => {
+    const names = /"\^\/\(([a-z_|]+)\)\[du\]\\\.html\$"/.exec(read("../nginx/site.conf.template"))[1].split("|");
+    assert.deepEqual([...names].sort(), [...SORTS.keys()].sort());
+});
+
+test("a header link turns its own sorted column around and opens the first page of any other", () => {
+    const price = SORTS.get("price");
+    assert.equal(pageOf(price, { id: "price", page: "d" }), "priceu.html");
+    assert.equal(pageOf(price, { id: "price", page: "u" }), "priced.html");
+    assert.equal(pageOf(price, { id: "sn", page: "d" }), "priced.html");
+    assert.equal(pageOf(price, DEFAULT_SORT), "priced.html");
+});
+
+test("rows without a value for the sorted column go last in both directions", () => {
+    const [a, b, c] = PAIR.subnets;
+    const data = { ...PAIR, subnets: [{ ...a, tao_in: undefined }, { ...b, tao_in: 1 }, { ...c, tao_in: 2 }] };
+    assert.deepEqual(netuids(order(data, { id: "tao_in", page: "d" })), [c.netuid, b.netuid, a.netuid]);
+    assert.deepEqual(netuids(order(data, { id: "tao_in", page: "u" })), [b.netuid, c.netuid, a.netuid]);
+    // from the JSON alone no row has a yield, so the yield page keeps the file's order
+    const alone = join(FROM_JSON, undefined);
+    assert.deepEqual(netuids(order(alone, { id: "apy", page: "d" })), netuids(alone.subnets));
+});

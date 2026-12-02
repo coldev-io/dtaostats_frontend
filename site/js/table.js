@@ -33,6 +33,20 @@ export function order(data, sort) {
         .map((row) => row.s);
 }
 
+/** The rows a sort marks: each one whose `highlight` value is above that of every row before it. */
+export function highlighted(rows, sort, data) {
+    const value = SORTS.get(sort.id).highlight;
+    const marked = new Set();
+    let best = -Infinity;
+    for (const s of value ? rows : []) {
+        if (value(s, data) > best) {
+            best = value(s, data);
+            marked.add(s);
+        }
+    }
+    return marked;
+}
+
 /** The line under the table. The files give the pool totals; the block number needs the JSON. */
 export function summary(data) {
     const { taoIn, taoLocked } = totals(data.subnets);
@@ -59,11 +73,11 @@ export function drawHead(row, sort) {
     }));
 }
 
-/** Fills the table body, one row per subnet. The row named in the address (#sn72) is the picked one. */
-export function drawRows(body, rows, data, picked) {
+/** Fills the table body, one row per subnet. `marked` rows are highlighted; the row named `picked` ("sn72") is the picked one. */
+export function drawRows(body, rows, data, marked, picked) {
     body.replaceChildren(...rows.map((s) => {
         const id = `sn${s.netuid}`;
-        const tr = element("tr", { id, className: id === picked ? "picked" : "" });
+        const tr = element("tr", { id, className: [marked.has(s) && "highlight", id === picked && "picked"].filter(Boolean).join(" ") });
         for (const cell of CELLS) {
             const text = cell.text(s, data);
             const title = cell.title?.(s, data) ?? "";
