@@ -1,27 +1,28 @@
 # dtaostats frontend
 
-The [dtaostats.io](https://dtaostats.io) table, rebuilt as a static page that reads
-`dtaostats.json` / `dtaostats.csv`. It keeps the terminal look of the original
-(`date --utc`, `python tokenomics.py --step 20`, green on black, bands of five rows,
-the same column headers and tooltips, taostats chart links) and adds what the
-static pages could not do:
+The [dtaostats.io](https://dtaostats.io) page, rebuilt as a static page that reads
+`dtaostats.json` / `dtaostats.csv`. It still looks like a terminal session someone
+left open: `date --utc`, then `python tokenomics.py --step 20` and the original's
+fixed-width lines (character for character), green on black, the same tooltips and
+taostats chart links. The usability is added as terminal affordances:
 
-- sorting by any column with one click, as a permalink (the old `priced.html`,
-  `apyu.html`, ... URLs still work)
-- a filter prompt: `93`, `1-10`, `apy>100`, `underwater`, `!immune`, `pinned`
-- sticky header and subnet column, phone-sized layout
-- auto-refresh (pauses in background tabs), stale-data warning, changed values flash
-- pin subnets you watch (click a row), choose columns, export the view as CSV
-- a `[t]ext` view that prints the original fixed-width lines, character for character
-- fields the frontend does not know yet are offered as extra columns in the
-  column picker, so a newer backend's output shows up without a frontend change
+- the prompt line is the control: edit it to
+  `python tokenomics.py --step 20 --sort tao_in --reverse | grep apy>100 !immune`
+  and press Enter, or click a header; every view is a permalink (old
+  `priced.html` / `apyu.html` URLs still work)
+- keys: `/` grep, `t` table, `c` columns, `e` csv of the view, `r` refresh,
+  `p` pause, `*` pin, `?` for the `--help` text
+- auto-refresh (pauses in background tabs), stale-data warning, sticky header
+- click a row to pin a subnet you watch (`grep pinned` shows only those)
+- `--table` (key `t`) switches to a table with a column picker. Fields the
+  frontend does not know yet show up there without a frontend change
 
 No build step and no npm packages: plain HTML, CSS and JavaScript modules,
 served by the official nginx image.
 
-![screenshot: the classic view, fed by the Python backend](docs/screenshot.png)
+![screenshot: the default view, fed by the Python backend](docs/screenshot.png)
 
-![screenshot: the same data in the text view, ?view=text](docs/text-view.png)
+![screenshot: --sort tao_in --reverse --table | grep apy>40](docs/table-view.png)
 
 ## Install and run
 
@@ -79,17 +80,9 @@ sort, fallback rules for the dereg column, chart URL, prompt host) are in
 
 ## Using the page
 
-| action | how |
-| --- | --- |
-| sort | click a header (ascending), click again (descending) |
-| filter | type after `\| grep` or press `/`; terms are AND-ed, `!` negates. The grammar is in the page's `[?] help` |
-| pin a subnet | click its row (or `*` with focus in the row); pins stay in this browser; filter `pinned` shows only them |
-| columns | `[c]olumns`: presets *classic* (the original page, the default), *compact* (default on phones), *all* (adds age, underwater and every field the frontend has no column for) |
-| text view | `[t]ext`: the original's fixed-width lines; filter, sort and pins still apply |
-| export | `[e]xport csv`: the rows and columns shown, full precision |
-
-Every view is a permalink: `/?sort=tao_in&dir=desc&q=apy%3E100&hide=TH,phi`.
-Schema drift (missing columns, new fields, bad values, a failing source) is
+Press `?` for the `tokenomics.py --help` text: options, grep terms, markers
+and keys. Every view is a permalink, e.g. `/?sort=tao_in&dir=desc&q=apy%3E100`
+(add `&view=table` for the table). Schema drift (missing columns, new fields, bad values, a failing source) is
 reported once in the browser console with a `dtaostats:` prefix. What the page
 reads from the data files is described in [DESIGN.md](DESIGN.md#data-contract).
 
@@ -100,9 +93,11 @@ docker compose run --rm test        # or, with Node >= 22: node --test 'tests/*.
 ```
 
 The tests cover parsing, merging, formatting, derivations, filtering, sorting,
-URL state and HTML escaping. The fidelity tests compare the table cells and the
-text view with what dtaostats.io printed for the same snapshot
-(`tests/fixtures/`). The text view must match byte for byte.
+the command line, URL state and HTML escaping. The fidelity tests compare the
+text lines (byte for byte) and the table cells with what dtaostats.io printed
+for the same snapshot (`tests/fixtures/`). A stylesheet test keeps out rounded
+corners, shadows, animation other than the cursor, and colours outside the
+original palette.
 
 ## Layout
 
@@ -111,13 +106,13 @@ docker-compose.yml           nginx (web) + node (tests, profile "test")
 nginx/default.conf.template  static files, data proxy + cache, /config.json
 public/index.html, style.css page and terminal styling
 public/js/
-  main.js                    page state and rendering
+  main.js, cli.js            page state and rendering; the tokenomics.py command line
   refresher.js, state.js     refresh loop with backoff; URL state, presets, pins
   events.js, schema.js       DOM event wiring; console reports on the data's shape
   config.js, data.js         defaults and config.json; fetch, parse, merge
   columns.js, derive.js      column registry; values computed from other fields
   query.js, view.js          filter language and sorting; table HTML
-  textview.js                the original's fixed-width lines
+  textview.js                the original's fixed-width lines (the default view)
   format.js, log.js          number/date formatting, de-duplicated console logging
 tests/                       node:test unit tests and fixtures
 data/                        optional local dtaostats.json / .csv (git-ignored)
