@@ -13,6 +13,7 @@ import { read } from "./sample.js";
 
 const JSON_TEXT = read("../sample/dtaostats.json");
 const PERIOD = 60_000; // the README's "once a minute", in ms
+const BLOCK = 12_000; // the README's "once a block", in ms
 
 /** The sample's JSON as a later run of its writer leaves it: `blocks` blocks on. */
 function later(blocks) {
@@ -34,15 +35,15 @@ const FIRST = data(JSON_TEXT);
  * The page's server with a JSON in its data folder and no CSV. It answers as nginx does: with its clock, the
  * source and a tag, and with a 304 when the page names the tag it has. Setting `down` makes it unreachable;
  * `cache` is its word on the copy it serves, which nginx gives for a live source only. A promise in `held`
- * keeps its answers back until the promise is kept.
+ * keeps its answers back until the promise is kept. `source` says where it has the file from.
  */
 function server() {
-    const it = { text: JSON_TEXT, now: (Math.ceil(FIRST.time) + 5) * 1000, down: "", cache: "", requests: [] };
+    const it = { text: JSON_TEXT, now: (Math.ceil(FIRST.time) + 5) * 1000, down: "", cache: "", source: "folder", requests: [] };
     it.answer = async (name, options) => {
         it.requests.push(name);
         await it.held;
         if (it.down) throw new TypeError(it.down);
-        const headers = { "Date": new Date(it.now).toUTCString(), "X-Data-Source": "folder", "X-Cache-Status": it.cache };
+        const headers = { "Date": new Date(it.now).toUTCString(), "X-Data-Source": it.source, "X-Cache-Status": it.cache };
         if (name !== "dtaostats.json") return new Response("", { status: 404, headers });
         headers.ETag = `"${JSON.parse(it.text).block}"`;
         if (options.headers["If-None-Match"] === headers.ETag) return new Response(null, { status: 304, headers });
@@ -54,6 +55,12 @@ function server() {
 /** A minute passes and the page's timer fires. Resolves when the page is done with what that started. */
 async function minute(page) {
     page.clock.ms += PERIOD;
+    page.timers[0].run();
+    await page.settled();
+}
+/** The same for the time of one block, which is the time from one firing of the timer to the next. */
+async function block(page) {
+    page.clock.ms += BLOCK;
     page.timers[0].run();
     await page.settled();
 }
@@ -115,22 +122,27 @@ test("a row is highlighted as on the whole page, with and without a filter", asy
     assert.deepEqual(alone(marked), named([marked]));
 });
 
-test("the page asks its server once a minute, not while its tab is hidden, and at once when the tab is shown again after a while", async () => {
+test("the page asks for the files of a data folder once a block, not while its tab is hidden, and at once when the tab is shown again after a while", async () => {
     const files = server();
     const page = await open("/", files.answer);
-    assert.deepEqual(page.timers.map((timer) => timer.ms), [PERIOD]);
+    assert.deepEqual(page.timers.map((timer) => timer.ms), [BLOCK]);
     const [first] = page.rows();
     const written = page.byId("status").children;
 
-    await minute(page);
+    await block(page);
     assert.deepEqual(files.requests.slice(2), ["dtaostats.json", "dtaostats.csv"]);
     assert.ok(page.rows()[0] === first, "a file that did not change is not drawn again");
     assert.equal(page.said.length, 1, "and not logged again");
     assert.ok(page.byId("status").children === written, "a status line that did not change is not written again");
+    // the next block brings the next round, and a new file is drawn
+    files.text = later(1);
+    await block(page);
+    assert.equal(files.requests.length, 6);
+    assert.equal(page.byId("date").textContent, utcDate(data(later(1)).time));
 
     // hidden: the timer goes on, the page does not ask
     page.document.hidden = true;
-    page.clock.ms += 5 * PERIOD;
+    page.clock.ms += 5 * BLOCK;
     const asked = files.requests.length;
     page.timers[0].run();
     assert.equal(files.requests.length, asked);
@@ -140,9 +152,40 @@ test("the page asks its server once a minute, not while its tab is hidden, and a
     assert.equal(files.requests.length, asked + 2);
     await page.settled();
     // shown again a moment after it asked: not once more
-    page.clock.ms += PERIOD / 3;
+    page.clock.ms += BLOCK / 3;
     page.document.fire("visibilitychange");
     assert.equal(files.requests.length, asked + 2);
+});
+
+test("the page asks for the files of a live source or of the sample once a minute, though its timer fires once a block", async () => {
+    assert.ok(PERIOD > BLOCK && PERIOD % BLOCK === 0);
+    for (const source of ["live", "sample"]) {
+        const files = server();
+        files.source = source;
+        const page = await open("/", files.answer);
+        const asked = files.requests.length;
+        // the blocks of a minute pass, all but the last: the timer fires each time and the page does not ask
+        for (let blocks = 1; blocks < PERIOD / BLOCK; blocks++) {
+            await block(page);
+            assert.equal(files.requests.length, asked, `${source}: after ${blocks} blocks`);
+        }
+        // the minute is over: one round, and the next one is a minute away again
+        await block(page);
+        assert.deepEqual(files.requests.slice(asked), ["dtaostats.json", "dtaostats.csv"], source);
+        await block(page);
+        assert.equal(files.requests.length, asked + 2, `${source}: a block after a round`);
+
+        // a tab that is shown again asks at once only when a round is due
+        page.document.hidden = true;
+        page.clock.ms += PERIOD / 2;
+        page.document.hidden = false;
+        page.document.fire("visibilitychange");
+        assert.equal(files.requests.length, asked + 2, `${source}: shown again within the minute`);
+        page.clock.ms += PERIOD / 2;
+        page.document.fire("visibilitychange");
+        assert.equal(files.requests.length, asked + 4, `${source}: shown again after the minute`);
+        await page.settled();
+    }
 });
 
 test("the page asks one round at a time, and its time limit for an answer fits the server's and the minute", async () => {

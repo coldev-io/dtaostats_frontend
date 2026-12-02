@@ -53,8 +53,8 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
    around; on the site every click gives the direction the current page does not have. The picked row stays.
 4. *Typing filters.* Type subnet numbers at the last prompt, or just start typing anywhere: `72 64 3` shows
    those three rows. Parts of names work once the data carries a `name`. Esc shows all rows again.
-5. *The numbers stay fresh.* The page asks once a minute and redraws when a file has changed, keeping scroll
-   position and focus. New data waits while text is selected, and the page says so. A hidden tab does not ask.
+5. *The numbers stay fresh.* The page asks once a minute, for a backend's folder once a block (every 12 s), and
+   redraws on a change, keeping scroll and focus. New data waits while text is selected; hidden tabs do not ask.
 6. *It says when the numbers are not live:* in red, after the date. The tooltip of the date tells the block, the
    number of subnets and where the files came from.
 7. *Tooltips without a mouse.* A touch on a column name or a cell that has an explanation shows it in a line at
@@ -190,7 +190,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-101 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+102 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.

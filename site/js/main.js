@@ -9,6 +9,8 @@ import { drawHead, drawRows, filtered, hasMore, highlighted, order, sortOf, summ
 
 /** How often the page asks the server for new data. A file that did not change costs one short answer. */
 const REFRESH_MS = 60_000;
+/** A backend writes its folder once a block: while the files come from the data folder, the page asks once a block. */
+const BLOCK_MS = 12_000;
 
 const page = {
     date: document.getElementById("date"),
@@ -103,11 +105,18 @@ async function refresh() {
     drawStatus();
 }
 
-/** Refreshes when it is time: not while the page is hidden, and at once when it is shown again after a while. */
+/** The time from one round to the next: a block for the files of a data folder, else REFRESH_MS. */
+const every = () => (state?.data.source === "folder" ? BLOCK_MS : REFRESH_MS);
+
+/**
+ * Refreshes when a round is due: not while the page is hidden, and at once when it is shown again after a while.
+ * The timer fires once a block. A round is due from half a block before its time, so that a timer which fires a
+ * moment early does not put it off by a whole block.
+ */
 function tick() {
-    if (!document.hidden && performance.now() - askedAt > REFRESH_MS / 2) refresh();
+    if (!document.hidden && performance.now() - askedAt > every() - BLOCK_MS / 2) refresh();
 }
-setInterval(tick, REFRESH_MS);
+setInterval(tick, BLOCK_MS);
 document.addEventListener("visibilitychange", tick);
 document.addEventListener("selectionchange", () => {
     if (waiting() && getSelection().isCollapsed) draw();

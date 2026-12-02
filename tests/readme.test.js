@@ -85,6 +85,10 @@ test("the README's versions, times and constants are the ones in the files", () 
     assert.equal(inFile("../site/js/main.js", /^const REFRESH_MS = (\S+);/gm), "60000");
     const constant = (name) => inFile("../site/js/derive.js", new RegExp(`^const ${name} = ([\\d.]+);`, "gm"));
     states(/\b(\d+) seconds a block\b/g, constant("BLOCK_SECONDS"));
+    // the block of the page's timer, for its refresh of a data folder, is that block
+    const blockMs = Number(inFile("../site/js/main.js", /^const BLOCK_MS = (\S+);/gm));
+    assert.equal(blockMs, 1000 * Number(constant("BLOCK_SECONDS")));
+    states(/\bonce a block \(every (\d+) s\)/g, blockMs / 1000);
     states(/\b(\d+) days of immunity\b/g, constant("IMMUNITY_DAYS"));
     states(/\b(\d+) days until a subnet\b/g, constant("TAKEOVER_DAYS"));
     states(/\bthe ([\d.]+) that links\b/g, constant("MINER_SHARE"));
