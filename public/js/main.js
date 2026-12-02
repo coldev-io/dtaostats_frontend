@@ -14,7 +14,7 @@ import { applyFilter, parseFilter, sortRows } from './query.js';
 import { createRefresher } from './refresher.js';
 import { reportSchema } from './schema.js';
 import { PIN_KEY, defaultHidden, initialState, loadPins, presetHidden, savePins, urlFor } from './state.js';
-import { textBodyHtml, textHeaderHtml } from './textview.js';
+import { compactTextHtml, textBodyHtml, textHeaderHtml } from './textview.js';
 import { bodyHtml, headerHtml, summaryText, toCsv } from './view.js';
 
 const log = createLogger();
@@ -158,8 +158,18 @@ function render() {
   $('text').hidden = !text;
   $('view-toggle').textContent = text ? 't table' : 't text';
   if (text) {
-    $('text-head').innerHTML = textHeaderHtml((page) => hrefFor(nextSort(pageColumn(page))), pageColumn);
-    $('text-body').innerHTML = textBodyHtml(app.shown, app.ctx);
+    if (NARROW.matches) {
+      // phones: the same fixed-width lines, compact column set
+      const hidden = new Set(presetHidden(app.columns, 'compact'));
+      const cols = app.columns.filter((c) => c.available && !hidden.has(c.id));
+      const { head, body } = compactTextHtml(app.shown, cols, app.ctx, (key) => hrefFor(nextSort(key)));
+      $('text-head').innerHTML = head;
+      $('text-body').innerHTML = body;
+    } else {
+      $('text-head').innerHTML = textHeaderHtml((page) => hrefFor(nextSort(pageColumn(page))), pageColumn);
+      $('text-body').innerHTML = textBodyHtml(app.shown, app.ctx);
+    }
+    renderScreenReaderTable(sort);
     $('head').innerHTML = '';
     $('body').innerHTML = '';
   } else {
@@ -167,6 +177,8 @@ function render() {
     $('body').innerHTML = bodyHtml(app.shown, app.visible, app.ctx, app.changed);
     $('text-head').innerHTML = '';
     $('text-body').innerHTML = '';
+    $('sr-head').innerHTML = '';
+    $('sr-body').innerHTML = '';
   }
   markTarget();
   $('summary').textContent = summaryText(meta, rows, app.shown);
@@ -177,6 +189,23 @@ function render() {
   renderStatus();
   if (!$('colpicker').hidden) renderColumnPicker();
   if (refocus) document.querySelector(refocus)?.focus();
+}
+
+/**
+ * Fixed-width lines read badly in a screen reader. In the text view they are
+ * hidden from assistive technology, and a visually hidden table with the same
+ * rows and the classic columns stands in for them. Links in the hidden table
+ * stay usable from the reader's browse mode but are kept out of the tab order,
+ * so sighted keyboard users never land on something invisible.
+ */
+function renderScreenReaderTable(sort) {
+  const label = app.columns.find((c) => c.id === sort.key)?.label || sort.key;
+  $('sr-caption').textContent = `${app.shown.length} subnets, sorted by ${label}, `
+    + `${sort.dir === 'asc' ? 'ascending' : 'descending'}. Edit the command line to sort and filter.`;
+  $('sr-head').innerHTML = headerHtml(app.visible, sort, hrefFor);
+  // the visible lines own the #snNN ids
+  $('sr-body').innerHTML = bodyHtml(app.shown, app.visible, app.ctx, null).replace(/<tr id="sn\d+"/g, '<tr');
+  for (const a of document.querySelectorAll('#sr-table a, #text a')) a.tabIndex = -1;
 }
 
 /**
@@ -358,6 +387,7 @@ async function main() {
     onSettled: renderStatus,
   });
   bindEvents(HANDLERS);
+  NARROW.addEventListener('change', render); // phone layout on rotation / resize
   setInterval(renderStatus, 1000);
   await app.loop.refresh();
 }

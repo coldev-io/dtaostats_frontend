@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { DEFAULTS } from '../public/js/config.js';
 import { prepareRows } from '../public/js/columns.js';
 import { deregInfo } from '../public/js/derive.js';
-import { textBodyHtml, textHeaderHtml, textRowHtml } from '../public/js/textview.js';
+import { compactTextHtml, textBodyHtml, textHeaderHtml, textRowHtml } from '../public/js/textview.js';
 import { fixture, pipeline } from './helpers.mjs';
 
 const [header, ...rows] = fixture('reference-rows.html').trimEnd().split('\n');
@@ -50,4 +50,16 @@ test('pinned rows get the original highlight class, data is escaped', () => {
   assert.match(textBodyHtml([p.row(93)], p.ctx), /^<i id="sn93" data-sn="93" class="highlight">/);
   const evil = { ...p.ctx, cfg: { ...p.ctx.cfg, chartUrl: '"><script>{sn}' } };
   assert.ok(!textRowHtml(p.row(93), evil).includes('<script>'));
+});
+
+test('phone layout: compact fixed-width lines, every line equally wide', () => {
+  const p = withMovingPrice();
+  const cols = p.columns.filter((c) => ['sn', 'price', 'mprice', 'dereg', 'tao_in', 'apy', 'net_yield', 'est_yield'].includes(c.id));
+  const { head, body } = compactTextHtml(p.rows, cols, p.ctx, (key) => `?sort=${key}`);
+  const strip = (s) => s.replace(/<[^>]+>/g, '');
+  const lines = [head, ...body.split('\n')].map(strip);
+  // widths count UTF-16 units, so 💀 takes two cells, about what a terminal gives it
+  assert.equal(new Set(lines.map((l) => l.length)).size, 1, lines.join('\n'));
+  assert.match(head, /<a href="\?sort=tao_in" data-sort="tao_in"/);
+  assert.match(strip(body.split('\n')[0]), /^\s*93\s+13\.990\s+14\.011\s/);
 });
