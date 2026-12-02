@@ -13,16 +13,17 @@
 <body>
 <header id="top">
 <div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# date --utc</span></div>
-<div class="line"><b id="clock">loading ...</b><span class="dim">  # <span id="age"></span><span id="count"></span>, <span id="refresh-in"></span></span></div>
-<div class="line cmdline"><label for="cmd" class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# </label><input id="cmd" type="text" value="python tokenomics.py --step 20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="keys cmd-error"></div>
+<div class="line"><b id="clock">loading ...</b><span class="dim">  # <span id="age"></span><span id="count"></span><span id="refresh-in"></span> <button type="button" data-act="pause" id="pause" aria-label="pause auto-refresh">[p]ause</button> <button type="button" data-act="help" aria-label="help and keyboard keys">[?]help</button></span></div>
+<div class="line cmdline"><label for="cmd" class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# </label><input id="cmd" type="text" value="python tokenomics.py --step 20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="cmd-error" aria-label="command line: edit and press Enter to sort and filter"></div>
 <div id="cmd-error" class="line problem" aria-live="polite"></div>
 <div id="status" class="line" role="status" hidden></div>
-<div id="keys" class="line dim"># edit the command and press Enter, or: <button type="button" data-act="grep">/ grep</button>  <button type="button" data-act="view" id="view-toggle">t table</button>  <button type="button" data-act="columns">c columns</button>  <button type="button" data-act="export">e csv</button>  <button type="button" data-act="refresh">r refresh</button>  <button type="button" data-act="pause" id="pause">p pause</button>  <button type="button" data-act="help">? help</button></div>
 <div id="help" hidden>
 <div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# python tokenomics.py --help</span></div>
 <pre>usage: tokenomics.py [-h] [--step N] [--sort COLUMN] [--reverse] [--table] [| grep TERMS]
 
-dTAO subnet tokenomics. Edit the command line at the top and press Enter.
+dTAO subnet tokenomics. The command line at the top is editable: change it and
+press Enter, or use the keys below. Click a key to run it:
+  <button type="button" data-act="grep">/ grep</button>  <button type="button" data-act="view" id="view-toggle">t table</button>  <button type="button" data-act="columns">c columns</button>  <button type="button" data-act="export">e csv</button>  <button type="button" data-act="refresh">r refresh</button>  <button type="button" data-act="help">? close</button>
 
 options:
   -h, --help      show this help
