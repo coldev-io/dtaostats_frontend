@@ -20,20 +20,26 @@ function load({ json = true, csv = true } = {}) {
   return { meta, rows };
 }
 
+/**
+ * Words of a row: whitespace-separated, with symbols (💀, +, =) split off, so
+ * "40💀1.392" on the original and "40 | 💀 | 1.392" in table cells compare equal.
+ */
+const tokenize = (text) => text.replace(/([\p{So}\p{Sm}])/gu, ' $1 ').split(/\s+/).filter(Boolean);
+
 /** Visible text and tooltips of one row of the original page. */
 function original(sn) {
   const row = new RegExp(`<i id="sn${sn}".*?</i>`, 's').exec(fixture('original_rows.html'))[0];
-  const text = row.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace('💀', ' ');
-  const tokens = text.split(/\s+/).filter(Boolean);
-  tokens.splice(3, 2); // m.price ("14.014 mτ/α") is in neither the JSON nor the CSV
-  return { tokens, titles: [...row.matchAll(/title="([^"]*)"/g)].map((m) => m[1]) };
+  const text = row
+    .replace(/(<\/a>)\s*[\d.]+ mτ\/α/, '$1') // m.price follows the price link; it is in neither the JSON nor the CSV
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ');
+  return { tokens: tokenize(text), titles: [...row.matchAll(/title="([^"]*)"/g)].map((m) => m[1]) };
 }
 
 function rendered(row) {
   const parts = COLUMNS.flatMap((c) => c.cell(row, { blockSeconds: 12 }));
-  const text = parts.map((p) => (typeof p === 'string' ? p : p.text)).join(' ');
   return {
-    tokens: text.split(/\s+/).filter((t) => t && t !== '💀'),
+    tokens: tokenize(parts.map((p) => (typeof p === 'string' ? p : p.text)).join(' ')),
     titles: parts.filter((p) => typeof p === 'object' && p.title).map((p) => p.title),
   };
 }
@@ -54,6 +60,14 @@ for (const sn of [93, 33, 72, 86, 130]) {
 
 test('the unfavorable deregistration rule is recognised from the data', () => {
   assert.deepEqual(rows.filter((r) => r.dereg_unfavorable).map((r) => r.sn).sort((a, b) => a - b), [86, 130]);
+});
+
+test('the dereg column is always shown and says "now" only for the next subnet in line', () => {
+  const dereg = COLUMNS.find((c) => c.id === 'dereg');
+  assert.ok(visibleColumns([{ sn: 1 }]).includes(dereg));
+  assert.deepEqual(dereg.cell({ sn: 40, dereg_rank: 1 }), ['now']);
+  assert.deepEqual(dereg.cell({ sn: 98, dereg_rank: 2 }), []);
+  assert.deepEqual(dereg.cell({ sn: 93 }), []);
 });
 
 test('JSON alone still renders, with the CSV-only columns hidden', () => {

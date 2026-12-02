@@ -14,7 +14,7 @@ export const SORT_VALUES = {
   sn: (r) => r.sn,
   price: (r) => r.price,
   mprice: (r) => r.mprice,
-  dereg: (r) => (r.dereg_unfavorable ? 1 + Math.max(r.immunity_left ?? 0, 0) / 1e7 : 0),
+  dereg: (r) => r.dereg_rank, // ?sort=dereg&dir=asc: next in line for deregistration first
   low_price: (r) => r.low_price,
   low_ratio: (r) => r.low_ratio,
   eqprice: (r) => r.eq_price,
@@ -65,12 +65,21 @@ function equilibriumTitle(r) {
 /** "value=ratio%" pair, ratio padded like the original fixed-width output. */
 const pair = (value, ratioPct, width) => (isNum(ratioPct) ? `${value}=${pad(pct(ratioPct, 1), width)}` : value);
 
+/**
+ * The two characters after the subnet number, as on dtaostats.io:
+ * 💀 for the unfavorable deregistration rule, otherwise blank.
+ */
+function marker(r, ctx) {
+  if (r.dereg_unfavorable) return { text: '💀', title: deregTitle(r, ctx.blockSeconds) };
+  return '  ';
+}
+
 export const COLUMNS = [
   {
     id: 'sn',
     fields: ['sn'],
-    head: [link('sn', 'SN', 'subnet number')],
-    cell: (r) => [{ text: String(r.sn).padStart(3), href: `#sn${r.sn}` }],
+    head: [' ', link('sn', 'SN', 'subnet number')],
+    cell: (r, ctx) => [{ text: String(r.sn).padStart(3), href: `#sn${r.sn}` }, marker(r, ctx)],
   },
   {
     id: 'price',
@@ -93,10 +102,13 @@ export const COLUMNS = [
     }],
   },
   {
+    // Plain header and always shown, like the original; "now" marks the subnet
+    // next in line for deregistration when the data has the order (dereg_rank).
     id: 'dereg',
-    fields: ['dereg_unfavorable'],
-    head: [link('dereg', 'dereg', 'subnets on the unfavorable deregistration logic (💀), with their immunity')],
-    cell: (r, ctx) => (r.dereg_unfavorable ? [{ text: '💀', title: deregTitle(r, ctx.blockSeconds) }] : []),
+    fields: ['dereg_rank'],
+    always: true,
+    head: ['dereg'],
+    cell: (r) => (r.dereg_rank === 1 ? ['now'] : []),
   },
   {
     id: 'low',
@@ -231,9 +243,9 @@ export const COLUMNS = [
   },
 ];
 
-/** Columns that have at least one value in the data. */
+/** Columns that have at least one value in the data (and those always shown). */
 export function visibleColumns(rows) {
-  return COLUMNS.filter((c) => rows.some((r) => c.fields.some((f) => r[f] !== undefined && r[f] !== null)));
+  return COLUMNS.filter((c) => c.always || rows.some((r) => c.fields.some((f) => r[f] !== undefined && r[f] !== null)));
 }
 
 /** Sort rows in place; missing values always go last. */

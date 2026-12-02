@@ -92,6 +92,12 @@ td:first-child {
   padding-left: 0;
 }
 
+/* subnet number + marker slot (💀 / +) read left to right, as on the original */
+th:first-child,
+td.c-sn {
+  text-align: left;
+}
+
 td.c-dereg {
   text-align: center;
 }
