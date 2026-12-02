@@ -1,0 +1,235 @@
+// The table, column by column, in the page's order. This is the one place to change when a column is added.
+//
+// One entry is a header group and the cells of a row under it:
+//   head   the header text: plain strings and sort links, left to right
+//   cells  text(s, data) of each cell, with a tooltip or a link where the page has one
+// A sort link names its two pages (<id>d.html, <id>u.html), dtaostats.io's own tooltip and the value it sorts by.
+// Header texts, tooltips and cell formats are today's dtaostats.io page, character for character.
+
+import { fixed, whole } from "./format.js";
+import {
+    alphaRatio, ageDays, burnedRatio, eqPrice, equilibrium, immunityLeft, liqRatio, lowRatio, marketCap, minerBurn,
+    takeoverReady, tradingPrice, unfavorable, yieldFourWeeks, yieldWeek, yieldYear,
+} from "./derive.js";
+
+const UNIT = " mτ/α";
+
+/** A cell's text, or blank when one of its numbers is missing. */
+const cell = (values, text) => (values.every(Number.isFinite) ? text(...values) : "");
+
+const field = (name) => (s) => s[name];
+
+const percent = (value, width) => (s, data) => cell([value(s, data)], (v) => fixed(v, 1, width) + "%");
+
+/**
+ * A header link. `down` marks the three columns whose "d" page is descending; `tie` orders equal values (the
+ * default keeps the file's order); `rows` limits the page to some subnets; `highlight` marks each row whose
+ * value is above every row before it.
+ */
+const sort = (id, text, title, key, more = {}) => ({ id, text, title, key, ...more });
+
+function marker(s, data) {
+    const age = ageDays(s, data);
+    if (unfavorable(s)) {
+        const left = immunityLeft(s, data);
+        const state = left === undefined ? "" : left > 0 ? ` (${fixed(left, 1)} days of immunity left)` : " (not immune)";
+        return { text: "💀", title: "UNFAVORABLE DEREG LOGIC - DO NOT TOUCH" + state };
+    }
+    if (takeoverReady(s, data) === false) {
+        return { text: "+ ", title: `${fixed(age, 1)} days old, not ready for takeover` };
+    }
+    return { text: "  ", title: "" };
+}
+
+function equilibriumText(s) {
+    const trade = equilibrium(s);
+    return cell([trade?.alpha, trade?.tao, eqPrice(s)], (alpha, tao, price) =>
+        `${alpha >= 0 ? "selling" : "buying"} ${fixed(Math.abs(alpha) / 1000, 1)} kα for ${fixed(tao, 1)} τ ` +
+        `would lead to equilibrium between price and liquidation price at ${fixed(price * 1000, 2)}${UNIT}`);
+}
+
+export const COLUMNS = [
+    {
+        head: [" ", sort("sn", "SN", "subnet number", field("netuid"))],
+        cells: [{ text: (s) => whole(s.netuid, 3), href: (s) => `#sn${s.netuid}` }],
+    },
+    {
+        head: ["  "],
+        cells: [{ text: (s, data) => marker(s, data).text, title: (s, data) => marker(s, data).title }],
+    },
+    {
+        head: ["  ", sort("price", "tr.price", "current price: alpha_sqrt", tradingPrice, { highlight: alphaRatio })],
+        cells: [{
+            text: (s) => cell([tradingPrice(s)], (price) => fixed(price * 1000, 3) + UNIT),
+            title: (s) => cell([marketCap(s)], (cap) => `mcap: ${fixed(cap, 1)}kτ`),
+            href: (s) => `https://taostats.io/subnets/${s.netuid}/chart`,
+        }],
+    },
+    {
+        head: [
+            "    ",
+            sort("mprice", "m.price", "moving average price used for dereg order", field("moving_price"), {
+                // this page is the deregistration queue: subnets with immunity left are not on it
+                rows: (s, data) => !(immunityLeft(s, data) > 0),
+            }),
+            " ",
+        ],
+        cells: [{ text: (s) => cell([s.moving_price], (price) => " " + fixed(price * 1000, 3, 6) + UNIT) }],
+    },
+    {
+        head: [" dereg"],
+        cells: [{ text: (s, data) => (data.dereg_next === s.netuid ? " now  " : "") }],
+    },
+    {
+        head: [
+            "  ",
+            sort("low_price", "low price",
+                "lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α", field("low_price")),
+            " ",
+            sort("low_ratio", "low%",
+                "lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - " +
+                "the maximum price drop on full dump of α held", lowRatio),
+        ],
+        cells: [
+            { text: (s) => cell([s.low_price], (price) => fixed(price * 1000, 1, 5) + UNIT) },
+            { text: (s) => cell([lowRatio(s)], (ratio) => "=" + fixed(ratio, 1, 4) + "%") },
+        ],
+    },
+    {
+        head: ["   ", sort("eqprice", "eqpr", "price at equilibrium", eqPrice), "  "],
+        cells: [{ text: (s) => cell([eqPrice(s)], (price) => fixed(price * 1000, 4, 9)) }],
+    },
+    {
+        head: ["     ", sort("tao_in", "τ in", "τ in the LP", field("tao_in"), { down: true })],
+        cells: [{ text: (s) => cell([s.tao_in], (tao) => fixed(tao, 1, 9)) }],
+    },
+    {
+        head: ["    ", sort("alpha_in", "kαin", "α in the LP, per 1000", field("alpha_in"))],
+        cells: [{ text: (s) => cell([s.alpha_in], (alpha) => fixed(alpha / 1000, 1, 8)) }],
+    },
+    {
+        head: [
+            "  ",
+            sort("alpha_held", "kαheld",
+                "α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha", field("alpha_held")),
+        ],
+        cells: [{ text: (s) => cell([s.alpha_held], (alpha) => fixed(alpha / 1000, 1, 8)) }],
+    },
+    {
+        head: ["/prot"],
+        cells: [{ text: (s) => (s.alpha_protocol > 0 ? "/" + fixed(s.alpha_protocol / 1000, 1, 4) : "") }],
+    },
+    {
+        head: [
+            " ",
+            sort("alpha_burned", "kαbrnd",
+                "the amount of α burned (SubnetAlphaOut minus sum(holdings))", field("alpha_burned")),
+            " ",
+            sort("bratio", "burn%", "the amount of α burned as percentage of α out", burnedRatio),
+        ],
+        cells: [{
+            text: (s) => cell([s.alpha_burned, burnedRatio(s)], (burned, ratio) =>
+                " " + fixed(burned / 1000, 1, 6) + "=" + fixed(ratio, 1, 4) + "%"),
+            title: (s) => cell([s.alpha_out, s.alpha_held, s.alpha_burned], (out, held, burned) =>
+                `${fixed(out, 0)} α out - ${fixed(held, 0)} α held = ${fixed(burned, 0)} α burned`),
+        }],
+    },
+    {
+        head: [" ", sort("ratio", "αin:αheld", "the ratio between α in and α held", alphaRatio, { down: true })],
+        cells: [{
+            text: (s) => cell([alphaRatio(s)], (ratio) =>
+                " " + (ratio >= 1 ? fixed(ratio, 2) + ":1.00" : "1.00:" + fixed(1 / ratio, 2))),
+        }],
+    },
+    {
+        head: [
+            "   ",
+            sort("tao_locked", "τlocked",
+                "the amount of τ locked in the pool; what remains in the LP if all holders sell their α",
+                field("tao_locked")),
+        ],
+        cells: [{ text: (s) => cell([s.tao_locked], (tao) => fixed(tao, 1, 10)) }],
+    },
+    {
+        head: ["    ", sort("dereg_excess", "τde", "dereg excess in τ", field("tao_dereg_excess"))],
+        cells: [{ text: (s) => cell([s.tao_dereg_excess], (tao) => fixed(tao, 1, 7)) }],
+    },
+    {
+        head: [
+            "  ",
+            sort("liq_price", "liq price",
+                "liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved",
+                field("liq_price")),
+            "   ",
+            sort("liq_ratio", "ratio", "liquidation price : current price", liqRatio, { down: true }),
+        ],
+        cells: [{
+            text: (s) => cell([s.liq_price, liqRatio(s)], (price, ratio) =>
+                " " + fixed(price * 1000, 2, 6) + UNIT + "=" + fixed(ratio, 1, 5) + "%"),
+            title: equilibriumText,
+        }],
+    },
+    {
+        head: [" ", sort("root_prop", "prop", "root proportion for this subnet", field("root_prop")), " "],
+        cells: [{ text: (s) => cell([s.root_prop], (share) => " " + fixed(share, 3)) }],
+    },
+    {
+        head: [
+            " ",
+            sort("apy", "DPY  WPY   FPY  APY",
+                "APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!", yieldYear),
+            "   ",
+        ],
+        cells: [
+            {
+                text: (s) => cell([s.yield_per_day], (day) => " " + fixed(day, 1) + "%"),
+                title: () => "DPY; daily percentage yield of α",
+            },
+            { text: percent(yieldWeek, 4), title: () => "WPY; weekly percentage yield of α" },
+            { text: percent(yieldFourWeeks, 5), title: () => "FPY; 4-weekly percentage yield of α" },
+            { text: percent(yieldYear, 6), title: () => "APY; annual percentage yield of α" },
+        ],
+    },
+    {
+        head: [
+            sort("price_drop", "d/w/4w pricedrop", "simulated price drop due to root selling in 1, 7 and 28 days",
+                field("price_drop_one_week")),
+            "  ",
+        ],
+        cells: [
+            { text: percent(field("price_drop_one_day"), 5) },
+            { text: percent(field("price_drop_one_week"), 5) },
+            { text: percent(field("price_drop_four_weeks"), 5) },
+        ],
+    },
+    {
+        head: [
+            sort("net_yield", "4w yld", "combined result of 4 week yield and price drop, excludes other sell pressure",
+                field("net_yield_per_4week")),
+            " ",
+        ],
+        cells: [{ text: percent(field("net_yield_per_4week"), 6) }],
+    },
+    {
+        head: [" ", sort("miner_burn", "burn%", "miner burn %", minerBurn, { tie: (a, b) => a.netuid - b.netuid }), " "],
+        cells: [{ text: percent(minerBurn, 6) }],
+    },
+    {
+        head: [
+            sort("est_yield", "4w est",
+                "combined result of 4 week yield, price drop, including miner sell pressure " +
+                "(assuming miners sell all their earnings)", field("yield_4wpct")),
+            " ",
+        ],
+        cells: [{ text: percent(field("yield_4wpct"), 6) }],
+    },
+];
+
+/** The cells of one row, left to right. */
+export const CELLS = COLUMNS.flatMap((column) => column.cells);
+
+/** The sort links by page name. */
+export const SORTS = new Map(COLUMNS.flatMap((column) => column.head).filter((part) => part.id).map((link) => [link.id, link]));
+
+/** The page without a sort name shows `4w est`, highest first. */
+export const DEFAULT_SORT = { id: "est_yield", page: "u" };
