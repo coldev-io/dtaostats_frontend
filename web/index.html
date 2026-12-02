@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dtaostats</title>
+<meta name="description" content="dTAO subnet pool statistics and simulated yields for Bittensor">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" type="application/json" href="data/dtaostats.json" title="dtaostats.json">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<span>(.venv) root@dtaostats.io:/var/www/html# date --utc</span>
+<b id="date">&nbsp;</b>
+<span>(.venv) root@dtaostats.io:/var/www/html# python tokenomics.py --step <span id="step">20</span> <a id="wide" href="?wide=1">[--wide]</a> | grep -E '<input id="filter" type="text" size="16" spellcheck="false" autocomplete="off" aria-label="filter subnets by number or name" title="filter: subnet numbers or names, space separated; &quot;pinned&quot; shows pinned rows. Press / to focus, Esc to clear.">'</span>
+<span id="status" class="note"># loading ...</span>
+<table id="stats">
+<thead></thead>
+<tbody></tbody>
+</table>
+<b id="footer"></b>
+<span>(.venv) root@dtaostats.io:/var/www/html# echo "$DISCLAIMER"</span>
+<i class="disclaimer">The information presented here does not constitute financial advice, and may contain errors. Use at your own risk, do your own research. For detailed calculations please use the numbers in the CSV at <a href="data/dtaostats.csv">dtaostats.csv</a> or the JSON at <a href="data/dtaostats.json">dtaostats.json</a>, as they have more decimals than those presented here.
+Click a column header to sort (click again to reverse), click a row to pin it, press / to filter.</i>
+<span>(.venv) root@dtaostats.io:/var/www/html# <span class="cursor">&#9608;</span></span>
+<noscript><b class="problem">This page needs JavaScript to render the table. The raw numbers are in data/dtaostats.json and data/dtaostats.csv.</b></noscript>
+</body>
+</html>
