@@ -11,6 +11,7 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
+<a class="skip" href="#main">skip to the subnet numbers</a>
 <header id="top">
 <div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# date --utc</span></div>
 <div class="line"><b id="clock">loading ...</b><span class="dim">  # <span id="age"></span><span id="count"></span><span id="refresh-in"></span> <button type="button" data-act="pause" id="pause" aria-label="pause auto-refresh">[p]ause</button> <button type="button" data-act="help" aria-label="help and keyboard keys">[?]help</button></span></div>
@@ -54,8 +55,9 @@ apyu.html (descending) still work.</pre>
 <div id="colpicker-list"></div>
 </div>
 </header>
-<main>
-<div id="text"><div id="text-head"></div><div id="text-body"></div></div>
+<main id="main" tabindex="-1">
+<div id="text" aria-hidden="true"><div id="text-head"></div><div id="text-body"></div></div>
+<table id="sr-table" class="sr-only"><caption id="sr-caption"></caption><thead id="sr-head"></thead><tbody id="sr-body"></tbody></table>
 <table id="grid" hidden>
 <thead id="head"></thead>
 <tbody id="body"></tbody>

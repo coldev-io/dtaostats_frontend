@@ -36,6 +36,19 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 	outline-offset: 1px;
 }
 
+/* ---- for screen readers and keyboards only: invisible until used */
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.skip { position: absolute; left: -999ch; }
+.skip:focus { position: static; display: block; width: max-content; }
+main:focus { outline: none; }
+
 /* ---- the prompt line is the control: an input that looks like typed text */
 .cmdline { display: flex; align-items: baseline; }
 #cmd {

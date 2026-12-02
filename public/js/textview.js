@@ -122,3 +122,29 @@ export function textRowHtml(row, ctx) {
 }
 
 export const textBodyHtml = (rows, ctx) => rows.map((r) => textRowHtml(r, ctx)).join('\n');
+
+/**
+ * Narrow screens: the same kind of fixed-width lines with fewer columns,
+ * each as wide as its longest value (like `column -t`). Returns { head, body }.
+ * `hrefFor(key)` gives a header's sort link.
+ */
+export function compactTextHtml(rows, cols, ctx, hrefFor) {
+  // prices without the repeated unit (the help says they are in mτ/α), so the lines fit a phone
+  const cell = (r, c) => (r._t[c.id] ?? '').replace(/ mτ\/α$/, '');
+  const widths = cols.map((c) => Math.max(c.label.length, ...rows.map((r) => cell(r, c).length)));
+  const head = cols.map((c, i) => {
+    const link = `<a href="${esc(hrefFor(c.id))}" data-sort="${esc(c.id)}" title="${esc(c.title)}">${esc(c.label)}</a>`;
+    return ' '.repeat(widths[i] - c.label.length) + link;
+  }).join(' ');
+  const body = rows.map((r) => {
+    const cells = cols.map((c, i) => {
+      const t = cell(r, c);
+      const href = t && c.href ? c.href(r, ctx) : '';
+      const pad = ' '.repeat(widths[i] - t.length);
+      return href ? `${pad}<a href="${esc(href)}">${esc(t)}</a>` : pad + esc(t);
+    }).join(' ');
+    const cls = ctx.pinned.has(r.sn) ? 'highlight' : '';
+    return `<i id="sn${r.sn}" data-sn="${r.sn}" class="${cls}">${cells}</i>`;
+  }).join('\n');
+  return { head, body };
+}
