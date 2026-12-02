@@ -1,5 +1,6 @@
-// Shared test setup: loads the fixtures (4 subnets of a real dtaostats.io
-// snapshot, block 9630140) through the same pipeline main.js uses.
+// Shared test setup: loads fixtures through the same pipeline main.js uses.
+//   fixtures/          4 subnets of a real dtaostats.io snapshot (block 9630140)
+//   fixtures/backend/  4 subnets of the Python backend's output (block 9631063)
 import { readFileSync } from 'node:fs';
 import { DEFAULTS } from '../public/js/config.js';
 import { mergeDatasets, parseCsv, parseJson } from '../public/js/data.js';
@@ -8,10 +9,10 @@ import { deregInfo } from '../public/js/derive.js';
 
 export const fixture = (name) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
 
-export function pipeline({ json = true, csv = true, cfg = DEFAULTS, pinned = new Set() } = {}) {
+export function pipeline({ json = true, csv = true, cfg = DEFAULTS, pinned = new Set(), dir = '' } = {}) {
   const sets = [];
-  if (json) sets.push({ url: 'dtaostats.json', dataset: parseJson(JSON.parse(fixture('dtaostats.json'))) });
-  if (csv) sets.push({ url: 'dtaostats.csv', dataset: parseCsv(fixture('dtaostats.csv')) });
+  if (json) sets.push({ url: 'dtaostats.json', dataset: parseJson(JSON.parse(fixture(`${dir}dtaostats.json`))) });
+  if (csv) sets.push({ url: 'dtaostats.csv', dataset: parseCsv(fixture(`${dir}dtaostats.csv`)) });
   const merged = mergeDatasets(sets);
   const ctx = { cfg, dereg: deregInfo(merged.rows, merged.meta, cfg), pinned };
   const built = buildColumns(merged.rows, ctx);
