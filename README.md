@@ -233,7 +233,7 @@ site/js/load.js, site/js/status.js  read the two files and join them; the warnin
 site/js/table.js, site/js/main.js  order, filter and highlights, the rows; refresh, clicks and keys
 sample/, data/            the bundled data (see Data), and the default DATA_DIR, empty
 schema/dtaostats.schema.json  the backend's JSON Schema, a byte copy: a test holds the page's field names to it
-tests/, docs/page.png     unit tests, fixtures/, and smoke/ for the real container; the picture above
+tests/, docs/page.png     unit tests, fixtures/, smoke/, the parts' shared check_schema.py; the picture above
 package.json              tells node that the scripts are modules; it lists no package
 LICENSE, coldev.json, submit_work.py  come with the repository this one starts from
 ```
