@@ -462,6 +462,17 @@ test("the last prompt is today's empty prompt until someone types: its field has
     assert.match(read("../site/index.html"), /<input id="filter" type="text" placeholder=" " /);
 });
 
+test("the first link of the page leads to the last prompt's field, and is off the page until the keyboard reaches it", () => {
+    const html = read("../site/index.html");
+    assert.match(html, /<body>\n<a id="skip" href="#filter">[^<]+<\/a>\n/);
+    assert.equal(/<a [^>]*>/.exec(html)[0], '<a id="skip" href="#filter">');
+    assert.match(html, /<input id="filter" /);
+    const css = read("../site/style.css");
+    const rule = (selector) => css.split(`\n${selector} {\n`)[1].split("}")[0];
+    assert.equal(rule("#skip"), "    position: absolute;\n    left: -999em;\n");
+    assert.ok(rule("#skip:focus").includes("    left: 1em;\n"));
+});
+
 test("the page starts its one script as a module and names its one stylesheet, and both files are there", () => {
     const html = read("../site/index.html");
     assert.deepEqual(html.match(/<script[^>]*>/g), ['<script type="module" src="js/main.js">']);

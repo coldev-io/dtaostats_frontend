@@ -51,8 +51,8 @@ answering, or data older than 10 minutes. The picture above is the sample, so it
 3. *Sorting does not reload the page.* A click on a column name sorts in place and puts that page's name in the
    address, so Back, Forward, a reload and a copied link give the same view. A second click turns the column
    around; on the site every click gives the direction the current page does not have. The picked row stays.
-4. *Typing filters.* Type subnet numbers at the last prompt, or just start typing anywhere: `72 64 3` shows
-   those three rows. Parts of names work once the data carries a `name`. Esc shows all rows again.
+4. *The last prompt is the control.* Start typing anywhere: `72 64 3` shows those three rows, parts of names
+   work once the data has a `name`, Esc shows all rows. A word and Enter is a command: `table`, `text`, `help`.
 5. *The numbers stay fresh.* The page asks once a minute, for a backend's folder once a block (every 12 s), and
    redraws on a change, keeping scroll and focus. New data waits while text is selected; hidden tabs do not ask.
 6. *It says when the numbers are not live:* in reverse video, after the date. The tooltip of the date tells the
@@ -190,7 +190,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-115 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+118 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (every line of every sort page byte for byte, tooltips, highlights), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.

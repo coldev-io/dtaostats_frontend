@@ -6,7 +6,8 @@ import { utcDate } from "./format.js";
 import { load } from "./load.js";
 import { origin, warnings } from "./status.js";
 import {
-    captionOf, drawHead, drawRows, filtered, hasMore, highlighted, order, searchOf, shownSort, sortOf, summary, titleOf,
+    captionOf, drawHead, drawRows, filtered, hasMore, helpOf, highlighted, order, searchOf, shownSort, sortOf, summary,
+    titleOf,
 } from "./table.js";
 
 /** How often the page asks the server for new data. A file that did not change costs one short answer. */
@@ -15,6 +16,7 @@ const REFRESH_MS = 60_000;
 const BLOCK_MS = 12_000;
 
 const page = {
+    skip: document.getElementById("skip"),
     date: document.getElementById("date"),
     status: document.getElementById("status"),
     // the two views of the rows: the site's lines of text, and the table
@@ -197,6 +199,34 @@ addEventListener("keydown", (event) => {
     } else if (event.key.length === 1 && event.key !== " " && event.target !== page.filter) {
         page.filter.focus({ preventScroll: true }); // the key itself then lands in the prompt
     }
+});
+
+// The last prompt also takes a few words as commands, as a shell does: the word, then Enter. `table` and `text`
+// are the two views of the rows, `sim` shows or hides the columns a backend adds (only for data that holds them),
+// and `help` says all this in the line at the bottom of the window. Anything else stays what it is: a filter.
+page.filter.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !state) return;
+    const word = page.filter.value.trim().toLowerCase();
+    const query = new URLSearchParams(location.search);
+    const [more, table] = [query.has("sim"), query.has("table")];
+    const views = new Map([["table", [more, true]], ["text", [more, false]]]);
+    if (hasMore(state.data)) views.set("sim", [!more, table]);
+    if (!views.has(word) && word !== "help") return;
+    event.preventDefault();
+    page.filter.value = "";
+    const to = views.has(word) ? location.pathname + searchOf(...views.get(word)) + location.hash : "";
+    if (to && to !== location.pathname + location.search + location.hash) history.pushState(null, "", to);
+    draw();
+    page.tip.textContent = word === "help" ? helpOf(hasMore(state.data)) : "";
+    page.tip.hidden = word !== "help";
+});
+
+// The first link of the page is for the keyboard: it leads past the rows to the last prompt. It moves the keyboard
+// and leaves the address, which names the picked row, as it is.
+page.skip.addEventListener("click", (event) => {
+    if (!plain(event)) return;
+    event.preventDefault();
+    page.filter.focus();
 });
 
 // The disclaimer names the two data files by their full address on this server.

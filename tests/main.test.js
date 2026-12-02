@@ -7,7 +7,7 @@ import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, MORE_TEXT, SORTS, TABLE
 import { utcDate } from "../site/js/format.js";
 import { TIMEOUT_MS, join, readJson } from "../site/js/load.js";
 import { STALE_SECONDS } from "../site/js/status.js";
-import { captionOf, highlighted, order, shownSort, sortOf, summary, titleOf } from "../site/js/table.js";
+import { captionOf, helpOf, highlighted, order, shownSort, sortOf, summary, titleOf } from "../site/js/table.js";
 import { ORIGIN, open } from "./page.js";
 import { read } from "./sample.js";
 
@@ -546,6 +546,104 @@ test("a key typed anywhere goes to the last prompt, the table follows what the p
     const queue = await open("/mpriced.html", young.answer);
     assert.equal(queue.rows().length, 0);
     assert.ok(queue.byId("nomatch").hidden);
+});
+
+test("the last prompt takes a word and Enter as a command: table and text for the view, sim for data that holds the yields, help for the list", async () => {
+    const files = server();
+    const page = await open("/priced.html#sn72", files.answer);
+    const [filter, tip, lines, table] = [page.byId("filter"), page.byId("tip"), page.byId("lines"), page.byId("subnets")];
+    /** Types `text` at the prompt and presses a key there. Gives the key's event. */
+    const enter = (text, key = "Enter") => {
+        filter.value = text;
+        filter.fire("input");
+        return filter.fire("keydown", { key });
+    };
+    const before = ids(page);
+
+    // `table` shows the table and the address says so, as the link under the rows does
+    assert.ok(enter("table").defaultPrevented);
+    assert.deepEqual(page.pushed, ["/priced.html?table#sn72"]);
+    assert.ok(lines.hidden && !table.hidden);
+    assert.deepEqual([filter.value, ids(page), picked(page)], ["", before, ["sn72"]]);
+    assert.equal(page.byId("straight").textContent, `[x] ${TABLE_TEXT}`);
+    // the word a second time changes nothing and adds no step to Back
+    assert.ok(enter(" Table ").defaultPrevented);
+    assert.equal(page.pushed.length, 1);
+    assert.ok(lines.hidden && !table.hidden);
+    // `text` shows the lines again
+    assert.ok(enter("TEXT").defaultPrevented);
+    assert.deepEqual(page.pushed, ["/priced.html?table#sn72", "/priced.html#sn72"]);
+    assert.ok(!lines.hidden && table.hidden);
+    assert.deepEqual(ids(page), before);
+
+    // a word is a command only when Enter follows it, and only on its own: all else is a filter, as before
+    for (const [text, key] of [["table", "Tab"], ["tables", "Enter"], ["72", "Enter"], ["", "Enter"], ["help me", "Enter"]]) {
+        assert.ok(!enter(text, key).defaultPrevented, text + key);
+        assert.equal(filter.value, text, text + key);
+    }
+    assert.equal(page.pushed.length, 2);
+    assert.ok(tip.hidden && !lines.hidden);
+
+    // `sim` is no command for data without those columns
+    assert.ok(!enter("sim").defaultPrevented);
+    assert.equal(page.pushed.length, 2);
+    // `help` lists what the prompt takes in the line at the bottom of the window, and Esc takes the line away
+    assert.ok(enter("help").defaultPrevented);
+    assert.deepEqual([tip.hidden, tip.textContent, filter.value], [false, helpOf(false), ""]);
+    assert.equal(page.pushed.length, 2);
+    for (const word of ["names", "Esc", "table + Enter", "text + Enter", "help + Enter"]) assert.ok(helpOf(false).includes(word), word);
+    // the field's tooltip, the line a touch or the Tab key shows, points to `help`
+    const title = /<input id="filter" [^>]*\btitle="([^"]*)"/.exec(read("../site/index.html"))[1];
+    assert.match(title, /; help and Enter lists the words this prompt takes$/);
+    assert.ok(!helpOf(false).includes("sim") && helpOf(true).includes("sim + Enter"));
+    assert.equal(helpOf(true).split(" | ").length, helpOf(false).split(" | ").length + 1);
+    filter.fire("keydown", { key: "Escape" });
+    assert.ok(tip.hidden);
+    // a command other than `help` leaves no line there
+    enter("help");
+    enter("table");
+    assert.deepEqual([tip.hidden, tip.textContent], [true, ""]);
+    enter("text");
+
+    // with a backend's yields in the data, `sim` shows the added columns and hides them again, in either view
+    files.text = withYields(later(10));
+    await minute(page);
+    const cells = () => page.rows()[0].children.length;
+    enter("help");
+    assert.equal(tip.textContent, helpOf(true));
+    assert.ok(enter("sim").defaultPrevented);
+    assert.equal(page.pushed.at(-1), "/priced.html?sim#sn72");
+    assert.equal(cells(), CELLS.length + MORE_CELLS.length);
+    enter("table");
+    assert.equal(page.pushed.at(-1), "/priced.html?sim&table#sn72");
+    assert.ok(lines.hidden && !table.hidden);
+    assert.equal(cells(), CELLS.length + MORE_CELLS.length);
+    enter("sim");
+    assert.equal(page.pushed.at(-1), "/priced.html?table#sn72");
+    assert.ok(lines.hidden && !table.hidden);
+    assert.equal(cells(), CELLS.length);
+
+    // before any data the prompt takes no command
+    const none = server();
+    none.down = "Failed to fetch";
+    const empty = await open("/", none.answer);
+    empty.byId("filter").value = "help";
+    assert.ok(!empty.byId("filter").fire("keydown", { key: "Enter" }).defaultPrevented);
+    assert.ok(empty.byId("tip").hidden);
+});
+
+test("the first link of the page puts the keyboard at the last prompt and leaves the address as it is", async () => {
+    const page = await open("/priced.html?table#sn72", server().answer);
+    const skip = page.byId("skip");
+    assert.ok(page.body.children[0] === skip, "it is the first thing of the page");
+    assert.ok(skip.fire("click", { button: 0 }).defaultPrevented);
+    assert.ok(page.document.activeElement === page.byId("filter"));
+    assert.deepEqual(page.pushed, []);
+    assert.deepEqual(picked(page), ["sn72"]);
+    // any other click on it is left to the browser
+    page.body.focus();
+    assert.ok(!skip.fire("click", { button: 0, ctrlKey: true }).defaultPrevented);
+    assert.ok(page.document.activeElement === page.body);
 });
 
 test("a touch, or the keyboard reaching a link or the last prompt, shows the explanation in a line of its own; Esc or a touch elsewhere takes it away", async () => {

@@ -60,6 +60,18 @@ a:focus-visible {
     outline: 1px dotted;
 }
 
+/* The first link of the page is for the keyboard: it is off the page until the Tab key reaches it. */
+#skip {
+    position: absolute;
+    left: -999em;
+}
+
+#skip:focus {
+    top: 0;
+    left: 1em;
+    background: black;
+}
+
 /* The first view is today's page as it is: the header and every row are lines of text. A row is as wide as its
    characters, so its band ends where its text ends; the header is as wide as the longest row. */
 #lines {

@@ -134,6 +134,22 @@ export function searchOf(more, table) {
     return words.length ? `?${words.join("&")}` : "";
 }
 
+/**
+ * What `help` at the last prompt prints: all the prompt takes. A word is a command when Enter follows it; `sim`
+ * is named only for data that holds the columns it shows.
+ */
+export function helpOf(more) {
+    const words = [
+        "numbers or parts of names: only those subnets",
+        "Esc: all rows again",
+        "table + Enter: straight columns",
+        "text + Enter: the lines of text",
+        more && "sim + Enter: the simulated yields, on or off",
+        "help + Enter: this line",
+    ];
+    return words.filter(Boolean).join(" | ");
+}
+
 /** A line or a part of one, with its role in the table that the lines stand for. */
 function part(tag, role, properties, more = {}) {
     const node = element(tag, properties);
@@ -143,9 +159,10 @@ function part(tag, role, properties, more = {}) {
 
 /**
  * Fills the header row: one cell per column group, each sort link leading to its page. `more` adds the columns of
- * MORE. The links lead to pages of the same view with the same columns.
+ * MORE; `table` gives the cells of a table, else the parts of a line of text. The links lead to pages of the same
+ * view with the same columns.
  */
-export function drawHead(row, sort, more = false, table = false) {
+export function drawHead(row, sort, more, table) {
     row.replaceChildren(...[...COLUMNS, ...(more ? MORE : [])].map((column) => {
         const group = table
             ? element("th", { colSpan: column.cells.length, className: column.cells[0].joined ? "joined" : "" })
@@ -164,7 +181,7 @@ export function drawHead(row, sort, more = false, table = false) {
  * one. `more` adds the cells of MORE to each row. A line of text keeps an empty cell's place with blanks, as the
  * site does; in a table the cell is empty.
  */
-export function drawRows(body, rows, data, marked, picked, more = false, table = false) {
+export function drawRows(body, rows, data, marked, picked, more, table) {
     body.replaceChildren(...rows.map((s) => {
         const id = `sn${s.netuid}`;
         const look = { id, className: [marked.has(s) && "highlight", id === picked && "picked"].filter(Boolean).join(" ") };
