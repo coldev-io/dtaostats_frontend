@@ -1,0 +1,69 @@
+# Serves the static frontend and its data.
+#
+# /data/<file> is answered from ./data when the file exists there (for example
+# the output of the dtaostats backend), otherwise it is fetched from
+# ${DATA_UPSTREAM} and cached for ${DATA_CACHE_SECONDS} seconds, so visitors
+# never hit the upstream directly and the browser needs no CORS.
+
+proxy_cache_path /var/cache/nginx/dtaostats levels=1 keys_zone=dtaostats:1m
+                 max_size=50m inactive=1h use_temp_path=off;
+
+log_format dtaostats '$remote_addr [$time_iso8601] "$request" $status $body_bytes_sent '
+                     'cache=$upstream_cache_status upstream=$upstream_status rt=$request_time';
+
+server {
+    listen 80;
+    server_name _;
+    absolute_redirect off;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    access_log /var/log/nginx/access.log dtaostats;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json text/csv;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Content-Security-Policy "default-src 'self'; frame-ancestors 'none'" always;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Bookmarks of the old pre-sorted pages (/priced.html, /est_yieldd.html, ...)
+    # land on the same sort order here.
+    location ~ "^/([a-z_]+)d\.html$" {
+        return 302 /?sort=$1&dir=desc;
+    }
+
+    location /js/ {
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location /data/ {
+        root /srv;
+        try_files $uri @upstream;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location @upstream {
+        rewrite ^/data/(.*)$ /$1 break;
+        proxy_pass ${DATA_UPSTREAM};
+        proxy_ssl_server_name on;
+        proxy_set_header User-Agent "dtaostats-frontend";
+        proxy_cache dtaostats;
+        proxy_cache_valid 200 ${DATA_CACHE_SECONDS}s;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_background_update on;
+        proxy_cache_lock on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 20s;
+        add_header X-Cache-Status $upstream_cache_status always;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+}
