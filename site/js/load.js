@@ -112,7 +112,10 @@ export function join(json, csv) {
     return { ...json, subnets, inputs: [json && "json", csv && "csv"].filter(Boolean).join(" + "), left: "" };
 }
 
-/** One data file from the page's own server; `last` is what the previous call gave for it. */
+/**
+ * One data file from the page's own server; `last` is what the previous call gave for it. A file the server does
+ * not have (404) is simply missing. One it refuses or fails on is missing too, and `failed` says why.
+ */
 async function get(name, last, fetchFile) {
     const response = await fetchFile(name, { cache: "no-store", headers: last?.etag ? { "If-None-Match": last.etag } : {} });
     const answer = {
@@ -121,7 +124,7 @@ async function get(name, last, fetchFile) {
     };
     if (response.status === 304) return { ...last, ...answer };
     if (response.status === 404) return answer;
-    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+    if (!response.ok) return { ...answer, failed: `${name}: HTTP ${response.status}` };
     return {
         ...answer,
         text: await response.text(),
@@ -131,7 +134,8 @@ async function get(name, last, fetchFile) {
     };
 }
 
-const unchanged = (file, last) => (file.etag ? file.etag === last?.etag : file.text === last?.text);
+const unchanged = (file, last) =>
+    file.failed === last?.failed && (file.etag ? file.etag === last?.etag : file.text === last?.text);
 
 function parse(file, read, name, problems) {
     if (file.text === undefined) return undefined;
@@ -150,6 +154,7 @@ function parse(file, read, name, problems) {
  *   now       the server's clock in ms, so that a wrong clock on the viewer's side cannot hide stale data
  *   problems  what the reader should know, in words
  * `data` is the same object as before when the server has nothing new.
+ * One usable file is enough: the other one's trouble goes into `problems`.
  * Throws when the server cannot be reached or no file is usable; the caller keeps what it shows.
  */
 export async function load(last = {}, fetchFile = fetch) {
@@ -161,16 +166,19 @@ export async function load(last = {}, fetchFile = fetch) {
     state.file = last.file && last.file === last.csv ? csv : json;
     if (last.data && !last.held && unchanged(json, last.json) && unchanged(csv, last.csv)) return state;
 
-    const problems = [];
+    const problems = [json, csv].flatMap((file) => file.failed ?? []);
     const fromJson = parse(json, readJson, "dtaostats.json", problems);
     // A CSV from another source than the JSON (say the bundled sample next to a live JSON) cannot be of its run.
     const paired = fromJson === undefined || csv.source === json.source;
     const fromCsv = paired ? parse(csv, readCsv, "dtaostats.csv", problems) : undefined;
+    if (!paired && csv.text !== undefined) problems.push("the csv is from another source than the json");
+    if (!fromJson && !fromCsv) throw new Error(problems.join("; ") || "no data file");
     const data = join(fromJson, fromCsv);
-    // Caught between two runs of the writer: keep the table once and ask again. If the next answer does not
-    // fit together either, the JSON is shown alone.
-    if (data.left && last.data && !last.held) return { ...state, held: true };
     if (data.left) problems.push(data.left);
+    // A refresh that brings trouble the table did not have (a pair caught between two runs of the writer, a
+    // half-written file, a file the server fails on): keep the table once and ask again. If the next answer
+    // is no better, show what there is and say why.
+    if (problems.length && last.data && !last.held && !last.problems.length) return { ...state, held: true };
 
     const file = fromJson ? json : csv;
     data.source = file.source;

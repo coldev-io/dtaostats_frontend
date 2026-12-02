@@ -60,6 +60,24 @@ test("what load() gives is what the warnings and the tooltip take", async () => 
     assert.deepEqual(warnings(loaded, "", loaded.now + (STALE_SECONDS + 60) * 1000), [`data is ${STALE_SECONDS / 60 + 1} minutes old`]);
 });
 
+test("a copy the server kept of a source that fails is called one, also when it comes with a 304", async () => {
+    const COPY = "the live source cannot be reached, this is its last copy";
+    /** The server's answers while its own cache says `cache` about the live source. */
+    const answering = (cache) => async (name, options) => {
+        const headers = { "X-Data-Source": "live", "X-Cache-Status": cache, "ETag": '"e1"', Date: new Date(at(5)).toUTCString() };
+        if (options.headers["If-None-Match"] === '"e1"') return new Response(null, { status: 304, headers });
+        return new Response(read(`../sample/${name}`), { headers });
+    };
+    const first = await load({}, answering("STALE"));
+    assert.deepEqual(warnings(first, "", first.now), [COPY]);
+    const reached = await load(first, answering("HIT"));
+    assert.equal(reached.data, first.data); // the same files, by a 304
+    assert.deepEqual(warnings(reached, "", reached.now), []);
+    const lost = await load(reached, answering("STALE"));
+    assert.equal(lost.data, first.data);
+    assert.deepEqual(warnings(lost, "", lost.now), [COPY]);
+});
+
 test("the page's script names every element it looks up, and the page has each of them once", () => {
     const html = read("../site/index.html");
     const ids = [...read("../site/js/main.js").matchAll(/getElementById\("([a-z]+)"\)/g)].map((match) => match[1]);

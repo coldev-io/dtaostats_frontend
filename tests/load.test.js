@@ -72,6 +72,13 @@ test("a CSV of another run is left out, and so is one with another set of subnet
 
     const shorter = CSV_TEXT.split("\n").filter((line, i) => i !== 5).join("\n");
     assert.equal(join(json, readCsv(shorter)).inputs, "json");
+    // one subnet more than the JSON has, every other row as it was
+    const lines = CSV_TEXT.trimEnd().split("\n");
+    const extra = lines.at(-1).split(",");
+    extra[lines[0].split(",").indexOf("sn")] = "99999";
+    const longer = readCsv([...lines, extra.join(",")].join("\n"));
+    assert.equal(longer.subnets.length, json.subnets.length + 1);
+    assert.equal(join(json, longer).inputs, "json");
 });
 
 test("empty and broken files are refused with a reason", () => {
@@ -163,17 +170,25 @@ test("the CSV reader takes quoted fields and CRLF line ends", () => {
 
 const NOW = Date.parse("2026-12-02T04:50:00Z");
 
-/** A stand-in for the page's server: `files` maps a name to { body, etag, source } or { status }. */
-function server(files) {
-    return async (name, options) => {
-        const file = files[name];
+/**
+ * A stand-in for the page's server: `files` maps a name to { body, etag, source } or { status }. Each request
+ * is noted in `seen` with the tag it carried and the status it got.
+ */
+function server(files, seen = []) {
+    const answer = (file, tag) => {
         const headers = { Date: new Date(NOW).toUTCString() };
         if (!file) return new Response(null, { status: 404, headers });
         if (file.status) return new Response("", { status: file.status, headers });
-        if (options.headers["If-None-Match"] === file.etag) return new Response(null, { status: 304, headers });
+        if (tag === file.etag) return new Response(null, { status: 304, headers });
         return new Response(file.body, {
             headers: { ...headers, "ETag": file.etag, "X-Data-Source": file.source ?? "folder", "Last-Modified": "Wed, 02 Dec 2026 04:48:52 GMT" },
         });
+    };
+    return async (name, options) => {
+        const tag = options.headers["If-None-Match"];
+        const response = answer(files[name], tag);
+        seen.push({ name, tag, status: response.status });
+        return response;
     };
 }
 
@@ -192,10 +207,16 @@ test("load gives the joined pair, its source and the server's clock", async () =
 });
 
 test("an unchanged pair costs two 304s and keeps the data object", async () => {
-    const first = await load({}, server(PAIR));
-    const second = await load(first, server(PAIR));
+    const seen = [];
+    const first = await load({}, server(PAIR, seen));
+    assert.deepEqual(seen.map((request) => [request.tag, request.status]), [[undefined, 200], [undefined, 200]]);
+    const second = await load(first, server(PAIR, seen));
     assert.equal(second.data, first.data);
     assert.equal(second.json.text, JSON_TEXT);
+    // the second round asked for each file with the tag of the first answer, and got no body back
+    const again = Object.fromEntries(seen.slice(2).map((request) => [request.name, [request.tag, request.status]]));
+    assert.deepEqual(again, { "dtaostats.json": ['"j1"', 304], "dtaostats.csv": ['"c1"', 304] });
+    assert.equal(seen.length, 4);
 });
 
 test("a pair caught between two runs keeps the table once, then shows the JSON alone", async () => {
@@ -244,13 +265,52 @@ test("a half-written CSV is left out and named, and the JSON is shown alone", as
     assert.deepEqual(state.problems, [`dtaostats.csv unreadable: ${cut.reason}`]);
 });
 
-test("a CSV from another source than the JSON is not joined", async () => {
+test("a CSV from another source than the JSON is not joined, and the reader is told", async () => {
     const state = await load({}, server({ ...PAIR, "dtaostats.csv": { ...PAIR["dtaostats.csv"], source: "sample" } }));
     assert.equal(state.data.inputs, "json");
+    assert.deepEqual(state.problems, ["the csv is from another source than the json"]);
 });
 
-test("load throws when the server fails or has no file, so the page keeps what it shows", async () => {
-    await assert.rejects(load({}, server({ ...PAIR, "dtaostats.json": { status: 500 } })), /dtaostats\.json: HTTP 500/);
-    await assert.rejects(load({}, server({})), /no data file/);
+test("a file the server fails on does not hide the other one", async () => {
+    for (const status of [403, 500, 522]) {
+        const noCsv = await load({}, server({ ...PAIR, "dtaostats.csv": { status } }));
+        assert.equal(noCsv.data.inputs, "json");
+        assert.deepEqual(noCsv.problems, [`dtaostats.csv: HTTP ${status}`]);
+        const noJson = await load({}, server({ ...PAIR, "dtaostats.json": { status } }));
+        assert.equal(noJson.data.inputs, "csv");
+        assert.equal(noJson.file, noJson.csv);
+        assert.deepEqual(noJson.problems, [`dtaostats.json: HTTP ${status}`]);
+    }
+});
+
+test("trouble that starts under a good table keeps the table once, then shows what there is and why", async () => {
+    const first = await load({}, server(PAIR));
+    const failing = server({ ...PAIR, "dtaostats.csv": { status: 500 } });
+    const held = await load(first, failing);
+    assert.equal(held.data, first.data);
+    assert.equal(held.held, true);
+    assert.deepEqual(held.problems, []);
+    const shown = await load(held, failing);
+    assert.equal(shown.data.inputs, "json");
+    assert.deepEqual(shown.problems, ["dtaostats.csv: HTTP 500"]);
+    assert.equal((await load(shown, failing)).data, shown.data); // nothing new: the same table
+    // the trouble goes on in another form, and the JSON moves on: both are shown at once, with no further wait
+    const refused = await load(shown, server({ ...PAIR, "dtaostats.csv": { status: 403 } }));
+    assert.deepEqual(refused.problems, ["dtaostats.csv: HTTP 403"]);
+    const moved = await load(shown, server({ "dtaostats.json": { body: JSON_TEXT, etag: '"j9"' }, "dtaostats.csv": { status: 500 } }));
+    assert.notEqual(moved.data, shown.data);
+    assert.equal(moved.held, false);
+    const healed = await load(moved, server(PAIR));
+    assert.equal(healed.data.inputs, "json + csv");
+    assert.deepEqual(healed.problems, []);
+});
+
+test("load throws when the server cannot be reached or has no usable file, so the page keeps what it shows", async () => {
+    const down = server({ "dtaostats.json": { status: 500 }, "dtaostats.csv": { status: 403 } });
+    await assert.rejects(load({}, down), { message: "dtaostats.json: HTTP 500; dtaostats.csv: HTTP 403" });
+    await assert.rejects(load({}, server({})), { message: "no data file" });
     await assert.rejects(load({}, async () => { throw new TypeError("fetch failed"); }), /fetch failed/);
+    // two files that are there and broken: both reasons are said
+    const broken = server({ "dtaostats.json": { body: "<html>", etag: '"j2"' }, "dtaostats.csv": { body: "<html>", etag: '"c2"' } });
+    await assert.rejects(load({}, broken), /^Error: dtaostats\.json unreadable: .+; dtaostats\.csv unreadable: .+$/);
 });

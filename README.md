@@ -125,11 +125,11 @@ columns are α per 1000.
   for takeover" (an assumption: the page's `+` marks fit any limit from 345 to 370 days), and the 0.41 that
   links `burnpct` to `miner_burn`.
 - A reader can catch the JSON of one run with the CSV of the next. The page checks that the pair is of one run:
-  the numbers both files carry at full precision must be equal. If they are not, it keeps what it shows until
-  the next answer; if that pair does not fit either, it shows the JSON alone and says so.
-- A backend should write each file under another name and rename it into place, so that the page never reads a
-  half-written file. A CSV with a row shorter than its header is taken for one and left out. Python's `NaN` and
-  `Infinity` are read as empty cells, in either file.
+  the numbers both files carry at full precision must be equal. When a refresh brings a pair that does not fit,
+  a half-written file or a file the server fails on, the page keeps its table once and asks again; if the next
+  answer is no better, it shows the file it can use and names the trouble after the date.
+- A backend should write each file under another name and rename it into place, so that no reader gets half a
+  file. A CSV row shorter than its header marks one. Python's `NaN` and `Infinity` are read as empty cells.
 - The example block is 9,631,888. `sample/` holds dtaostats.io's own two files of that block, as served on
   2026-12-02, unchanged. `tests/fixtures/page.json` is the site's page of that block in parts: the header, the
   128 rows with their 28 cells and tooltips, the lines around the table, and the order and highlights of the 37
@@ -187,7 +187,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-65 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+68 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block: the header, each cell and tooltip, the row order and the highlights of every sort
 page the site served for that block, the number formats against Python's, the join of the two files, the filter
 and the warnings. They also hold this README to the repo: its counts, versions, settings and the tree below.
