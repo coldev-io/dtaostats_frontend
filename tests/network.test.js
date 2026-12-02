@@ -47,20 +47,29 @@ test("the unit tests run in a container without a network, and no test file asks
 
 test("the smoke test's network has no way out, and its server reads the stand-in, not the live source", () => {
     assert.match(under("networks", 0), /^  smoke:\n    internal: true$/m);
-    for (const name of ["web-test", "smoke"]) {
+    // every service of the smoke test, as compose.yaml lists them
+    const names = [...under("services", 0).matchAll(/^  ([\w-]+):$/gm)].map((match) => match[1]);
+    const smokes = names.filter((name) => /^    profiles: \["smoke"\]$/m.test(service(name)));
+    for (const name of ["web-test", "web-alone", "smoke"]) assert.ok(smokes.includes(name), name);
+    assert.ok(!smokes.includes("web") && !smokes.includes("test"));
+    for (const name of smokes) {
         const lines = service(name);
         assert.match(lines, /^    networks:\n      - smoke\n(?!      - )/m, name);
         assert.doesNotMatch(lines, /^    (network_mode|ports):/m, name);
         assert.ok(!lines.includes(LIVE), name);
     }
     assert.match(service("web-test"), /^    environment:\n      DATA_URL: http:\/\/smoke:9000\n(?!      )/m);
+    // the server "as it comes" is given no setting and no folder, here or in what the three servers share
+    assert.doesNotMatch(service("web-alone"), /^    (environment|env_file|volumes):/m);
+    assert.doesNotMatch(COMPOSE.join("\n"), /^  (environment|env_file|volumes):/m);
 
-    // the smoke test asks its own server only, and is itself the source on the port that server is given
-    const smoke = read("./smoke/server.test.js");
-    const hosts = [...smoke.matchAll(/\bhost: "([^"]+)"/g)].map((match) => match[1]);
-    assert.deepEqual([...new Set(hosts)], ["web-test"]);
-    assert.match(smoke, /server\.listen\(9000, /);
-    assert.doesNotMatch(smoke, /\bfetch\(|from "node:(https|http2|net|tls|dns|dgram)"/);
+    // the smoke tests ask their own two servers only, and one of them is itself the source on the port web-test is given
+    const tests = below("tests/smoke/").map((path) => read(`../${path}`));
+    assert.ok(tests.length > 1);
+    const hosts = tests.flatMap((text) => [...text.matchAll(/\bhost: "([^"]+)"/g)].map((match) => match[1]));
+    assert.deepEqual([...new Set(hosts)].sort(), ["web-alone", "web-test"]);
+    assert.match(read("./smoke/server.test.js"), /server\.listen\(9000, /);
+    for (const text of tests) assert.doesNotMatch(text, /\bfetch\(|from "node:(https|http2|net|tls|dns|dgram)"/);
 });
 
 test("the live source is a default in one place, and what goes into the image names no server to read from", () => {

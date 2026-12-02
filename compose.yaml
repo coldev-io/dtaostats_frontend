@@ -54,6 +54,12 @@ services:
       - smoke-data:/srv/data:ro
     networks:
       - smoke
+  # web-alone is the image as it comes, with no setting and no data folder: it has only the bundled sample to serve.
+  web-alone:
+    <<: *web
+    profiles: ["smoke"]
+    networks:
+      - smoke
   smoke:
     profiles: ["smoke"]
     image: node:24.23.0-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
@@ -67,6 +73,7 @@ services:
       - smoke
     depends_on:
       - web-test
+      - web-alone
     command: ["node", "--test", "tests/smoke/*.test.js"]
 
 networks:

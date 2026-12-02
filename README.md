@@ -199,9 +199,9 @@ docker compose -p dtaostats-smoke --profile smoke up --build --exit-code-from sm
 docker compose -p dtaostats-smoke --profile smoke down --volumes --rmi local
 ```
 
-10 smoke tests. They start the real image next to a stand-in for the live source, on a network with no way out,
-and check the site's files and headers, every page name, the three sources in their order, what reaches the
-source and what comes back, and both fallbacks. The project name keeps the second command off a running site.
+11 smoke tests start the real image with a stand-in for the live source and again with no setting, on a network
+with no way out. They check the site's files and headers, every page name, the three sources in their order, what
+reaches the source and what comes back, and both fallbacks. The project name keeps `down` off a running site.
 
 ## Dependencies
 
