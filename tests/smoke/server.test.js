@@ -94,7 +94,10 @@ function meddled(answer) {
 
 before(async () => {
     await new Promise((resolve) => server.listen(9000, "0.0.0.0", resolve));
-    for (let i = 0; i < 100; i++) {
+    // The server gets 20 s to come up. The limit is on the clock, not on the number of tries: asking for a server
+    // that has stopped can take seconds each time.
+    const end = Date.now() + 20_000;
+    while (Date.now() < end) {
         const up = await ask("/healthz").catch(() => undefined);
         if (up?.status === 200) return;
         await sleep(200);
