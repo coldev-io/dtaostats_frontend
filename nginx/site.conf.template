@@ -1,11 +1,16 @@
 # The site: static files, the two data paths, and today's sort page names.
+# The names in capitals (DATA_URL, DATA_SOURCE, DATA_RESOLVER) are filled in at start: see data-source.envsh.
 
-log_format line '$time_iso8601 $status $request_method $request_uri $body_bytes_sent bytes ${request_time}s $source';
+log_format line '$time_iso8601 $status $request_method $request_uri $body_bytes_sent bytes ${request_time}s $source $upstream_cache_status';
+
+# The copies of the live source's files. /tmp is the container's only writable folder; it is in memory.
+proxy_cache_path /tmp/cache keys_zone=live:1m max_size=16m inactive=7d;
 
 server {
     listen 8080;
     root /srv/site;
     access_log /dev/stdout line;
+    log_not_found off; # a missing file is one line in the log above, like any other request
 
     charset utf-8;
     charset_types text/css application/javascript application/json text/csv;
@@ -16,8 +21,10 @@ server {
     add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "no-referrer" always;
-    # Where a data file came from: folder or sample. The page shows it.
+    # Where a data file came from: folder, live or sample. With live, whether it is a copy (HIT), and whether the
+    # source could not be reached and this is its last copy (STALE). The page shows both.
     add_header X-Data-Source $source;
+    add_header X-Cache-Status $upstream_cache_status;
 
     set $source "";
     if ($request_method !~ ^(GET|HEAD)$) {
@@ -30,9 +37,11 @@ server {
         try_files /index.html =404;
     }
 
-    # The two data files come from the mounted folder as soon as it holds one of them, else from the bundled sample.
+    # The two data files come from the mounted folder as soon as it holds one of them. While it holds neither,
+    # they come from the live source if there is one, else from the bundled sample.
     location ~ ^/dtaostats\.(json|csv)$ {
-        set $source sample;
+        set $file $uri;
+        set $source ${DATA_SOURCE};
         if (-f /srv/data/dtaostats.json) {
             set $source folder;
         }
@@ -47,7 +56,61 @@ server {
     }
     location /sample/ {
         internal;
+        set $source sample;
         alias /srv/sample/;
+    }
+
+    # The live source, read through this server. A copy of each file is kept for a minute, so the source gets at
+    # most one request a minute per file, however many people watch, and none while nobody does.
+    ${DATA_RESOLVER}
+    resolver_timeout 3s;
+    location /live/ {
+        # A request from outside for this inner path ends here with a plain 404; the step below is reached
+        # only from the data paths above.
+        internal;
+        try_files /.none @live;
+    }
+    location @live {
+        proxy_pass ${DATA_URL}$file;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 3s;
+        proxy_send_timeout 5s;
+        proxy_read_timeout 5s;
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+        # Nothing of the viewer's request is passed on: no header, no cookie, no address. The source sees this
+        # server's address and the name below.
+        proxy_pass_request_headers off;
+        proxy_pass_request_body off;
+        proxy_set_header User-Agent "dtaostats-frontend";
+
+        # Nothing but the file comes back: no cookie, and none of the source's own rules for browsers. How long a
+        # copy lives is set here. The one header of the source that can change it is nginx's own X-Accel-Expires;
+        # the smoke test's stand-in sends it, so that a copy ages in seconds there.
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Expires;
+        proxy_hide_header Pragma;
+        proxy_hide_header Alt-Svc;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_hide_header Content-Security-Policy;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_ignore_headers Set-Cookie Cache-Control Expires Vary X-Accel-Redirect X-Accel-Limit-Rate X-Accel-Buffering X-Accel-Charset;
+
+        proxy_cache live;
+        proxy_cache_key $file;
+        proxy_cache_valid 200 60s;
+        proxy_cache_revalidate on;
+        proxy_cache_lock on;
+
+        # If the source fails, the last copy is served, marked STALE. Without a copy, the bundled sample is.
+        # A redirect counts as a failure: DATA_URL must be the address that answers.
+        proxy_cache_use_stale error timeout invalid_header http_403 http_404 http_429 http_500 http_502 http_503 http_504;
+        proxy_intercept_errors on;
+        error_page 301 302 303 307 308 400 401 403 404 410 429 500 502 503 504 = /sample$file;
     }
 
     location = /healthz {

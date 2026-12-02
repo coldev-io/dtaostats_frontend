@@ -1,28 +1,35 @@
+# What web and its test twin share: nginx runs as a normal user, cannot write outside /tmp (which is in memory)
+# and holds no kernel capability.
+x-web: &web
+  build: .
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+    interval: 30s
+    timeout: 3s
+    retries: 3
+    start_period: 5s
+
 services:
   web:
-    build: .
+    <<: *web
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:8080"
+    environment:
+      # set DATA_URL= (empty) to read from no other server; see .env.example
+      DATA_URL: "${DATA_URL-https://dtaostats.io}"
     volumes:
       - "${DATA_DIR:-./data}:/srv/data:ro"
-    # nginx runs as a normal user, cannot write outside /tmp and holds no kernel capability
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 5s
 
   # The tests: docker compose --profile test run --rm test
-  # node Docker Official Image, pinned by digest; its built-in test runner, no packages.
+  # node Docker Official Image, pinned by digest; its built-in test runner, no packages, no network.
   test:
     profiles: ["test"]
     image: node:24.23.0-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
@@ -33,3 +40,41 @@ services:
     volumes:
       - .:/repo:ro
     command: ["node", "--test", "tests/*.test.js"]
+
+  # The smoke test: docker compose --profile smoke up --build --exit-code-from smoke web-test smoke
+  # web-test is the image of web. Its live source is a stand-in inside the smoke container, and the network the
+  # two share has no way out, so this test cannot reach any other server. Their data folder is in memory.
+  web-test:
+    <<: *web
+    profiles: ["smoke"]
+    environment:
+      DATA_URL: http://smoke:9000
+    volumes:
+      - smoke-data:/srv/data:ro
+    networks:
+      - smoke
+  smoke:
+    profiles: ["smoke"]
+    image: node:24.23.0-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
+    user: node
+    read_only: true
+    working_dir: /repo
+    volumes:
+      - .:/repo:ro
+      - smoke-data:/data
+    networks:
+      - smoke
+    depends_on:
+      - web-test
+    command: ["node", "--test", "tests/smoke/*.test.js"]
+
+networks:
+  smoke:
+    internal: true
+
+volumes:
+  smoke-data:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: uid=1000,gid=1000,mode=0755
