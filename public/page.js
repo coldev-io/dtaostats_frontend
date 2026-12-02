@@ -34,10 +34,10 @@ export function renderPage(data, sort, time, opts = {}) {
     `<a class="skip" href="#rows">Skip to the subnet rows</a>` + prompt('date --utc'),
     `<b>${time ? gnuDate(time) : 'unknown'}</b>`,
     prompt('python tokenomics.py --step 20'),
-    `<main id="main"><h1 class="sr-only">${escapeHtml(title)}</h1>${note}<span role="table" aria-label="${escapeHtml(title)}">${table}</span></main>`,
+    `<main id="main"><h1 class="sr-only">${escapeHtml(title)}</h1>${note}<span id="rows" tabindex="-1" role="table" aria-label="${escapeHtml(title)}">${table}</span></main>`,
     renderFooter(data.block, data.rows, data.totals),
     prompt('echo "$DISCLAIMER"'),
-    `<i class="disclaimer" style="width:100%;white-space:pre-line;">${DISCLAIMER}</i>`,
+    `<i class="disclaimer">${DISCLAIMER}</i>`,
     prompt() + `<button type="button" class="refresh" aria-pressed="${opts.paused ? 'true' : 'false'}">${opts.paused ? 'resume' : 'pause'} auto-refresh</button>`,
   ];
   // The live page's body starts with a newline, which shows as an empty first line.

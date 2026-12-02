@@ -107,5 +107,7 @@ document.addEventListener('click', (e) => {
   }
 });
 
+// A hidden tab does not poll; it catches up as soon as it is shown again.
 refresh();
-setInterval(refresh, REFRESH_MS);
+setInterval(() => document.hidden || refresh(), REFRESH_MS);
+document.addEventListener('visibilitychange', () => document.hidden || refresh());

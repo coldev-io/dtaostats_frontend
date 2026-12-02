@@ -148,6 +148,10 @@ a[title]:focus-visible::after {
 }
 
 /* Links in the disclaimer are underlined, so they do not rely on colour alone. */
+i.disclaimer {
+	width: 100%;
+	white-space: pre-line;
+}
 i.disclaimer a {
 	text-decoration: underline;
 }
@@ -161,4 +165,9 @@ button.refresh {
 	padding: 0;
 	text-decoration: underline;
 	cursor: pointer;
+}
+
+/* The skip target; the script moves focus on to the first subnet link straight away. */
+#rows:focus {
+	outline: none;
 }

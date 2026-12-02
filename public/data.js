@@ -1,9 +1,10 @@
 // Turns the published files (dtaostats.json and/or dtaostats.csv) into one record per subnet
 // with the field names the table uses. Pure functions: no fetch, no DOM.
 //
-// Today's JSON has the pool numbers but few derived columns; the CSV has every column but no
-// block or time. Both are merged by subnet number. Fields that neither file carries yet
-// (moving price, dereg rank, marker) are read when present so a newer backend can add them.
+// The JSON has the block, the time and the pool numbers; the CSV has every column but no
+// block or time. Both are merged by subnet number. The Part 2 backend (dtaostats_python)
+// also writes moving_price, dereg and totals in the JSON; today's dtaostats.io does not,
+// and those columns then show "-".
 
 const MINER_SHARE = 0.41;
 const num = (v) => (v === undefined || v === null || v === '' ? NaN : Number(v));
@@ -53,25 +54,20 @@ function fromCsv(c) {
   };
 }
 
-// One JSON subnet object to record fields. Unknown keys are ignored; optional newer keys
-// (moving_price, dereg, marker, and any CSV-named field) are passed through.
+// One JSON subnet object to record fields. Unknown keys are ignored. Only keys that a
+// producer actually writes are read (see "Data contract" in README.md).
 function fromJson(sn, j) {
   const r = { sn };
   const copy = {
     price: 'price', low_price: 'low_price', tao_in: 'tao_in', alpha_in: 'alpha_in', alpha_out: 'alpha_out',
     alpha_held: 'alpha_held', alpha_burned: 'alpha_burned', tao_locked: 'tao_locked',
     tao_dereg_excess: 'tao_dereg_excess', liq_price: 'liq_price', root_prop: 'root_prop',
-    est_yield: 'yield_4wpct', miner_burn_share: 'burnpct', eq_price: 'eq_price', alpha_protocol: 'alpha_protocol',
-    registered_at: 'registered_at', moving_price: 'moving_price',
-    yield_day: 'yield_per_day', yield_week: 'yield_per_week', yield_4week: 'yield_per_4week',
-    yield_year: 'yield_per_year', drop_day: 'price_drop_day', drop_week: 'price_drop_week',
-    drop_4week: 'price_drop_4week', net_yield: 'net_yield_4wpct',
+    est_yield: 'yield_4wpct', miner_burn_share: 'burnpct', moving_price: 'moving_price',
   };
   for (const [to, from] of Object.entries(copy)) if (from in j) r[to] = num(j[from]);
   // The table shows the trading price (the pool's sqrt price) when the file has it.
   if ('trading_price' in j) r.price = num(j.trading_price);
-  if ('dereg' in j) r.dereg = j.dereg;
-  if (j.marker && typeof j.marker === 'object') r.marker = { symbol: String(j.marker.symbol ?? ''), title: String(j.marker.title ?? '') };
+  if ('dereg' in j) r.dereg = String(j.dereg ?? '');
   return r;
 }
 

@@ -61,30 +61,29 @@ still worth doing.
 
 ## Data contract
 
-`public/data.js` merges the two files by subnet number:
+`public/data.js` merges the two files by subnet number. Two producers write them: today's
+dtaostats.io, and the Part 2 backend (`dtaostats_python`), which writes the same files
+plus a few extra JSON fields.
 
 - **CSV:** every column the table shows, but no block or time.
 - **JSON:** the block, the time and the pool numbers. Where both files have a field, the
-  JSON wins, and the price shown is `trading_price` (alpha_sqrt) when present.
+  JSON wins, and the price shown is `trading_price` (alpha_sqrt).
 - **Either file alone:** the page still renders. Columns the data lacks show `-`.
 
-`burnpct` in today's JSON is the burned share of all emission (0.41 means the whole 41%
-miner share). It is turned into the same percentage the CSV's `miner_burn` uses.
+`burnpct` in the JSON is the burned share of all emission (0.41 means the whole 41% miner
+share). It is turned into the same percentage the CSV's `miner_burn` uses.
 
-These optional fields are read when a newer backend adds them. Neither published file
-carries them yet. A `marker` given by the backend replaces the one worked out below.
+Extra JSON fields from the Part 2 backend. With today's dtaostats.io files they are
+missing, and the page shows `-` for them.
 
-| JSON field     | Shown as                                       |
-| -------------- | ---------------------------------------------- |
-| `moving_price` | m.price column, and the m.price sort page      |
-| `dereg`        | dereg column (up to 3 characters, e.g. `now`)  |
-| `marker`       | `{ "symbol": "...", "title": "tooltip" }`       |
-| `totals`       | footer flows (`emission`, `root_selling`, ...) |
+| JSON field     | Shown as                                              |
+|----------------|-------------------------------------------------------|
+| `moving_price` | m.price column, and the m.price sort page             |
+| `dereg`        | dereg column (`now` for the next subnet to go)        |
+| `totals`       | footer: `emission`, `root_selling`, `burned_as_alpha` |
 
-The JSON can also carry the CSV columns under these names: `eq_price`, `alpha_protocol`,
-`yield_per_day`, `yield_per_week`, `yield_per_4week`, `yield_per_year`, `price_drop_day`,
-`price_drop_week`, `price_drop_4week`, `net_yield_4wpct`. With those, the JSON alone is
-enough.
+The backend's `block_time` and `alpha_ratio` are not read: the page shows the write time,
+as today, and works the ratio out itself.
 
 The skull and `+` markers are worked out from the CSV's `registered_at` and the block:
 a skull for subnets registered at or after block 8,409,860 (newer dereg rules, with the
@@ -108,14 +107,14 @@ after each redraw, and a warning when one of the two files fails to load.
 
 ## Code
 
-| File                | What it does                                   |
-| ------------------- | ---------------------------------------------- |
-| `public/data.js`    | parse and merge JSON and CSV into rows         |
-| `public/format.js`  | one row of HTML, fixed-width like the original |
-| `public/columns.js` | header, page names, sort orders                |
-| `public/page.js`    | the whole terminal transcript                  |
-| `public/app.js`     | fetch, render, refresh, row highlight          |
-| `public/style.css`  | the original stylesheet, plus `.highlight`     |
+| File                | What it does                                                                    |
+|---------------------|---------------------------------------------------------------------------------|
+| `public/data.js`    | parse and merge JSON and CSV into rows                                          |
+| `public/format.js`  | one row of HTML, fixed-width like the original                                  |
+| `public/columns.js` | header, page names, sort orders                                                 |
+| `public/page.js`    | the whole terminal transcript                                                   |
+| `public/app.js`     | fetch, render, refresh, row highlight                                           |
+| `public/style.css`  | the original stylesheet, plus `.target`, `.sr-only` and the accessibility rules |
 
 Only `app.js` touches the browser. The rest are pure functions, so the tests run them
 in Node.
@@ -130,16 +129,16 @@ The fixtures were saved from dtaostats.io at block 9,632,198: the JSON, the CSV 
 page. The tests check:
 
 - every row, character for character. Only the moving price and dereg rank are blanked,
-  because neither file has them;
+  because the live files do not have them;
 - the header, the front-page order and the footer totals;
 - the skull and `+` markers on every row;
 - the order of all 21 sort pages (ties allowed, since live orders ties at random);
-- that data values cannot inject HTML.
+- that data values cannot inject HTML;
+- that a JSON and CSV pair made by the Part 2 backend fills in m.price, dereg and the
+  footer flows.
 
 ## Not done
 
-- The moving price and dereg rank need chain data that today's files do not carry. The
-  page shows them as soon as the backend adds the fields above. Until then the m.price
-  page says so and shows the default order.
-- The footer's emission, root-selling and burn figures work the same way. Without them,
-  the footer shows the pool totals only.
+- With today's dtaostats.io files, the moving price, dereg rank and footer flows are not in
+  the data, so they show `-` (the m.price page says so and shows the default order). With
+  the Part 2 backend's files they all fill in; a test renders a pair the backend made.

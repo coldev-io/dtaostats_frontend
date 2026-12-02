@@ -22,7 +22,7 @@ const shown = (html) => html.replace(/<span class="sr-only">.*?<\/span>/g, '').r
 // cells it explains).
 const titles = (html) => [...html.matchAll(/title="([^"]*)"/g)].map((m) => m[1]).filter((x, i, a) => x !== a[i - 1]);
 
-// Neither published file has the moving price or dereg rank yet, so those two spots are
+// The live dtaostats.io files have no moving price or dereg rank, so those two spots are
 // blanked on both sides before comparing. Markers are compared in full.
 function blankUnknown(html) {
   return shown(html).replace(/(mτ\/α) +\S+ mτ\/α (.{3})/, '$1 MPRICE DRG');
@@ -146,7 +146,8 @@ test('header and every row have the same 23 columns for screen readers', () => {
 test('page has a main landmark, a heading, a skip link and a pause button', () => {
   const html = renderPage(data, sortFor('tao_ind'), data.time, { title: 'dtaostats: subnets sorted by τ in, highest first' });
   assert.match(html, /<a class="skip" href="#rows">/);
-  assert.match(html, /<main id="main"><h1 class="sr-only">dtaostats: subnets sorted by τ in, highest first<\/h1><span role="table" aria-label="dtaostats: subnets sorted by τ in, highest first">/);
+  assert.match(html, /<span id="rows" tabindex="-1" role="table"/);
+  assert.match(html, /<main id="main"><h1 class="sr-only">dtaostats: subnets sorted by τ in, highest first<\/h1><span id="rows" tabindex="-1" role="table" aria-label="dtaostats: subnets sorted by τ in, highest first">/);
   assert.match(html, /<button type="button" class="refresh" aria-pressed="false">pause auto-refresh<\/button>/);
   assert.match(renderPage(data, DEFAULT_SORT, data.time, { paused: true }), /aria-pressed="true">resume auto-refresh/);
   assert.match(html, /<i class="disclaimer"/);
@@ -160,6 +161,20 @@ test('sort descriptions for the page title', () => {
 
 test('error message is announced', () => {
   assert.match(renderError('could not load data'), /role="alert"/);
+});
+
+test('a JSON and CSV pair made by the Part 2 backend fills in every column', () => {
+  // test/fixtures/backend/ was written by dtaostats_python from its block 9,632,198 snapshot.
+  const b = normalise(JSON.parse(fx('backend/dtaostats.json')), fx('backend/dtaostats.csv'));
+  assert.equal(b.block, 9632198);
+  assert.equal(b.rows.length, 128);
+  assert.ok(b.rows.every((r) => Number.isFinite(r.moving_price)), 'moving price on every row');
+  assert.deepEqual(b.rows.filter((r) => r.dereg).map((r) => [r.sn, r.dereg]), [[40, 'now']]);
+  assert.equal(b.rows.filter((r) => r.marker).length, 39);
+  const page = renderPage(b, sortFor('mpriced'), b.time);
+  assert.doesNotMatch(page, /not in the data yet/);
+  assert.doesNotMatch(shown(page), /NaN|undefined/);
+  assert.match(renderFooter(b.block, b.rows, b.totals), /emission [\d.]+ τ\/block, root selling [\d.]+ τ\/block, [\d.]+ τ\/block burned \(as alpha\)/);
 });
 
 test('CSV parser keeps all columns', () => {
