@@ -17,8 +17,9 @@ server {
 
     # The browser asks again on every load and gets a 304 while a file is unchanged.
     add_header Cache-Control "no-cache" always;
-    # The page loads its own files and nothing else.
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    # The page loads its own files and nothing else. It has no picture: img-src is for the icon a browser asks
+    # for by itself (/favicon.ico, answered empty below), which it would else report as blocked.
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "no-referrer" always;
     # Where a data file came from: folder, live or sample. With live, whether it is a copy (HIT), and whether the

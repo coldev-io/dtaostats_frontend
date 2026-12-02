@@ -9,6 +9,25 @@ const CONF = read("../nginx/site.conf.template");
 const LIVE = CONF.slice(CONF.indexOf("location @live {"));
 const span = (from, to) => Array.from({ length: to - from + 1 }, (unused, i) => from + i);
 
+test("the page's policy allows its own files and nothing else, the icon a browser asks for among them", () => {
+    const policy = /^ +add_header Content-Security-Policy "([^"]+)" always;$/m.exec(CONF)[1];
+    const rules = policy.split("; ").map((rule) => rule.split(" "));
+    assert.ok(rules.every((rule) => rule.length === 2), policy); // one name and one source each
+    assert.deepEqual(Object.fromEntries(rules), {
+        "default-src": "'none'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self'",
+        "connect-src": "'self'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-ancestors": "'none'",
+    });
+    // no place sets another policy, or one that only reports
+    assert.deepEqual(CONF.match(/add_header Content-Security-Policy\S*/g), ["add_header Content-Security-Policy"]);
+    assert.match(CONF, /^ +location = \/favicon\.ico \{\n +access_log off;\n +return 204;\n +\}$/m);
+});
+
 test("an answer of the live source that is not the file gives the sample, or the last copy where nginx can", () => {
     assert.ok(CONF.includes("location @live {"));
     assert.match(LIVE, /^ +proxy_intercept_errors on;$/m);

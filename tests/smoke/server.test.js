@@ -82,8 +82,12 @@ test("the page, its style and its scripts are served as they are in the repo, wi
     assert.equal(page.headers["cache-control"], "no-cache");
     assert.equal(page.headers["x-content-type-options"], "nosniff");
     assert.equal(page.headers["referrer-policy"], "no-referrer");
-    assert.match(page.headers["content-security-policy"], /^default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self';/);
+    const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    assert.equal(page.headers["content-security-policy"], policy);
     assert.equal(page.headers.server, "nginx"); // no version
+    // the icon a browser asks for by itself: an empty answer, under the same policy
+    const icon = await ask("/favicon.ico");
+    assert.deepEqual([icon.status, icon.body, icon.headers["content-security-policy"]], [204, "", policy]);
     assert.equal((await ask("/", { "If-None-Match": page.headers.etag })).status, 304);
 
     const style = await ask("/style.css");
