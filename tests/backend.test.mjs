@@ -34,6 +34,15 @@ test('backend dereg fields decide the markers', () => {
   assert.equal(p.ctx.dereg.get(1).rank, p.row(1).dereg_rank);
 });
 
+test('with backend fields the markers come from the data, never from the fallback block', () => {
+  const p = backend();
+  const markers = (cfg) => p.rows.map((r) => deregInfo(p.rows, p.meta, cfg).get(r.sn).marker).join(',');
+  const expected = p.rows.map((r) => (r.dereg_unfavorable ? '💀' : r.takeover_possible === false ? '+' : '')).join(',');
+  assert.equal(markers(DEFAULTS), expected);
+  assert.equal(markers({ ...DEFAULTS, unfavorableFromBlock: 0 }), expected); // every subnet "late"
+  assert.equal(markers({ ...DEFAULTS, unfavorableFromBlock: null }), expected); // rule off
+});
+
 test('a backend field overrides the inferred rule', () => {
   const p = pipeline(); // the dtaostats.io snapshot: sn130 gets 💀 from the inferred block rule
   Object.assign(p.row(130), { dereg_unfavorable: false, takeover_possible: true });
