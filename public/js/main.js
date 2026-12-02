@@ -127,7 +127,7 @@ function reportSchema(ds, missing, unknown, typeIssues) {
   }
   const inferred = inferredDeregRules(ds.rows);
   if (inferred.length) log.info('dereg', `dereg column: no backend field for ${inferred.join(', ')}; using the rules inferred from dtaostats.io (see config.js)`);
-  if (unknown.length) log.info('unknown', `${unknown.length} field(s) without a description, shown as generic columns: ${unknown.join(', ')}`);
+  if (unknown.length) log.info('unknown', `${unknown.length} field(s) without a column of their own, offered in the column picker: ${unknown.join(', ')}`);
   for (const [id, sns] of typeIssues) {
     log.warn(`type:${id}`, `column "${id}" has non-numeric values for ${sns.length} subnet(s) (sn ${sns.slice(0, 5).join(', ')}${sns.length > 5 ? ', ...' : ''}); shown blank`);
   }
