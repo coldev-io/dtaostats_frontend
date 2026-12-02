@@ -1,0 +1,91 @@
+// The backend's JSON Schema and the page. schema/dtaostats.schema.json is a byte copy of the file the backend
+// carries; nothing here checks data against it, which is the backend's work. These tests hold the names: every
+// field the page reads from a JSON has to be in the schema, as a number, where the page looks for it.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CELLS, COLUMNS, SORTS } from "../site/js/columns.js";
+import { GROUPED } from "../site/js/load.js";
+import { read } from "./sample.js";
+
+const SCHEMA = JSON.parse(read("../schema/dtaostats.schema.json"));
+/** The names only dtaostats.io's CSV has: the pool weight behind the current price, and the miners' burn in percent. */
+const CSV_ONLY = ["miner_burn", "w2"];
+
+/** A part of the schema, with its references followed. */
+function resolved(node) {
+    while (node?.$ref) node = SCHEMA.$defs[node.$ref.replace("#/$defs/", "")];
+    return node;
+}
+/** The schema of the value at a dotted path below `node`; undefined where the schema has no such key. */
+const at = (node, path) => path.split(".").reduce((part, key) => resolved(part?.properties?.[key]), resolved(node));
+const isNumber = (node) => [node?.type].flat().some((type) => type === "number" || type === "integer");
+/** The schema of a subnet's entry. */
+const ROW = resolved(Object.values(SCHEMA.patternProperties)[0]);
+
+/** A row that notes every name asked of it and answers each with `value`. */
+const recorder = (names, value) => new Proxy({}, { get: (_, name) => (typeof name === "string" && names.add(name), value) });
+
+/**
+ * The names the page reads from a subnet's row and from the data around it: every cell and every sort runs on a
+ * recorder, once with a number under every name and once with nothing, which is when a formula falls back on
+ * other names.
+ */
+function namesRead() {
+    const names = { row: new Set(), data: new Set() };
+    for (const value of [1, undefined]) {
+        const [row, data] = [recorder(names.row, value), recorder(names.data, value)];
+        for (const cell of CELLS) [cell.text, cell.title, cell.href].forEach((part) => part?.(row, data));
+        for (const link of SORTS.values()) {
+            [link.key, link.rows, link.highlight].forEach((part) => part?.(row, data));
+            link.tie?.(row, row);
+        }
+    }
+    return names;
+}
+
+test("every name the page reads from a JSON is a number in the schema, where the reader looks for it", () => {
+    const { row, data } = namesRead();
+    const lost = [...row].filter((name) => name !== "netuid" && !CSV_ONLY.includes(name)
+        && !isNumber(at(ROW, name)) && !isNumber(at(ROW, GROUPED[name] ?? "no such key")));
+    assert.deepEqual(lost, []);
+    assert.deepEqual([...data].filter((name) => !isNumber(at(SCHEMA, name))), []);
+    // and it reads them: both lists hold more than the subnet's number
+    assert.ok(row.has("netuid") && row.size > Object.keys(GROUPED).length && data.size > 1);
+});
+
+test("every grouped path of the reader is a number in the schema, under a name the page reads and no entry has", () => {
+    const { row } = namesRead();
+    for (const [name, path] of Object.entries(GROUPED)) {
+        assert.ok(isNumber(at(ROW, path)), `${name}: ${path}`);
+        assert.ok(row.has(name), `the page does not read ${name}`);
+        assert.equal(at(ROW, name), undefined, `${name} is also a key of the entry itself`);
+    }
+});
+
+test("the page reads every key the schema requires of a subnet's entry", () => {
+    const { row } = namesRead();
+    assert.ok(ROW.required.length > 0);
+    assert.deepEqual(ROW.required.filter((key) => !row.has(key)), []);
+});
+
+test("the README's sell scenario of each forecast column is the one the schema gives the fields under it", () => {
+    // A simulated field stands under its scenario; any other field names its scenario in its description.
+    const scenario = (name) => {
+        const path = GROUPED[name] ?? name;
+        return path.startsWith("sim.") ? path.split(".")[1] : /sell_scenario: (\w+)/.exec(at(ROW, path).description)?.[1];
+    };
+    const rows = read("../README.md").split("\n").filter((line) => /^ *\| .*\| `(none|root|root_miner)`: /.test(line));
+    assert.ok(rows.length > 0);
+    for (const line of rows) {
+        const [, columns, said] = /^ *\| (.*) \| `(\w+)`: /.exec(line);
+        const texts = [...columns.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+        assert.ok(texts.length > 0, line);
+        for (const text of texts) {
+            const link = [...SORTS.values()].find((candidate) => candidate.text.replace(/\s+/g, " ") === text);
+            const names = new Set();
+            COLUMNS.find((group) => group.head.includes(link)).cells.forEach((cell) => cell.text(recorder(names, 1), {}));
+            assert.deepEqual([...new Set([...names].map(scenario))], [said], text);
+        }
+    }
+});
