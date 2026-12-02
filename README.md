@@ -224,8 +224,7 @@ nginx/data-source.envsh   runs at start: checks DATA_URL and picks the source
 nginx/start-line.sh       runs at start: prints the first log line
 site/index.html, site/style.css  the page (the prompts, an empty table, the disclaimer) and its look
 site/js/columns.js        the table, column by column: header text, tooltip, sort and cell format
-site/js/derive.js         the values the page computes
-site/js/format.js         number and date formats
+site/js/derive.js, site/js/format.js  the values the page computes; number and date formats
 site/js/load.js           reads the two files and joins them
 site/js/table.js          order, filter and highlights; draws the rows
 site/js/status.js         the warnings after the date
@@ -243,6 +242,7 @@ LICENSE, coldev.json, submit_work.py  come with the repository this one starts f
 - With today's two files `m.price` and `dereg` are empty, the two `m.price` pages have nothing to sort by, and
   the line under the table ends at the locked share. Its burn and locked-τ growth are in no file yet.
 - The date line shows the JSON's `time`; dtaostats.io prints the start of its run there, about a minute earlier.
+- Under the pointer, the site's green bar has one more pixel row on top over part of its width; here it has not.
 - The filter knows numbers only until the data has names.
 - While the live source fails, the server asks it again once a minute for every open page and file, and the
   page waits as long as the server does: up to 3 seconds for a connection and 5 for the answer. The server uses
