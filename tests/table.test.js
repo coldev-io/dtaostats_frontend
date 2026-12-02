@@ -138,3 +138,25 @@ test("no script of the site writes markup or runs text as code", () => {
     }
     assert.ok(!/<script(?![^>]*\bsrc=)|\bon[a-z]+=|style=/.test(read("../site/index.html")));
 });
+
+test("the page has every element its script looks up, once each, with the parts the script asks for", () => {
+    const html = read("../site/index.html");
+    // main.js finds an element by its id, or by a selector that starts with one: "#subnets tbody"
+    const lookups = read("../site/js/main.js").matchAll(/getElementById\("([a-z]+)"\)|"#([a-z]+)[ "]/g);
+    const ids = new Set([...lookups].map((match) => match[1] ?? match[2]));
+    for (const id of ["date", "filter", "subnets", "disclaimer"]) assert.ok(ids.has(id), id); // both ways are seen
+    for (const id of ids) assert.equal(html.split(` id="${id}"`).length - 1, 1, id);
+    // the other half of the selectors: a header row and a body in the table, the two file links in the disclaimer
+    const inside = (id) => new RegExp(`<(\\w+) id="${id}"[^>]*>(.*?)</\\1>`, "s").exec(html)[2];
+    assert.match(inside("subnets"), /^\s*<thead><tr><\/tr><\/thead>\s*<tbody><\/tbody>\s*$/);
+    const links = [...inside("disclaimer").matchAll(/<a href="([^"]+)">/g)].map((match) => match[1]);
+    assert.deepEqual(links, ["dtaostats.csv", "dtaostats.json"]);
+});
+
+test("the page starts its one script as a module and names its one stylesheet, and both files are there", () => {
+    const html = read("../site/index.html");
+    assert.deepEqual(html.match(/<script[^>]*>/g), ['<script type="module" src="js/main.js">']);
+    assert.deepEqual(html.match(/<link[^>]*>/g), ['<link rel="stylesheet" href="style.css">']);
+    assert.ok(read("../site/js/main.js").length > 0);
+    assert.ok(read("../site/style.css").length > 0);
+});

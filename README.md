@@ -187,10 +187,10 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-68 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
-own page of the sample's block: the header, each cell and tooltip, the row order and the highlights of every sort
-page the site served for that block, the number formats against Python's, the join of the two files, the filter
-and the warnings. They also hold this README to the repo: its counts, versions, settings and the tree below.
+72 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
+formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
+filter and the warnings. They hold this README to the repo. `site/js/main.js` needs a browser: it is only parsed.
 
 ```
 docker compose -p dtaostats-smoke --profile smoke up --build --exit-code-from smoke web-test smoke

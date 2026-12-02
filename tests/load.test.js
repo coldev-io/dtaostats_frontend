@@ -81,6 +81,22 @@ test("a CSV of another run is left out, and so is one with another set of subnet
     assert.equal(join(json, longer).inputs, "json");
 });
 
+test("one changed number in any field the two files write alike makes two runs", () => {
+    const json = readJson(JSON_TEXT);
+    const csv = readCsv(CSV_TEXT);
+    const rows = new Map(csv.subnets.map((s) => [s.netuid, s]));
+    // the fields both files carry at full precision are the ones that are equal on every subnet of the sample
+    const alike = Object.keys(json.subnets[0])
+        .filter((name) => name !== "netuid" && json.subnets.every((s) => s[name] === rows.get(s.netuid)[name]));
+    for (const name of ["price", "tao_in", "root_prop"]) assert.ok(alike.includes(name), name);
+    const last = csv.subnets.length - 1;
+    for (const name of alike) {
+        const changed = csv.subnets.map((s, i) => (i === last ? { ...s, [name]: s[name] * 1.000001 + 1e-9 } : s));
+        assert.equal(join(json, { subnets: changed }).left, "the csv is of another run", name);
+    }
+    assert.equal(join(json, csv).left, ""); // and unchanged, the pair is of one run
+});
+
 test("empty and broken files are refused with a reason", () => {
     assert.throws(() => readJson(""), SyntaxError);
     assert.throws(() => readJson("<html>502 Bad Gateway</html>"), SyntaxError);

@@ -11,7 +11,7 @@
 import { fixed, whole } from "./format.js";
 import {
     alphaRatio, ageDays, burnedRatio, eqPrice, equilibrium, immunityLeft, liqRatio, lowRatio, marketCap, minerBurn,
-    takeoverReady, tradingPrice, unfavorable, yieldFourWeeks, yieldWeek, yieldYear,
+    takeoverReady, tradingPrice, unfavorable,
 } from "./derive.js";
 
 const UNIT = " mτ/α";
@@ -179,7 +179,8 @@ export const COLUMNS = [
         head: [
             " ",
             sort("apy", "DPY  WPY   FPY  APY",
-                "APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!", yieldYear),
+                "APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!",
+                field("yield_per_year")),
             "   ",
         ],
         cells: [
@@ -187,9 +188,10 @@ export const COLUMNS = [
                 text: (s) => cell([s.yield_per_day], (day) => " " + fixed(day, 1) + "%"),
                 title: () => "DPY; daily percentage yield of α",
             },
-            { text: percent(yieldWeek, 4), title: () => "WPY; weekly percentage yield of α" },
-            { text: percent(yieldFourWeeks, 5), title: () => "FPY; 4-weekly percentage yield of α" },
-            { text: percent(yieldYear, 6), title: () => "APY; annual percentage yield of α" },
+            // each of the four is the file's own number: 7 x the day value is not always the week value it prints
+            { text: percent(field("yield_per_week"), 4), title: () => "WPY; weekly percentage yield of α" },
+            { text: percent(field("yield_per_4week"), 5), title: () => "FPY; 4-weekly percentage yield of α" },
+            { text: percent(field("yield_per_year"), 6), title: () => "APY; annual percentage yield of α" },
         ],
     },
     {

@@ -77,10 +77,3 @@ test("a copy the server kept of a source that fails is called one, also when it 
     assert.equal(lost.data, first.data);
     assert.deepEqual(warnings(lost, "", lost.now), [COPY]);
 });
-
-test("the page's script names every element it looks up, and the page has each of them once", () => {
-    const html = read("../site/index.html");
-    const ids = [...read("../site/js/main.js").matchAll(/getElementById\("([a-z]+)"\)/g)].map((match) => match[1]);
-    assert.ok(ids.length >= 4);
-    for (const id of ids) assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
-});

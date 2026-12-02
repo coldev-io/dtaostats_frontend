@@ -28,11 +28,6 @@ export const liqRatio = (s) => calc([s.liq_price, s.price], (liq, price) => (100
 
 export const minerBurn = (s) => s.miner_burn ?? calc([s.burnpct], (share) => (100 * share) / MINER_SHARE);
 
-// The four alpha yields are one day rate scaled linearly; a file may carry all four or the day value alone.
-export const yieldWeek = (s) => s.yield_per_week ?? calc([s.yield_per_day], (day) => 7 * day);
-export const yieldFourWeeks = (s) => s.yield_per_4week ?? calc([s.yield_per_day], (day) => 28 * day);
-export const yieldYear = (s) => s.yield_per_year ?? calc([s.yield_per_day], (day) => 365.25 * day);
-
 /** Market value in kτ, the tooltip of the price cell. */
 export const marketCap = (s) =>
     calc([tradingPrice(s), s.alpha_in, s.alpha_held], (price, alpha, held) => (price * (alpha + held)) / 1000);
