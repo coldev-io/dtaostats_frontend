@@ -16,6 +16,7 @@ const page = {
     body: document.querySelector("#subnets tbody"),
     summary: document.getElementById("summary"),
     filter: document.getElementById("filter"),
+    tip: document.getElementById("tip"),
 };
 let state; // what load() gave last
 let readAt = 0; // when it gave it, on the clock of performance.now()
@@ -98,10 +99,26 @@ page.head.addEventListener("click", (event) => {
 addEventListener("popstate", draw);
 addEventListener("hashchange", draw);
 
+// The header links and some cells explain themselves when the mouse rests on them. A finger and a keyboard cannot
+// do that, so a touch, or the keyboard reaching a link, shows the same words in a line at the bottom of the window.
+// A touch elsewhere or Esc takes the line away. With a mouse nothing changes.
+function explain(target) {
+    const text = target?.closest?.("#subnets [title]")?.title ?? "";
+    page.tip.textContent = text;
+    page.tip.hidden = !text;
+}
+addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "mouse") explain(event.target);
+});
+addEventListener("focusin", (event) => {
+    if (event.target.matches?.(":focus-visible")) explain(event.target);
+});
+
 // The filter: typing anywhere on the page goes to the last prompt, as in a terminal. Esc shows all rows again.
 page.filter.addEventListener("input", draw);
 addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "Escape") explain(undefined);
     if (event.key === "Escape" && page.filter.value) {
         page.filter.value = "";
         draw();

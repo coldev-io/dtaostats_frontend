@@ -153,3 +153,15 @@ tbody tr.picked a,
     line-height: 1em;
     cursor: crosshair;
 }
+
+/* What hovering shows with a mouse, for a finger or a keyboard: a line at the bottom of the window. */
+#tip {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 4;
+    padding: 0.3em 1em;
+    background: #0f0;
+    color: black;
+}
