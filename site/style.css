@@ -2,6 +2,9 @@
 
 html {
     background: black;
+    color-scheme: dark;
+    text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -9,6 +12,18 @@ body {
     padding: 1em;
     color: #0d0;
     font: 9.5pt Courier, monospace;
+}
+
+/* Today's page starts with one empty line and ends with three. */
+body::before,
+body::after {
+    display: block;
+    white-space: pre;
+    content: "\A";
+}
+
+body::after {
+    content: "\A\A\A";
 }
 
 .prompt,
@@ -24,9 +39,23 @@ body {
     font-weight: bold;
 }
 
+.problem {
+    color: red;
+}
+
 a {
     color: #0f0;
     text-decoration: none;
+}
+
+/* A link that explains itself on hover shows it: the header links and the price. */
+a[title] {
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+a:focus-visible {
+    outline: 1px dotted;
 }
 
 /* The table is today's fixed-width text, one cell per number: every cell holds its exact text, spaces included. */
@@ -40,6 +69,70 @@ td {
     padding: 0;
     font-weight: normal;
     text-align: right;
+}
+
+td {
+    padding: 0.1em 0;
+    line-height: 1em;
+}
+
+/* The header stays in view while the rows scroll under it. The subnet number and its mark stay while the rows
+   scroll sideways: the number is three characters wide, so the mark's place is 3ch. */
+thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: black;
+}
+
+th:nth-child(-n+2),
+td:nth-child(-n+2) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: inherit;
+}
+
+th:nth-child(2),
+td:nth-child(2) {
+    left: 3ch;
+}
+
+thead th:nth-child(-n+2) {
+    z-index: 3;
+    background: black;
+}
+
+/* Rows come in bands of five. A sort may highlight rows; the row under the pointer and the picked row are lit. */
+tbody tr {
+    background: black;
+    cursor: crosshair;
+    scroll-margin-top: 2em;
+}
+
+tbody tr:nth-child(10n+1),
+tbody tr:nth-child(10n+2),
+tbody tr:nth-child(10n+3),
+tbody tr:nth-child(10n+4),
+tbody tr:nth-child(10n+5) {
+    background: #333;
+}
+
+tbody tr.highlight {
+    background: #444;
+}
+
+tbody tr:hover,
+tbody tr.picked,
+#disclaimer:hover {
+    background: #0f0;
+    color: black;
+}
+
+tbody tr:hover a,
+tbody tr.picked a,
+#disclaimer:hover a {
+    color: black;
 }
 
 /* The last prompt takes the filter. It is today's empty prompt until someone types. */
@@ -59,10 +152,4 @@ td {
     padding: 0.1em 0;
     line-height: 1em;
     cursor: crosshair;
-}
-
-#disclaimer:hover,
-#disclaimer:hover a {
-    background: #0f0;
-    color: black;
 }
