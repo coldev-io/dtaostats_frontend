@@ -72,7 +72,7 @@ Set these in the environment or in a `.env` file next to `docker-compose.yml`
 
 The browser reads its settings from `/config.json`, which nginx generates from
 these variables. Defaults and the remaining options (data source URLs, default
-sort, chain constants for the dereg column, chart URL) are in
+sort, fallback rules for the dereg column, chart URL, prompt host) are in
 [`public/js/config.js`](public/js/config.js); every key there can be set in
 `config.json`. Unknown keys and keys of the wrong type are ignored, with a
 console warning.
@@ -118,8 +118,8 @@ For a backend author, the frontend understands:
   `immune`, `immune_days_left`, `dereg_unfavorable` (💀), `takeover_possible`
   (`+`), `age_days`. Without them the dereg markers are inferred from
   `registered_at` with rules read off dtaostats.io;
-- any other per-subnet field: shown as a generic column (numbers get one
-  precision per column, booleans show `yes`);
+- any other per-subnet field: offered as a generic column in the column
+  picker (numbers get one precision per column, booleans show `yes`);
 - top-level totals, printed in the original's wording on the summary line:
   `emission_per_block`, `root_selling_per_block`, `burned_per_block`,
   `locked_increase_per_block`, then `chain_buy_per_block`,
