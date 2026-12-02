@@ -473,6 +473,33 @@ test("the first link of the page leads to the last prompt's field, and is off th
     assert.ok(rule("#skip:focus").includes("    left: 1em;\n"));
 });
 
+test("the stylesheet adds no polish: the site's own colours, and no rounded corner, shadow, gradient, see-through layer, animation or transition", () => {
+    const css = read("../site/style.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const lines = [...css.matchAll(/^ +([a-z-]+): ([^;\n]+);$/gm)].map(([, property, value]) => ({ property, value }));
+    // every line inside a rule is such a line, so the checks below see the whole stylesheet
+    assert.equal(lines.length, css.split("\n").filter((line) => line.startsWith(" ")).length);
+    assert.ok(lines.length > 60);
+    const FANCY = /radius|shadow|gradient|animation|transition|transform|opacity|filter|blur|image|rgb|hsl|url\(/;
+    for (const { property, value } of lines) assert.ok(!FANCY.test(property) && !FANCY.test(value), `${property}: ${value}`);
+    assert.ok(!/@(keyframes|import|font-face)/.test(css));
+
+    // A colour written as a number or as one of the basic names is a colour of the site's own stylesheet.
+    const BASIC = ["black", "silver", "gray", "grey", "white", "maroon", "red", "purple", "fuchsia", "green", "lime", "olive", "yellow", "orange", "navy", "blue", "teal", "aqua"];
+    const used = new Set(lines.flatMap(({ value }) => value.split(/[ ,]+/)).filter((word) => word.startsWith("#") || BASIC.includes(word)));
+    assert.ok(used.size > 3 && PAGE.colours.length > used.size);
+    for (const colour of used) assert.ok(PAGE.colours.includes(colour), colour);
+    // The lines that take a colour take one of those, or none of their own; no other line is about colour.
+    const NO_COLOUR = ["inherit", "none", "transparent"];
+    for (const { property, value } of lines) {
+        if (["color", "background", "caret-color"].includes(property)) assert.ok(PAGE.colours.includes(value) || NO_COLOUR.includes(value), `${property}: ${value}`);
+        else assert.ok(property === "color-scheme" || !/colou?r|background/.test(property), `${property}: ${value}`);
+    }
+    // nothing outside the stylesheet styles the page, and the page is text: no picture, no drawing, no button
+    assert.ok(!/style=|<style/.test(read("../site/index.html")));
+    assert.ok(!/<(img|picture|svg|canvas|video|iframe|button)\b/.test(read("../site/index.html")));
+    for (const name of readdirSync(new URL("../site/js/", import.meta.url))) assert.ok(!/\.style\b|\.animate\(/.test(read(`../site/js/${name}`)), name);
+});
+
 test("the page starts its one script as a module and names its one stylesheet, and both files are there", () => {
     const html = read("../site/index.html");
     assert.deepEqual(html.match(/<script[^>]*>/g), ['<script type="module" src="js/main.js">']);
