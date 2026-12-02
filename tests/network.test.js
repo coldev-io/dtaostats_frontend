@@ -1,6 +1,7 @@
 // No test of this repo can reach another server. The unit tests run in a container without a network. The smoke
 // test runs on a network with no way out, and its server is given the stand-in as its source, not the live one.
-// These tests hold compose.yaml and the test files to that.
+// The address of the live source is a default in one place, compose.yaml: the image and the page hold none.
+// These tests hold compose.yaml, the image's files and the test files to that.
 
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
@@ -20,6 +21,12 @@ function under(name, depth) {
     return rest.slice(0, end === -1 ? undefined : end).map((line) => line + "\n").join("");
 }
 const service = (name) => under(name, 2);
+
+/** The files below a folder of the repo, as paths from its root. */
+const below = (folder) =>
+    readdirSync(new URL(`../${folder}`, import.meta.url), { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? below(`${folder}${entry.name}/`) : [folder + entry.name],
+    );
 
 test("the unit tests run in a container without a network, and no test file asks for one", () => {
     const unit = service("test");
@@ -47,9 +54,6 @@ test("the smoke test's network has no way out, and its server reads the stand-in
         assert.ok(!lines.includes(LIVE), name);
     }
     assert.match(service("web-test"), /^    environment:\n      DATA_URL: http:\/\/smoke:9000\n(?!      )/m);
-    // the live source is the default of the one service a person starts, and of nothing else
-    assert.equal(COMPOSE.join("\n").split(LIVE).length - 1, 1);
-    assert.match(service("web"), /^      DATA_URL: "\$\{DATA_URL-https:\/\/dtaostats\.io\}"$/m);
 
     // the smoke test asks its own server only, and is itself the source on the port that server is given
     const smoke = read("./smoke/server.test.js");
@@ -57,4 +61,22 @@ test("the smoke test's network has no way out, and its server reads the stand-in
     assert.deepEqual([...new Set(hosts)], ["web-test"]);
     assert.match(smoke, /server\.listen\(9000, /);
     assert.doesNotMatch(smoke, /\bfetch\(|from "node:(https|http2|net|tls|dns|dgram)"/);
+});
+
+test("the live source is a default in one place, and what goes into the image names no server to read from", () => {
+    // the one place is the web service of compose.yaml; .env.example shows that line, and the README names the place
+    assert.equal(COMPOSE.join("\n").split(LIVE).length - 1, 1);
+    assert.match(service("web"), /^      DATA_URL: "\$\{DATA_URL-https:\/\/dtaostats\.io\}"$/m);
+    assert.deepEqual(read("../.env.example").match(/^DATA_URL=.*$/gm), [`DATA_URL=${LIVE}`]);
+    assert.ok(read("../README.md").replace(/\s+/g, " ").includes("the default of `DATA_URL` in `compose.yaml`"));
+
+    const image = ["Dockerfile", ...below("nginx/"), ...below("site/")];
+    assert.ok(image.includes("nginx/data-source.envsh") && image.includes("site/js/load.js"));
+    const addresses = image.flatMap((path) => read(`../${path}`).match(/https?:\/\/[A-Za-z0-9.-]+/g) ?? []);
+    // the one address in there is a link for the reader, on the price cell as on dtaostats.io: nothing is read from it
+    assert.deepEqual([...new Set(addresses)], ["https://taostats.io"]);
+    assert.doesNotMatch(read("../Dockerfile"), /DATA_URL\s*=/);
+    // the start script gives an empty address no value of its own, and the page asks its own server for two names
+    assert.match(read("../nginx/data-source.envsh"), /^DATA_URL=\$\{DATA_URL:-\}$/m);
+    assert.deepEqual(read("../site/js/load.js").match(/(?<![.\w])get\("[^"]+"/g), ['get("dtaostats.json"', 'get("dtaostats.csv"']);
 });

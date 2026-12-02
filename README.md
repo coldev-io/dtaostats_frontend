@@ -143,7 +143,8 @@ columns are α per 1000.
 | `DATA_DIR` | `./data` | folder with one or both data files; while it holds one, nothing else is shown |
 | `DATA_URL` | `https://dtaostats.io` | where the two files are read from while `DATA_DIR` holds neither; empty = ask no other server |
 
-Set them in `.env` (see `.env.example`) or in front of the command.
+Set them in `.env` (see `.env.example`) or in front of the command. The live address stands in one place, the
+default of `DATA_URL` in `compose.yaml`; set `DATA_URL` to read from elsewhere. The image alone asks no server.
 
 ## Running with the other parts
 
@@ -187,7 +188,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-74 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+75 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` needs a browser: it is only parsed.
@@ -205,7 +206,6 @@ source and what comes back, and both fallbacks. The project name keeps the secon
 
 Packages: 0 direct and 0 transitive, at run time and in the tests. The tests use node's built-in test runner.
 There is no linter, because a linter would be the first package; the tests run `node --check` on every script.
-
 Images: nginx 1.30 for the site and node 24 for the tests only. Both are Docker Official Images, pinned by digest
 in `Dockerfile` and `compose.yaml`.
 
