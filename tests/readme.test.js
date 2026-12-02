@@ -1,0 +1,119 @@
+// The README, held to the repo: each number it states is counted here from the files it describes, its settings
+// are the ones of compose.yaml, its quotes are the page's tooltips, and its tree names the files that are there.
+
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { test } from "node:test";
+import { CELLS, COLUMNS, SORTS } from "../site/js/columns.js";
+import { STALE_SECONDS } from "../site/js/status.js";
+import { FROM_JSON, PAGE, read } from "./sample.js";
+
+const ROOT = new URL("../", import.meta.url);
+const README = read("../README.md");
+const FLAT = README.replace(/\s+/g, " "); // a statement may run over the end of a line
+const plain = (text) => String(text).replace(/[,_]/g, "");
+
+/** Each place where the README states what `pattern` captures must give `expected`, and there is such a place. */
+function states(pattern, expected) {
+    const found = [...FLAT.matchAll(pattern)].map((match) => plain(match[1]));
+    assert.ok(found.length > 0, `the README does not state ${pattern}`);
+    for (const value of found) assert.equal(value, plain(expected), String(pattern));
+}
+
+/** What `pattern` captures in a file of the repo; the same value wherever it stands there. */
+function inFile(path, pattern) {
+    const found = new Set([...read(path).matchAll(pattern)].map((match) => plain(match[1])));
+    assert.equal(found.size, 1, `${path} ${pattern}`);
+    return [...found][0];
+}
+
+/** The files below a folder of the repo, as paths from its root. */
+const files = (folder) =>
+    readdirSync(new URL(folder, ROOT), { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? files(`${folder}${entry.name}/`) : [folder + entry.name],
+    );
+
+test("the README's counts of columns, pages, rows and fixture values are the repo's", () => {
+    states(/\b(\d+) columns\b/g, COLUMNS.length);
+    states(/\b(\d+) page names\b/g, 2 * SORTS.size);
+    states(/\bAll (\d+) names\b/g, 2 * SORTS.size);
+    states(/\b(\d+) sort pages\b/g, Object.keys(PAGE.pages).length);
+    states(/\b(\d+) rows with their\b/g, PAGE.rows.length);
+    states(/\brows with their (\d+) cells\b/g, CELLS.length);
+    assert.ok(PAGE.rows.every((row) => row.cells.length === CELLS.length));
+    states(/\b([\d,]+) numbers with the text\b/g, JSON.parse(read("./fixtures/python-formats.json")).length);
+    states(/\b(\d+) small scripts\b/g, files("site/js/").length);
+    states(/\bblock (?:is )?([\d,]{5,})/g, FROM_JSON.block);
+    assert.equal(PAGE.block, FROM_JSON.block);
+    states(/\bas served on (\d{4}-\d{2}-\d{2})\b/g, /\d{4}-\d{2}-\d{2}/.exec(PAGE.source)[0]);
+});
+
+test("the README's counts of tests are the tests there are", () => {
+    const count = (folder) =>
+        readdirSync(new URL(folder, ROOT))
+            .filter((name) => name.endsWith(".test.js"))
+            .reduce((sum, name) => sum + read(`../${folder}${name}`).match(/^test\(/gm).length, 0);
+    states(/\b(\d+) unit tests\b/g, count("tests/"));
+    states(/\b(\d+) smoke tests\b/g, count("tests/smoke/"));
+});
+
+test("the README's versions, times and constants are the ones in the files", () => {
+    states(/\bnginx (\d+\.\d+\.\d+) on port\b/g, inFile("../Dockerfile", /^FROM nginx:(\d+\.\d+\.\d+)-/gm));
+    states(/\bnginx (\d+\.\d+) for the site\b/g, inFile("../Dockerfile", /^FROM nginx:(\d+\.\d+)\./gm));
+    states(/\bnode (\d+) for the tests\b/g, inFile("../compose.yaml", /^ +image: node:(\d+)\./gm));
+    states(/\bon port (\d+)\b/g, inFile("../Dockerfile", /^EXPOSE (\d+)$/gm));
+    states(/\blocalhost:(\d+)\b/g, inFile("../compose.yaml", /\$\{PORT:-(\d+)\}/g));
+    states(/\bCourier at ([\d.]+)pt\b/g, inFile("../site/style.css", /^ +font: ([\d.]+)pt Courier/gm));
+    states(/\bolder than (\d+) minutes\b/g, STALE_SECONDS / 60);
+    states(/\bwaits up to (\d+) seconds\b/g, inFile("../nginx/site.conf.template", /^ +(?:resolver|proxy_connect)_timeout (\d+)s;/gm));
+    // "one a minute per file" is the life of the server's copy, "once a minute" the page's refresh
+    assert.ok(FLAT.includes("at most one a minute per file") && FLAT.includes("once a minute"));
+    assert.equal(inFile("../nginx/site.conf.template", /^ +proxy_cache_valid 200 (\d+)s;/gm), "60");
+    assert.equal(inFile("../site/js/main.js", /^const REFRESH_MS = (\S+);/gm), "60000");
+    const constant = (name) => inFile("../site/js/derive.js", new RegExp(`^const ${name} = ([\\d.]+);`, "gm"));
+    states(/\b(\d+) seconds a block\b/g, constant("BLOCK_SECONDS"));
+    states(/\b(\d+) days of immunity\b/g, constant("IMMUNITY_DAYS"));
+    states(/\b(\d+) days until a subnet\b/g, constant("TAKEOVER_DAYS"));
+    states(/\bthe ([\d.]+) that links\b/g, constant("MINER_SHARE"));
+    const packages = JSON.parse(read("../package.json"));
+    states(/\b(\d+) direct and\b/g, Object.keys({ ...packages.dependencies, ...packages.devDependencies }).length);
+    states(/\band (\d+) transitive\b/g, Number(existsSync(new URL("package-lock.json", ROOT)) || existsSync(new URL("node_modules", ROOT))));
+});
+
+test("the README's settings and their defaults are the ones of compose.yaml and .env.example", () => {
+    const pairs = (text, pattern) => Object.fromEntries([...text.matchAll(pattern)].map((match) => [match[1], match[2]]));
+    const compose = pairs(read("../compose.yaml"), /\$\{([A-Z_]+):?-([^}]*)\}/g);
+    assert.ok(Object.keys(compose).length > 0);
+    assert.deepEqual(pairs(README, /^\| `([A-Z_]+)` \| `([^`]*)` \|/gm), compose);
+    assert.deepEqual(pairs(read("../.env.example"), /^([A-Z_]+)=(.*)$/gm), compose);
+});
+
+test("the README's sell scenarios are quoted from the tooltips the page shows", () => {
+    const rows = README.split("\n").filter((line) => /^ *\| .*\| `(none|root|root_miner)`: /.test(line));
+    assert.deepEqual(rows.map((line) => /`(\w+)`: /.exec(line)[1]), ["none", "root", "root_miner"]);
+    const titles = COLUMNS.flatMap((column) => column.head).map((part) => part.title ?? "");
+    for (const line of rows) {
+        const quote = /"([^"]+)"/.exec(line)[1];
+        assert.ok(titles.some((title) => title.includes(quote)), quote);
+    }
+});
+
+test("the README's tree and picture name files that are there, and the tree leaves out none of the site, the server and the first level", () => {
+    const tree = /^## Layout\n+```\n([^`]+)\n```$/m.exec(README)[1];
+    const listed = tree.split("\n").flatMap((line) => line.split(/ {2,}/)[0].split(", "));
+    const linked = [...README.matchAll(/\]\(([^):]+)\)/g)].map((match) => match[1]);
+    assert.ok(linked.length > 0);
+    for (const path of [...listed, ...linked]) assert.ok(existsSync(new URL(path, ROOT)), `${path} is in the README and not in the repo`);
+    // a hidden file of the first level is named only if it belongs to the repo: a local .env does not
+    const firstLevel = readdirSync(ROOT, { withFileTypes: true })
+        .filter((entry) => !entry.name.startsWith(".") && entry.name !== "README.md")
+        .map((entry) => entry.name + (entry.isDirectory() ? "/" : ""));
+    for (const path of [...files("site/"), ...files("nginx/"), ...firstLevel]) {
+        const named = path.endsWith("/") ? listed.some((name) => name.startsWith(path)) : listed.includes(path);
+        assert.ok(named, `${path} is in the repo and not in the README's tree`);
+    }
+    for (const path of linked.filter((name) => name.endsWith(".png"))) {
+        assert.equal(read(`../${path}`).slice(1, 4), "PNG");
+        assert.ok(statSync(new URL(path, ROOT)).size < 400_000, `${path} is a large picture`);
+    }
+});
