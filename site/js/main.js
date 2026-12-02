@@ -24,6 +24,7 @@ let shown; // what the table shows: `state`, or older data while text on the pag
 let readAt = 0; // when load() gave `state`, on the clock of performance.now()
 let askedAt = 0; // when the server was last asked, on the same clock
 let failed = ""; // why the last refresh did not work, if it did not
+let busy = false; // true while the server is asked: one refresh at a time, so an old answer never comes last
 
 /** True while newer data than the table shows is held back. */
 const waiting = () => Boolean(shown) && shown.data !== state.data;
@@ -75,6 +76,8 @@ function drawStatus() {
 
 /** Asks the server again. New data is drawn; if the server cannot be reached the page keeps what it shows. */
 async function refresh() {
+    if (busy) return;
+    busy = true;
     askedAt = performance.now();
     try {
         const next = await load(state);
@@ -89,6 +92,7 @@ async function refresh() {
     } catch (error) {
         failed = error.message;
     }
+    busy = false;
     drawStatus();
 }
 

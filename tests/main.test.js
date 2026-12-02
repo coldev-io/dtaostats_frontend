@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SORT } from "../site/js/columns.js";
 import { utcDate } from "../site/js/format.js";
-import { join, readJson } from "../site/js/load.js";
+import { TIMEOUT_MS, join, readJson } from "../site/js/load.js";
 import { STALE_SECONDS } from "../site/js/status.js";
 import { highlighted, order, sortOf, summary } from "../site/js/table.js";
 import { ORIGIN, open } from "./page.js";
@@ -26,12 +26,14 @@ const FIRST = data(JSON_TEXT);
 /**
  * The page's server with a JSON in its data folder and no CSV. It answers as nginx does: with its clock, the
  * source and a tag, and with a 304 when the page names the tag it has. Setting `down` makes it unreachable;
- * `cache` is its word on the copy it serves, which nginx gives for a live source only.
+ * `cache` is its word on the copy it serves, which nginx gives for a live source only. A promise in `held`
+ * keeps its answers back until the promise is kept.
  */
 function server() {
     const it = { text: JSON_TEXT, now: (Math.ceil(FIRST.time) + 5) * 1000, down: "", cache: "", requests: [] };
     it.answer = async (name, options) => {
         it.requests.push(name);
+        await it.held;
         if (it.down) throw new TypeError(it.down);
         const headers = { "Date": new Date(it.now).toUTCString(), "X-Data-Source": "folder", "X-Cache-Status": it.cache };
         if (name !== "dtaostats.json") return new Response("", { status: 404, headers });
@@ -134,6 +136,40 @@ test("the page asks its server once a minute, not while its tab is hidden, and a
     page.clock.ms += PERIOD / 3;
     page.document.fire("visibilitychange");
     assert.equal(files.requests.length, asked + 2);
+});
+
+test("the page asks one round at a time, and its time limit for an answer fits the server's and the minute", async () => {
+    const files = server();
+    const page = await open("/", files.answer);
+    let release;
+    files.held = new Promise((resolve) => {
+        release = resolve;
+    });
+    files.text = later(10);
+    page.clock.ms += PERIOD;
+    page.timers[0].run();
+    const asked = files.requests.length;
+    assert.deepEqual(files.requests.slice(-2), ["dtaostats.json", "dtaostats.csv"]);
+    // the answer is still out a minute later: neither the timer nor a tab that is shown again asks once more
+    page.clock.ms += PERIOD;
+    page.timers[0].run();
+    page.document.fire("visibilitychange");
+    assert.equal(files.requests.length, asked);
+    release();
+    await page.settled();
+    assert.equal(page.byId("date").textContent, utcDate(data(later(10)).time));
+    // with the answer in, the next minute asks again
+    files.held = undefined;
+    await minute(page);
+    assert.deepEqual(files.requests.slice(asked), ["dtaostats.json", "dtaostats.csv"]);
+
+    // The page gives up on an answer later than its server gives up on a live source (it then has the last copy
+    // or the sample to send), and before the next round is due.
+    const waits = [...read("../nginx/site.conf.template").matchAll(/^\s*(\w+_timeout) (\d+)s;/gm)];
+    const names = waits.map((match) => match[1]);
+    for (const name of ["resolver_timeout", "proxy_connect_timeout", "proxy_read_timeout"]) assert.ok(names.includes(name), name);
+    assert.ok(TIMEOUT_MS / 1000 > waits.reduce((sum, match) => sum + Number(match[2]), 0));
+    assert.ok(TIMEOUT_MS < PERIOD);
 });
 
 test("new data is drawn without moving the keyboard off its link, and it waits while text on the page is selected", async () => {

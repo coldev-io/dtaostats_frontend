@@ -24,6 +24,12 @@ const SAME_RUN = [
     "tao_locked", "tao_dereg_excess", "liq_price", "root_prop",
 ];
 
+/**
+ * How long the page waits for an answer of its server. Longer than the server waits for a live source before it
+ * falls back, and shorter than the time between two refreshes.
+ */
+export const TIMEOUT_MS = 20_000;
+
 /** CSV text to rows of strings. Quoted fields are read too: today's file has none, a subnet name may need them. */
 function csvRows(text) {
     const rows = [[""]];
@@ -115,9 +121,14 @@ export function join(json, csv) {
 /**
  * One data file from the page's own server; `last` is what the previous call gave for it. A file the server does
  * not have (404) is simply missing. One it refuses or fails on is missing too, and `failed` says why.
+ * A request that has no answer after `limit` ms is given up on.
  */
-async function get(name, last, fetchFile) {
-    const response = await fetchFile(name, { cache: "no-store", headers: last?.etag ? { "If-None-Match": last.etag } : {} });
+async function get(name, last, fetchFile, limit) {
+    const response = await fetchFile(name, {
+        cache: "no-store",
+        headers: last?.etag ? { "If-None-Match": last.etag } : {},
+        signal: AbortSignal.timeout?.(limit), // a browser without it waits as long as it likes, as before
+    });
     const answer = {
         seen: Date.parse(response.headers.get("Date")) || Date.now(),
         cache: response.headers.get("X-Cache-Status") ?? "",
@@ -155,13 +166,16 @@ function parse(file, read, name, problems) {
  *   problems  what the reader should know, in words
  * `data` is the same object as before when the server has nothing new.
  * One usable file is enough: the other one's trouble goes into `problems`.
- * Throws when the server cannot be reached or no file is usable; the caller keeps what it shows.
+ * Throws when the server cannot be reached, does not answer within `limit` ms, or no file is usable; the caller
+ * keeps what it shows.
  */
-export async function load(last = {}, fetchFile = fetch) {
+export async function load(last = {}, fetchFile = fetch, limit = TIMEOUT_MS) {
     const [json, csv] = await Promise.all([
-        get("dtaostats.json", last.json, fetchFile),
-        get("dtaostats.csv", last.csv, fetchFile),
-    ]);
+        get("dtaostats.json", last.json, fetchFile, limit),
+        get("dtaostats.csv", last.csv, fetchFile, limit),
+    ]).catch((error) => {
+        throw error.name === "TimeoutError" ? new Error(`no answer in ${limit / 1000} s`) : error;
+    });
     const state = { ...last, json, csv, now: Math.max(json.seen, csv.seen), held: false };
     state.file = last.file && last.file === last.csv ? csv : json;
     if (last.data && !last.held && unchanged(json, last.json) && unchanged(csv, last.csv)) return state;

@@ -330,3 +330,22 @@ test("load throws when the server cannot be reached or has no usable file, so th
     const broken = server({ "dtaostats.json": { body: "<html>", etag: '"j2"' }, "dtaostats.csv": { body: "<html>", etag: '"c2"' } });
     await assert.rejects(load({}, broken), /^Error: dtaostats\.json unreadable: .+; dtaostats\.csv unreadable: .+$/);
 });
+
+// The test's own limit catches a request that waits longer than the limit load() was given.
+test("a server that does not answer is given up on at the time limit, and the reason is said", { timeout: 5000 }, async () => {
+    // a request that ends only when its time limit does; one without a limit ends at once, with another reason
+    const silent = (name, options) => new Promise((resolve, reject) => {
+        if (!options.signal) reject(new Error(`${name} is asked for with no time limit`));
+        else options.signal.addEventListener("abort", () => reject(options.signal.reason));
+    });
+    const LIMIT_MS = 20;
+    const reason = { message: `no answer in ${LIMIT_MS / 1000} s` };
+    await assert.rejects(load({}, silent, LIMIT_MS), reason);
+    // one file that comes does not help: the round is over when the limit is, for either file
+    for (const quiet of Object.keys(PAIR)) {
+        const half = (name, options) => (name === quiet ? silent(name, options) : server(PAIR)(name, options));
+        await assert.rejects(load({}, half, LIMIT_MS), reason);
+    }
+    // a failure of another kind keeps its own words
+    await assert.rejects(load({}, async () => { throw new TypeError("fetch failed"); }, LIMIT_MS), { message: "fetch failed" });
+});
