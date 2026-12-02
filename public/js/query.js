@@ -109,7 +109,7 @@ export function sortRows(rows, key, dir) {
 /** Read view state from location.search (falls back to the legacy page name). */
 export function decodeState(search, legacy = null) {
   const p = new URLSearchParams(search);
-  const state = { sort: null, q: p.get('q') || '', hide: null, view: p.get('view') === 'text' ? 'text' : 'table' };
+  const state = { sort: null, q: p.get('q') || '', hide: null, view: p.get('view') === 'table' ? 'table' : 'text' };
   const key = p.get('sort');
   if (key) state.sort = { key, dir: p.get('dir') === 'desc' ? 'desc' : 'asc' };
   else if (legacy) state.sort = legacy;
@@ -126,7 +126,7 @@ export function encodeState({ sort, q, hide, view }, defaults) {
   }
   if (q) p.set('q', q);
   if (hide && hide.join(',') !== (defaults.hide || []).join(',')) p.set('hide', hide.join(','));
-  if (view === 'text') p.set('view', 'text');
+  if (view === 'table') p.set('view', 'table');
   const s = p.toString();
   return s ? `?${s}` : '';
 }

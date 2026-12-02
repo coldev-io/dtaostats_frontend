@@ -62,9 +62,10 @@ test('URL state round-trips and omits defaults', () => {
   assert.equal(encodeState({ sort: defaults.sort, q: '', hide: [] }, defaults), '');
   const s = encodeState({ sort: { key: 'tao_in', dir: 'asc' }, q: 'apy>100 !immune', hide: ['TH', 'phi'] }, defaults);
   assert.equal(s, '?sort=tao_in&dir=asc&q=apy%3E100+%21immune&hide=TH%2Cphi');
-  assert.deepEqual(decodeState(s), { sort: { key: 'tao_in', dir: 'asc' }, q: 'apy>100 !immune', hide: ['TH', 'phi'], view: 'table' });
-  assert.equal(encodeState({ sort: defaults.sort, q: '', hide: [], view: 'text' }, defaults), '?view=text');
-  assert.equal(decodeState('?view=text').view, 'text');
+  assert.deepEqual(decodeState(s), { sort: { key: 'tao_in', dir: 'asc' }, q: 'apy>100 !immune', hide: ['TH', 'phi'], view: 'text' });
+  assert.equal(encodeState({ sort: defaults.sort, q: '', hide: [], view: 'table' }, defaults), '?view=table');
+  assert.equal(decodeState('?view=table').view, 'table');
+  assert.equal(decodeState('?view=text').view, 'text'); // the default; old links still work
   assert.deepEqual(decodeState('', { key: 'price', dir: 'asc' }).sort, { key: 'price', dir: 'asc' });
 });
 
