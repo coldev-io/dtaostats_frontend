@@ -1,0 +1,187 @@
+/* dtaostats: the original dtaostats.io terminal look, plus sticky header,
+   sticky subnet column, filter prompt and row details. */
+
+:root {
+	--bg: black;
+	--fg: #0d0;
+	--link: #0f0;
+	--prompt: #ddd;
+	--band: #333;
+	--hover: #0f0;
+	--dim: #4a4;
+	--problem: red;
+	scrollbar-color: #0a0 var(--bg);
+	accent-color: var(--link);
+}
+
+html {
+	background: var(--bg);
+	padding: 0;
+	margin: 0;
+}
+body {
+	font-family: Courier, "Courier New", monospace;
+	font-size: 9.5pt;
+	white-space: pre;
+	color: var(--fg);
+	padding: 1em;
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+::selection {
+	background: var(--link);
+	color: var(--bg);
+}
+
+a[title] {
+	text-decoration: underline;
+	color: var(--link);
+	font-weight: bold;
+}
+a {
+	color: var(--link);
+	text-underline-offset: 2px;
+}
+a:focus-visible, input:focus-visible {
+	outline: 1px solid var(--link);
+	outline-offset: 1px;
+}
+span {
+	color: var(--prompt);
+}
+u {
+	text-decoration: none;
+}
+
+/* rows: inline blocks, zebra bands of five, inverse video on hover and target */
+i {
+	font-style: normal;
+	display: inline-block;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+i.row {
+	background: var(--bg);
+}
+i.row:nth-child(10n+1 of i.row),
+i.row:nth-child(10n+2 of i.row),
+i.row:nth-child(10n+3 of i.row),
+i.row:nth-child(10n+4 of i.row),
+i.row:nth-child(10n+5 of i.row) {
+	background: var(--band);
+}
+i > a {
+	font-style: normal;
+	color: var(--link);
+	text-decoration: none;
+}
+i.row:hover, i.row:hover *, i.row:target, i.row:target > a {
+	color: var(--bg);
+	background: var(--hover) !important;
+}
+.problem, .problem * {
+	color: var(--problem) !important;
+}
+
+/* header line stays visible while scrolling; the active sort is inverse video */
+#thead {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--bg);
+	padding: 0.1em 0;
+}
+#thead a.sorted {
+	color: var(--bg);
+	background: var(--link);
+	text-decoration: none;
+}
+
+/* the subnet number stays visible while scrolling sideways */
+.sn, #thead > a:first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	background: inherit;
+}
+
+/* `| grep` prompt */
+#filter {
+	font: inherit;
+	color: var(--link);
+	background: transparent;
+	border: 0;
+	padding: 0;
+	width: 24ch;
+	caret-color: var(--link);
+}
+#filter::placeholder {
+	color: var(--dim);
+}
+#filter::-webkit-search-cancel-button {
+	display: none;
+}
+.hint {
+	color: var(--dim);
+}
+
+/* all fields of one subnet, under its row */
+i.details {
+	color: var(--fg);
+	background: #111;
+	padding: 0.4em 0;
+	cursor: auto;
+}
+i.details a {
+	color: var(--link);
+}
+
+.disclaimer {
+	width: 100%;
+	white-space: pre-line;
+	cursor: auto;
+}
+
+/* block cursor of the prompt */
+.cursor {
+	background: var(--fg);
+	animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+	50% { background: transparent; }
+}
+
+/* new data arrived: the date line flashes once */
+#clock.fresh {
+	animation: fresh 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes fresh {
+	from { background: var(--link); color: var(--bg); }
+	to { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cursor, #clock.fresh {
+		animation: none;
+	}
+}
+
+@media (max-width: 700px) {
+	body {
+		font-size: 8.5pt;
+		padding: 0.5em;
+	}
+	.hint {
+		display: none;
+	}
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

@@ -1,0 +1,22 @@
+# docker compose up -d   ->   http://localhost:8080
+services:
+  web:
+    image: nginx:1.28-alpine
+    ports:
+      - "${DTAOSTATS_PORT:-8080}:80"
+    environment:
+      # Where dtaostats.json / dtaostats.csv come from when ./data has none.
+      DTAOSTATS_UPSTREAM: ${DTAOSTATS_UPSTREAM:-https://dtaostats.io}
+      # Seconds between browser refreshes of the data.
+      DTAOSTATS_REFRESH_SECONDS: ${DTAOSTATS_REFRESH_SECONDS:-60}
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # Point this at the backend's output directory to serve its files instead.
+      - ${DTAOSTATS_DATA_DIR:-./data}:/data:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped

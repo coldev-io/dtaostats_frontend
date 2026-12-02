@@ -1,0 +1,9 @@
+{
+  "name": "dtaostats-frontend",
+  "private": true,
+  "type": "module",
+  "description": "No runtime or dev dependencies: tests use the Node.js built-in test runner.",
+  "scripts": {
+    "test": "node --test"
+  }
+}
