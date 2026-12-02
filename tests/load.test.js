@@ -186,7 +186,7 @@ test("a backend's groups are read under the page's names, and a group that is mi
     const entry = {
         price: 0.5,
         observed: {
-            moving_price: 0.25, registered_at: 1000, alpha_protocol: 3,
+            moving_price: 0.25, registered_at: 1000, alpha_protocol: 3, eq_price: 0.125,
             yield_per_day: 0.1, yield_per_week: 0.7, yield_per_4week: 2.8, yield_per_year: 36.5,
         },
         sim: {
@@ -202,7 +202,7 @@ test("a backend's groups are read under the page's names, and a group that is mi
     const data = readJson(JSON.stringify({ block: 1, dereg_next: 7, sn7: entry }));
     const [s] = data.subnets;
     assert.deepEqual(Object.fromEntries(Object.keys(GROUPED).map((name) => [name, s[name]])), {
-        moving_price: 0.25, registered_at: 1000, alpha_protocol: 3,
+        moving_price: 0.25, registered_at: 1000, alpha_protocol: 3, eq_price: 0.125,
         yield_per_day: 0.1, yield_per_week: 0.7, yield_per_4week: 2.8, yield_per_year: 36.5,
         price_drop_one_day: 22, price_drop_one_week: 24, price_drop_four_weeks: 26, net_yield_per_4week: 27,
     });

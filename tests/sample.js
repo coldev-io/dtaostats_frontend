@@ -26,6 +26,7 @@ export function backendJson() {
             moving_price: Number(page.get(s.netuid).m_price) / 1000,
             registered_at: s.registered_at,
             alpha_protocol: s.alpha_protocol,
+            eq_price: s.eq_price,
             yield_per_day: s.yield_per_day,
             yield_per_week: s.yield_per_week,
             yield_per_4week: s.yield_per_4week,

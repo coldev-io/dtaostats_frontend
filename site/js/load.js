@@ -25,6 +25,7 @@ export const GROUPED = {
     moving_price: "observed.moving_price",
     registered_at: "observed.registered_at",
     alpha_protocol: "observed.alpha_protocol",
+    eq_price: "observed.eq_price",
     yield_per_day: "observed.yield_per_day",
     yield_per_week: "observed.yield_per_week",
     yield_per_4week: "observed.yield_per_4week",
