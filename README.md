@@ -12,13 +12,16 @@ static pages could not do:
 - sticky header and subnet column, phone-sized layout
 - auto-refresh (pauses in background tabs), stale-data warning, changed values flash
 - pin subnets you watch (click a row), choose columns, export the view as CSV
+- a `[t]ext` view that prints the original fixed-width lines, character for character
 - fields the frontend does not know yet are offered as extra columns in the
   column picker, so a newer backend's output shows up without a frontend change
 
 No build step and no npm packages: plain HTML, CSS and JavaScript modules,
 served by the official nginx image.
 
-![screenshot](docs/screenshot.png)
+![screenshot: the classic view, fed by the Python backend](docs/screenshot.png)
+
+![screenshot: the same data in the text view, ?view=text](docs/text-view.png)
 
 ## Install and run
 
@@ -26,32 +29,30 @@ served by the official nginx image.
 docker compose up -d
 ```
 
-Open http://localhost:8080. By default the data files are fetched from
-https://dtaostats.io through nginx (the browser cannot fetch them directly, the
-site sends no CORS headers), cached for 20 s and shared by all visitors.
+Open http://localhost:8080. Out of the box this is a demo: with no local data
+files, nginx fetches them from https://dtaostats.io (the browser cannot,
+since the site sends no CORS headers), caches them for 20 s and shares them
+with all visitors.
 
-To serve your own backend's output, write `dtaostats.json` and/or
-`dtaostats.csv` into `./data/`: a file there takes precedence over the upstream
-one, no restart needed.
-
-### Running the full stack
-
-With a checkout of the Python backend (`dtaostats_python`) next to this one,
-which writes `out/dtaostats.json` and `out/dtaostats.csv`:
+To show your own backend's numbers, put `dtaostats.json` and/or
+`dtaostats.csv` in `./data/`, or point `DTAOSTATS_DATA_DIR` at the directory
+your backend writes to. A local file wins over the upstream and needs no
+restart. With the Python backend (`dtaostats_python`) checked out next to
+this repository:
 
 ```sh
-(cd ../dtaostats_python && docker compose up -d)
+(cd ../dtaostats_python && docker compose up -d)    # writes out/dtaostats.{json,csv}
 DTAOSTATS_DATA_DIR=../dtaostats_python/out docker compose up -d
 ```
 
-The page then shows the backend's numbers, including `m.price`, the dereg
-order and its summary totals. Any directory that receives `dtaostats.json` /
-`dtaostats.csv` works the same way (e.g. the output of `dtaostats_native`).
+The page then shows the backend's `m.price`, the dereg order and its summary
+totals, as in the screenshot.
 
-Without Docker, any static file server works:
+Without Docker, any static file server works. Use your backend's files, the
+test fixtures, or a sample copy:
 
 ```sh
-cp /path/to/dtaostats.json /path/to/dtaostats.csv public/
+curl -o public/dtaostats.json https://dtaostats.io/dtaostats.json   # or: cp tests/fixtures/dtaostats.* public/
 python3 -m http.server -d public 8080
 ```
 
@@ -63,8 +64,8 @@ Set these in the environment or in a `.env` file next to `docker-compose.yml`
 | variable | default | meaning |
 | --- | --- | --- |
 | `DTAOSTATS_PORT` | `8080` | host port |
-| `DTAOSTATS_UPSTREAM` | `https://dtaostats.io` | base URL of `dtaostats.json` / `.csv` when `./data` has no copy (no trailing slash) |
 | `DTAOSTATS_DATA_DIR` | `./data` | local directory with the data files |
+| `DTAOSTATS_UPSTREAM` | `https://dtaostats.io` | base URL of `dtaostats.json` / `.csv` when the data directory has no copy (no trailing slash) |
 | `DTAOSTATS_CACHE_SECONDS` | `20` | how long nginx reuses an upstream response for all visitors |
 | `DTAOSTATS_REFRESH_SECONDS` | `60` | browser auto-refresh interval, `0` = off |
 | `DTAOSTATS_STALE_SECONDS` | `600` | data older than this is flagged in red |
@@ -73,64 +74,24 @@ Set these in the environment or in a `.env` file next to `docker-compose.yml`
 The browser reads its settings from `/config.json`, which nginx generates from
 these variables. Defaults and the remaining options (data source URLs, default
 sort, fallback rules for the dereg column, chart URL, prompt host) are in
-[`public/js/config.js`](public/js/config.js); every key there can be set in
-`config.json`. Unknown keys and keys of the wrong type are ignored, with a
-console warning.
+[`public/js/config.js`](public/js/config.js). Every key there can be set in
+`config.json`. Unknown keys and wrong types are ignored with a console warning.
 
 ## Using the page
 
 | action | how |
 | --- | --- |
 | sort | click a header (ascending), click again (descending) |
-| filter | type after `\| grep` or press `/`; terms are AND-ed, `!` negates |
+| filter | type after `\| grep` or press `/`; terms are AND-ed, `!` negates. The grammar is in the page's `[?] help` |
 | pin a subnet | click its row (or `*` with focus in the row); pins stay in this browser; filter `pinned` shows only them |
 | columns | `[c]olumns`: presets *classic* (the original page, the default), *compact* (default on phones), *all* (adds age, underwater and every field the frontend has no column for) |
+| text view | `[t]ext`: the original's fixed-width lines; filter, sort and pins still apply |
 | export | `[e]xport csv`: the rows and columns shown, full precision |
-| keys | `/` filter, `Esc` clear, `r` refresh, `p` pause, `c` columns, `e` export, `*` pin, `?` help |
-
-Filter terms:
-
-```
-93   1,3,5   10-20          subnet numbers and ranges
-apy>100   tao_in<=500       compare a column in the units shown (prices in mτ/α, kα in thousands)
-τin>1000  kαheld>500        a column is named by id, header label or data field name
-underwater dereg immune young skull pinned     flags
-```
 
 Every view is a permalink: `/?sort=tao_in&dir=desc&q=apy%3E100&hide=TH,phi`.
-
-## Data
-
-The page reads every source in `sources` (default: `dtaostats.json`, then
-`dtaostats.csv`) and merges them per subnet; earlier sources win on conflicts.
-The JSON has the block number and time, the CSV adds the remaining columns of
-the original page. If one file is missing the other is used alone; if the two
-come from different snapshots the CSV extras are left out (with a console
-warning) rather than mixing two blocks in one row. Columns that need a field
-the data does not have are hidden; some are derived instead (equilibrium price,
-ratios, burn breakdown).
-
-For a backend author, the frontend understands:
-
-- per subnet: the fields of today's `dtaostats.json` and `dtaostats.csv`
-  (also under their unit-less JSON names such as `yield_per_day`), plus
-  `moving_price` (enables `m.price`) and the dereg fields `dereg_rank`,
-  `immune`, `immune_days_left`, `dereg_unfavorable` (💀), `takeover_possible`
-  (`+`), `age_days`. Without them the dereg markers are inferred from
-  `registered_at` with rules read off dtaostats.io;
-- any other per-subnet field: offered as a generic column in the column
-  picker (numbers get one precision per column, booleans show `yes`);
-- top-level totals, printed in the original's wording on the summary line:
-  `emission_per_block`, `root_selling_per_block`, `burned_per_block`,
-  `locked_increase_per_block`, then `chain_buy_per_block`,
-  `tao_injected_per_block`, `alpha_burned_total`, `dereg_next`; any other
-  top-level scalar is appended as `key value`;
-- the layouts `{"sn1": {...}}`, `{"subnets": [{"netuid": 1, ...}]}` and
-  `{"subnets": {"sn1": {...}}}`.
-
-Schema drift is reported once in the browser console (`dtaostats:` prefix):
-missing columns, new fields, non-numeric values in numeric columns, a source
-that fails or recovers.
+Schema drift (missing columns, new fields, bad values, a failing source) is
+reported once in the browser console with a `dtaostats:` prefix. What the page
+reads from the data files is described in [DESIGN.md](DESIGN.md#data-contract).
 
 ## Tests
 
@@ -139,29 +100,28 @@ docker compose run --rm test        # or, with Node >= 22: node --test 'tests/*.
 ```
 
 The tests cover parsing, merging, formatting, derivations, filtering, sorting,
-URL state and HTML escaping. The column tests compare the output with the rows
-dtaostats.io printed for the same snapshot (fixtures in `tests/fixtures/`).
+URL state and HTML escaping. The fidelity tests compare the table cells and the
+text view with what dtaostats.io printed for the same snapshot
+(`tests/fixtures/`). The text view must match byte for byte.
 
 ## Layout
 
 ```
 docker-compose.yml           nginx (web) + node (tests, profile "test")
-nginx/default.conf.template  site config: static files, data proxy + cache, /config.json
-public/
-  index.html, style.css      page and terminal styling
-  js/main.js                 wiring: loading loop, state, events
-  js/config.js               defaults, config.json merge
-  js/data.js                 fetch, JSON/CSV parsing, merging
-  js/columns.js              column registry (labels, tooltips, formats)
-  js/derive.js               values computed from other fields (dereg markers, equilibrium)
-  js/query.js                filter language, sorting, URL state
-  js/view.js                 HTML builders
-  js/format.js, js/log.js    number/date formatting, de-duplicated console logging
+nginx/default.conf.template  static files, data proxy + cache, /config.json
+public/index.html, style.css page and terminal styling
+public/js/
+  main.js                    page state and rendering
+  refresher.js, state.js     refresh loop with backoff; URL state, presets, pins
+  events.js, schema.js       DOM event wiring; console reports on the data's shape
+  config.js, data.js         defaults and config.json; fetch, parse, merge
+  columns.js, derive.js      column registry; values computed from other fields
+  query.js, view.js          filter language and sorting; table HTML
+  textview.js                the original's fixed-width lines
+  format.js, log.js          number/date formatting, de-duplicated console logging
 tests/                       node:test unit tests and fixtures
 data/                        optional local dtaostats.json / .csv (git-ignored)
 ```
-
-Design notes: [DESIGN.md](DESIGN.md).
 
 ## License
 
