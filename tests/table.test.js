@@ -143,6 +143,14 @@ test("a value that is not a number draws an empty cell, whatever it holds", () =
     const odd = texts({ ...usual, alpha_ratio: 0, alpha_protocol: Infinity }); // 1.00:Infinity and /Infinity
     const emptied = texts(usual).flatMap((text, i) => (text === odd[i] ? [] : [[over[i], odd[i]]]));
     assert.deepEqual(emptied, [["/prot", ""], ["αin:αheld", ""]]);
+
+    // A JSON number sent as text is no number: its cell is empty, and so is every cell that is computed from it.
+    // The mark of the row, under the header without a name, is the one cell that may show another text: the
+    // skull cannot be told without the amount, and the row keeps the mark of its age.
+    const texted = texts({ ...usual, tao_in: String(usual.tao_in) });
+    const blanked = texts(usual).flatMap((text, i) => (text === texted[i] ? [] : [[over[i], texted[i]]]));
+    assert.ok(blanked.some(([name, text]) => name === "τ in" && text === ""), JSON.stringify(blanked));
+    assert.ok(blanked.every(([name, text]) => text === "" || (name === "" && text !== "💀")), JSON.stringify(blanked));
 });
 
 test("every script of the site parses", () => {

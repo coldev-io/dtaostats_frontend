@@ -136,6 +136,14 @@ test("a value that is no number in both files, as Python writes NaN, does not ma
         assert.equal(data.inputs, "json + csv", jsonWord);
         assert.equal(data.left, "");
     }
+    // a JSON number sent as text is no number either: the pair stays one run, and the value stays the text it is
+    const csv = readCsv(CSV_TEXT);
+    const sent = String(csv.subnets.find((s) => s.netuid === netuid).liq_price * 2);
+    assert.ok(Number(sent) > 0, "as a number it would differ from the CSV's");
+    const data = join(readJson(JSON_TEXT.replace(inJson, `$1"${sent}"`)), csv);
+    assert.equal(data.subnets.find((s) => s.netuid === netuid).liq_price, sent);
+    assert.equal(data.inputs, "json + csv");
+    assert.equal(data.left, "");
 });
 
 test("a key of the file named like the page's own list of subnets does not replace the list", () => {

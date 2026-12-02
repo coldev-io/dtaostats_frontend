@@ -79,8 +79,8 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
 
 ### Assumptions
 
-- The files have the fields and meanings of dtaostats.io's files of 2026-12-02. An unknown field is ignored, a
-  missing one gives empty cells.
+- The files have the fields and meanings of dtaostats.io's files of 2026-12-02. An unknown field is ignored; a
+  missing one, or a JSON number sent as text, gives empty cells.
 - The page shows the file's forecasts and computes none. The sell scenario of each, in the site's tooltip words:
 
   | columns | sell scenario |
