@@ -231,8 +231,21 @@ test("a key typed anywhere goes to the last prompt, the table follows what the p
     }
     key("7");
     assert.ok(page.document.activeElement === filter, "the prompt has the keyboard"); // the browser then writes the key into it
-    filter.value = "72 64";
-    filter.fire("input");
+    const type = (text) => {
+        filter.value = text;
+        filter.fire("input");
+    };
+    // the data has no names, so a letter can fit nothing and is left out: the table stays
+    const nomatch = page.byId("nomatch");
+    type("s");
+    assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
+    assert.deepEqual([nomatch.hidden, nomatch.textContent], [true, ""]);
+    // a number that no subnet has leaves no row, and one line in the table's place says so
+    type(" 99999 ");
+    assert.deepEqual(ids(page), []);
+    assert.deepEqual([nomatch.hidden, nomatch.textContent], [false, 'no subnet fits "99999": Esc shows all rows']);
+    type("72 64");
+    assert.deepEqual([nomatch.hidden, nomatch.textContent], [true, ""]);
     assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT).filter((s) => [64, 72].includes(s.netuid))));
     assert.equal(ids(page).length, 2);
 
@@ -245,6 +258,15 @@ test("a key typed anywhere goes to the last prompt, the table follows what the p
     key("Escape");
     assert.equal(filter.value, "");
     assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
+
+    // a page with no rows of its own does not blame the filter: an m.price page while every subnet is immune
+    const young = server();
+    const doc = JSON.parse(JSON_TEXT);
+    const born = ([key, value]) => [key, key.startsWith("sn") ? { ...value, registered_at: doc.block } : value];
+    young.text = JSON.stringify(Object.fromEntries(Object.entries(doc).map(born)));
+    const queue = await open("/mpriced.html", young.answer);
+    assert.equal(queue.rows().length, 0);
+    assert.ok(queue.byId("nomatch").hidden);
 });
 
 test("a touch, or the keyboard reaching a link, shows the explanation in a line of its own; Esc or a touch elsewhere takes it away", async () => {

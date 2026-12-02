@@ -49,15 +49,18 @@ export function highlighted(rows, sort, data) {
 
 /**
  * The rows a filter text keeps: those that fit any of its words. A number ("72" or "sn72") fits the subnet with
- * that number; any other word fits the subnets whose name holds it. An empty text keeps every row.
+ * that number; any other word fits the subnets whose name holds it. While no row has a name, such a word can fit
+ * nothing and is left out, so that typing a letter does not empty the table. A text without a word that counts
+ * keeps every row.
  */
 export function filtered(rows, text) {
-    const words = text.toLowerCase().split(/[\s,]+/).filter(Boolean);
+    const named = rows.some((s) => s.name);
+    const number = (word) => /^(?:sn)?(\d+)$/.exec(word)?.[1];
+    const words = text.toLowerCase().split(/[\s,]+/).filter((word) => word && (named || number(word)));
     if (words.length === 0) return rows;
-    return rows.filter((s) => words.some((word) => {
-        const number = /^(?:sn)?(\d+)$/.exec(word)?.[1];
-        return number ? s.netuid === Number(number) : String(s.name ?? "").toLowerCase().includes(word);
-    }));
+    return rows.filter((s) => words.some((word) =>
+        number(word) ? s.netuid === Number(number(word)) : String(s.name ?? "").toLowerCase().includes(word),
+    ));
 }
 
 /** The line under the table. The files give the pool totals; the block number needs the JSON. */

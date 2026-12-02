@@ -14,6 +14,7 @@ const page = {
     status: document.getElementById("status"),
     head: document.querySelector("#subnets thead tr"),
     body: document.querySelector("#subnets tbody"),
+    nomatch: document.getElementById("nomatch"),
     summary: document.getElementById("summary"),
     filter: document.getElementById("filter"),
     tip: document.getElementById("tip"),
@@ -26,6 +27,11 @@ let failed = ""; // why the last refresh did not work, if it did not
 
 /** True while newer data than the table shows is held back. */
 const waiting = () => Boolean(shown) && shown.data !== state.data;
+
+/** Writes a line that a screen reader reads out at each write: only when its text changes. */
+function say(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+}
 
 /** A way to put the keyboard back on the table link that holds it now, once the table is redrawn. */
 function focusedLink() {
@@ -43,11 +49,15 @@ function draw() {
     const { data } = state;
     const sort = sortOf(location.pathname);
     const rows = order(data, sort);
+    const kept = filtered(rows, page.filter.value);
     const refocus = focusedLink();
     drawHead(page.head, sort);
     // the marks are those of the whole page, so a row looks the same with and without a filter
-    drawRows(page.body, filtered(rows, page.filter.value), data, highlighted(rows, sort, data), location.hash.slice(1));
+    drawRows(page.body, kept, data, highlighted(rows, sort, data), location.hash.slice(1));
     refocus?.();
+    // a filter that fits no row says so in the table's place
+    page.nomatch.hidden = kept.length > 0 || rows.length === 0;
+    say(page.nomatch, page.nomatch.hidden ? "" : `no subnet fits "${page.filter.value.trim()}": Esc shows all rows`);
     page.date.textContent = Number.isFinite(data.time) ? utcDate(data.time) : "";
     page.date.title = origin(state);
     page.summary.textContent = summary(data);
@@ -60,8 +70,7 @@ function draw() {
  */
 function drawStatus() {
     const now = state ? state.now + performance.now() - readAt : Date.now();
-    const text = warnings(shown, failed, now, waiting()).map((phrase, i) => (i ? "; " : "  ") + phrase).join("");
-    if (page.status.textContent !== text) page.status.textContent = text; // a screen reader reads out each write
+    say(page.status, warnings(shown, failed, now, waiting()).map((phrase, i) => (i ? "; " : "  ") + phrase).join(""));
 }
 
 /** Asks the server again. New data is drawn; if the server cannot be reached the page keeps what it shows. */

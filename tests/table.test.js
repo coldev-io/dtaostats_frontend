@@ -105,7 +105,12 @@ test("the filter keeps the rows that fit any word: a number its subnet, any othe
     assert.deepEqual(kept("SN72"), [72]);
     assert.deepEqual(kept("1, 19 64"), rows.map((s) => s.netuid).filter((netuid) => [1, 19, 64].includes(netuid)));
     assert.deepEqual(kept("99999"), []);
-    assert.deepEqual(kept("apex"), []); // today's files carry no names
+    // today's files carry no names: there a word that is not a number can fit nothing, and is left out
+    assert.ok(rows.every((s) => s.name === undefined));
+    for (const text of ["s", "sn", "apex", "72.", "#72", "72-74"]) assert.equal(filtered(rows, text), rows, text);
+    assert.deepEqual(kept("apex 72"), [72]);
+    assert.deepEqual(kept("apex 99999"), []);
+    // with names, such a word counts: it keeps the rows whose name holds it, or none
     const named = [{ netuid: 1, name: "Apex" }, { netuid: 2, name: "Omron (v2)" }, { netuid: 3 }];
     assert.deepEqual(kept("APE", named), [1]);
     assert.deepEqual(kept("(v2", named), [2]); // a word is plain text, never a pattern
