@@ -54,6 +54,60 @@ function linesOf(data, sort, more = false) {
 /** The site's line of a row of the fixture: its cells, joined. */
 const siteLine = (row) => row.cells.join("");
 
+/**
+ * The cells where the site's page and ours differ because the CSV gives a value as a tie at the printed digit
+ * (6.8500 printed with one decimal): the site rounds the true value, which the CSV cannot show, and the page rounds
+ * what the CSV gives. Each by capture, page, subnet and CSV column. The check fails on any other difference, and on
+ * a cell listed here that does not differ.
+ */
+const TIES = {
+    "block-9635244": ["apyu.html", "est_yieldu.html", "miner_burnu.html", "net_yieldu.html", "price_dropu.html"]
+        .map((name) => [name, 126, "price_drop_four_weeks%"]),
+};
+
+/** The rows of a CSV as the file gives them, each value its text, by subnet number. */
+const csvRows = (text) => {
+    const [head, ...lines] = text.trim().split("\n");
+    const keys = head.split(",");
+    return new Map(lines.map((line) => line.split(",")).map((cells) => [Number(cells[0]), Object.fromEntries(keys.map((key, i) => [key, cells[i]]))]));
+};
+
+/** Whether `text`, a number as the CSV gives it, is a tie at `decimals` digits, and `a` and `b` are its two roundings. */
+function isTie(text, decimals, a, b) {
+    const m = /^(-?)(\d+)\.(\d+)$/.exec(text);
+    if (!m || m[3].length <= decimals || !/^50*$/.test(m[3].slice(decimals))) return false;
+    const near = Number(`${m[1]}${m[2]}.${m[3].slice(0, decimals) || "0"}`);
+    const far = near + (m[1] ? -1 : 1) * 10 ** -decimals;
+    const same = (x, y) => Math.abs(x - y) < 10 ** -(decimals + 3);
+    return (same(a, near) && same(b, far)) || (same(a, far) && same(b, near));
+}
+
+/**
+ * The cells where our line differs from the site's row, each with the CSV column behind it, the CSV's text and the
+ * site's. Each such cell must hold the same numbers but one, and that one must be the two roundings of a tie the
+ * CSV gives; else the check fails here.
+ */
+function tieColumns(ours, row, csv, label) {
+    const columns = [];
+    let at = 0;
+    for (const site of row.cells) {
+        const mine = ours.slice(at, at + site.length);
+        at += site.length;
+        if (mine === site) continue;
+        const numbers = (text) => text.match(/-?\d+(?:\.\d+)?/g) ?? [];
+        const [a, b] = [numbers(mine), numbers(site)];
+        const apart = a.map((x, i) => i).filter((i) => a[i] !== b[i]);
+        assert.ok(a.length === b.length && apart.length === 1 && mine.replace(a[apart[0]], "") === site.replace(b[apart[0]], ""),
+            `${label}: ours ${JSON.stringify(mine)}, the site ${JSON.stringify(site)}`);
+        const decimals = (b[apart[0]].split(".")[1] ?? "").length;
+        const found = Object.keys(csv ?? {}).filter((key) => isTie(csv[key], decimals, Number(a[apart[0]]), Number(b[apart[0]])));
+        assert.equal(found.length, 1, `${label}: ours ${JSON.stringify(mine)}, the site ${JSON.stringify(site)}, no tie of the CSV behind it`);
+        columns.push({ column: found[0], csv: csv[found[0]], site: site.trim() });
+    }
+    assert.equal(at, ours.length, label);
+    return columns;
+}
+
 test("the default page lists the subnets in today's order", () => {
     assert.deepEqual(order(PAIR, DEFAULT_SORT).map((s) => s.netuid), PAGE.rows.map((row) => row.netuid));
 });
@@ -132,9 +186,10 @@ test("a backend's JSON continues the line with the amounts per block it holds, i
 /**
  * Holds the lines of one captured block to the site's: the header line, and on each of the block's sort pages every
  * row, the order of the rows and the highlighted ones. `page` is the site's page in parts, `pair` the two files of
- * the same block. Gives the names of the sort pages it compared.
+ * the same block, `csv` the text of its CSV. Gives the names of the sort pages it compared, and the cells where a
+ * line differs from the site's because the CSV gives a tie (tieColumns), as [page, subnet, CSV column].
  */
-function linesAreTheSites(page, pair, label) {
+function linesAreTheSites(page, pair, label, csv) {
     // What no file of today carries comes from the page, as a backend's JSON will carry it: the dereg word and the
     // moving prices. The page prints three decimals of a moving price; the digits after them are in no file and
     // no page, so on the two m.price pages rows that print the same price take their order from the page.
@@ -143,23 +198,37 @@ function linesAreTheSites(page, pair, label) {
     const header = page.header.map((part) => part.text).join("");
     assert.ok(header.includes(NBSP) && [...site.values()].some((line) => line.includes(NBSP)), label); // the site's own blanks
     const names = Object.keys(page.pages);
+    const rows = new Map(page.rows.map((row) => [row.netuid, row]));
+    const ties = [];
+    const cells = [];
+    // each line is the site's, in the site's order, or differs from it only in the cells of a tie the CSV gives
+    const sameLines = (lines, order, where, record) => {
+        assert.deepEqual(lines.map((line) => line.id), order.map((netuid) => `sn${netuid}`), where);
+        lines.forEach((line, at) => {
+            if (line.text === site.get(order[at])) return;
+            for (const tie of tieColumns(line.text, rows.get(order[at]), csv.get(order[at]), `${where} sn${order[at]}`)) record?.(order[at], tie);
+        });
+    };
     for (const name of names) {
         const { head, body } = linesOf(data, sortOf(`/${name}`));
         assert.equal(head.text, header, `${label} ${name}`);
-        assert.deepEqual(body.children.map((line) => line.text), page.pages[name].order.map((netuid) => site.get(netuid)), `${label} ${name}`);
-        assert.deepEqual(body.children.map((line) => line.id), page.pages[name].order.map((netuid) => `sn${netuid}`), `${label} ${name}`);
+        sameLines(body.children, page.pages[name].order, `${label} ${name}`, (netuid, tie) => {
+            ties.push([name, netuid, tie.column]);
+            cells.push({ block: page.block, netuid, csv: tie.csv, site: tie.site });
+        });
         const lit = body.children.filter((line) => line.className === "highlight").map((line) => Number(line.id.slice(2)));
         assert.deepEqual(lit, page.pages[name].highlight, `${label} ${name}`);
     }
     // the page the rows were cut from lists them in their order
     const first = linesOf(data, sortOf(`/${page.rows_from}`));
     assert.equal(first.head.text, header, label);
-    assert.deepEqual(first.body.children.map((line) => line.text), page.rows.map(siteLine), label);
-    return names;
+    sameLines(first.body.children, page.rows.map((row) => row.netuid), label);
+    return { names, ties, cells };
 }
 
 test("the first view is the site's own page: the header line and every row, byte for byte, on every sort page of the sample's block", () => {
-    const names = linesAreTheSites(PAGE, PAIR, "the sample");
+    const { names, ties } = linesAreTheSites(PAGE, PAIR, "the sample", csvRows(read("../sample/dtaostats.csv")));
+    assert.deepEqual(ties, []);
     assert.ok(names.length > 30 && names.includes("mpriced.html") && names.includes("priceu.html"));
     assert.equal(PAGE.rows_from, "index.html"); // the default page is the site's index
 });
@@ -167,13 +236,19 @@ test("the first view is the site's own page: the header line and every row, byte
 test("at other blocks too, every line of every page the site served is the site's byte for byte, from the two files of the same block", () => {
     assert.ok(BLOCKS.length > 0);
     const seen = new Set();
+    const tied = [];
     for (const { name, page, pair } of BLOCKS) {
         assert.equal(name, `block-${page.block}`);
         assert.equal(pair.block, page.block, name);
         assert.notEqual(page.block, PAGE.block, name);
         assert.equal(pair.subnets.length, page.rows.length, name);
-        for (const sorted of linesAreTheSites(page, pair, name)) seen.add(sorted);
+        const { names, ties, cells } = linesAreTheSites(page, pair, name, csvRows(read(`./fixtures/${name}/dtaostats.csv`)));
+        for (const sorted of names) seen.add(sorted);
+        // the cells of a tie are the ones listed, no more and no fewer
+        assert.deepEqual(ties, TIES[name] ?? [], `${name}: the cells of a tie the CSV gives`);
+        tied.push(...cells);
     }
+    assert.ok(Object.keys(TIES).every((name) => BLOCKS.some((block) => block.name === name)));
     // with the sample's, these are all the sort pages the site serves (both directions of every link of its header,
     // but those it answered with 404 in a capture), but for those the README names as not checked, with their count
     for (const name of Object.keys(PAGE.pages)) seen.add(name);
@@ -191,6 +266,27 @@ test("at other blocks too, every line of every page the site served is the site'
     const unchecked = names(named?.[3]);
     if (named) assert.deepEqual([Number(named[1]), Number(named[2])], [unchecked.length, linked.length - gone.length]);
     assert.deepEqual(linked.filter((name) => !seen.has(name) && !gone.includes(name)).sort(), unchecked);
+    // only with every page checked does the README speak of every line, with the count of the pages the site serves
+    const every = /\bevery line of the (\d+) pages the site serves\b/.exec(readme);
+    assert.equal(every && Number(every[1]), unchecked.length ? null : linked.length - gone.length);
+    // the README names each cell of a tie once: its subnet and block, the CSV's text and the site's
+    const once = [...new Set(tied.map((cell) => JSON.stringify(cell)))].map((cell) => JSON.parse(cell));
+    const said = [...readme.matchAll(/\bsubnet (\d+)'s [^(]+? at block number ([\d,]+) \(CSV `([^`]+)`, the site `([^`]+)`\)/g)]
+        .map((m) => ({ block: Number(m[2].replace(/,/g, "")), netuid: Number(m[1]), csv: m[3], site: m[4] }));
+    assert.deepEqual(said, once);
+});
+
+test("a cell may differ from the site's only where the CSV gives a tie at the printed digit, and only as its other rounding", () => {
+    assert.ok(isTie("6.8500", 1, 6.8, 6.9) && isTie("6.8500", 1, 6.9, 6.8) && isTie("-0.2500", 1, -0.2, -0.3) && isTie("12.5", 0, 12, 13));
+    assert.ok(!isTie("6.8501", 1, 6.8, 6.9) && !isTie("6.8400", 1, 6.8, 6.9) && !isTie("6.8500", 1, 6.8, 7.0));
+    assert.ok(!isTie("6.8500", 2, 6.85, 6.86) && !isTie("685", 0, 685, 686) && !isTie("6.8500", 1, 6.8, 6.8));
+    const row = { cells: ["126", "  6.9%", " 3.8%"] };
+    const csv = { drop: "6.8500", burned: "3.8400" };
+    assert.deepEqual(tieColumns("126  6.8% 3.8%", row, csv, "t"), [{ column: "drop", csv: "6.8500", site: "6.9%" }]);
+    assert.throws(() => tieColumns("126  7.0% 3.8%", row, csv, "t")); // not a rounding of the tie
+    assert.throws(() => tieColumns("126  6.9% 3.9%", row, csv, "t")); // a difference with no tie behind it
+    assert.throws(() => tieColumns("126  6.8%  3.8%", row, csv, "t")); // a line of another width
+    assert.throws(() => tieColumns("127  6.9% 3.8%", row, csv, "t")); // another number than a value of the CSV
 });
 
 test("from today's two files a line is the site's but for the two cells no file carries, which keep their place as blanks", () => {

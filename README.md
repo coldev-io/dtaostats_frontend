@@ -28,10 +28,11 @@ Then open http://localhost:8080; nothing needs configuring. The page takes its n
 
 - *The lines.* The first view is the site's page as it is: a header line and one line of text per subnet. From the
   sample's files, plus the `m.price` and `dereg` the site's page adds (see Data), the header and all 128 rows come
-  out byte for byte on each of the 37 sort pages the site served for that block, and on the 6 it served at 1 other
-  block, from that block's files; numbers as Python prints them. Every tooltip is the site's too. Not checked byte
-  for byte against the site: 5 of the 42 pages it serves (`apyu.html`, `price_dropu.html`, `net_yieldu.html`,
-  `miner_burnu.html`, `est_yieldu.html`). The site answers `alpha_heldd.html` and `alpha_heldu.html` with 404.
+  out byte for byte on each of the 37 sort pages the site served for that block, and on the 11 it served at 2 other
+  blocks, from that block's files; numbers as Python prints them. Every tooltip is the site's too. That is every
+  line of the 42 pages the site serves, except where the CSV value is a tie at the printed digit and the site rounds
+  the true value, which the CSV cannot show: the one such cell is subnet 126's 4-week price drop at block number
+  9,635,244 (CSV `6.8500`, the site `6.9%`). The site answers `alpha_heldd.html` and `alpha_heldu.html` with 404.
 - *The page names.* All 44 names of the site's sort pages (`<name>d.html`, `<name>u.html`) open the page in that
   sort, with the site's row order down to the order of equal values and the highlighted rows of the price
   pages. Rows that show the same `m.price` are in the site's order only if the data has the decimals behind it.
@@ -105,9 +106,8 @@ Then open http://localhost:8080; nothing needs configuring. The page takes its n
 - A backend's newer keys, such as the block and age of its simulation (`meta.sim_block`, `meta.sim_age_blocks`).
 
 ## Accessibility
-- *A table to a screen reader.* The lines of text carry the roles of a table, its rows, column headers and
-  cells, and a caption that names the sort; the other view is a real table. A test pins the roles and the
-  caption on every sort page.
+- *A table to a screen reader.* The lines of text carry the roles of a table, its rows, column headers and cells,
+  and a caption that names the sort; the other view is a real table. A test pins both on every sort page.
 - *Without a mouse.* The first link of the page skips the rows and leads to the last prompt, and every link
   shows an outline while the keyboard is on it. A touch on a column name or a cell that has an explanation
   shows it in a line at the bottom of the window; so does reaching a link with the Tab key.
@@ -199,7 +199,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-124 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+125 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (every line of every sort page byte for byte, tooltips, highlights), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
