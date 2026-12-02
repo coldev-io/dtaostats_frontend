@@ -15,7 +15,7 @@
 <div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# date --utc</span></div>
 <div class="line"><b id="clock">loading ...</b> <span id="age" class="dim"></span></div>
 <div class="line cmdline"><label for="filter" class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# <span id="cmd">python tokenomics.py --step 20</span> | grep </label><input id="filter" type="search" autocomplete="off" spellcheck="false" placeholder="93  1-10  apy>100  underwater  !immune   (press /)" aria-describedby="filter-error"><span id="filter-error" class="problem" aria-live="polite"></span></div>
-<div class="line bar dim" id="bar"><span id="count"></span> · <span id="refresh-in"></span> <button type="button" data-act="refresh" title="reload the data now (r)">[r]efresh</button> <button type="button" data-act="pause" id="pause" title="pause/resume auto-refresh (p)">[p]ause</button> <button type="button" data-act="columns" title="choose columns (c)">[c]olumns</button> <button type="button" data-act="export" title="download the rows and columns shown, full precision (e)">[e]xport csv</button> <button type="button" data-act="help" title="help (?)">[?] help</button></div>
+<div class="line bar dim" id="bar"><span id="count"></span> · <span id="refresh-in"></span> <button type="button" data-act="refresh" title="reload the data now (r)">[r]efresh</button> <button type="button" data-act="pause" id="pause" title="pause/resume auto-refresh (p)">[p]ause</button> <button type="button" data-act="columns" title="choose columns (c)">[c]olumns</button> <button type="button" data-act="view" id="view-toggle" title="switch between the table and the original fixed-width text (t)">[t]ext</button> <button type="button" data-act="export" title="download the rows and columns shown, full precision (e)">[e]xport csv</button> <button type="button" data-act="help" title="help (?)">[?] help</button></div>
 <div id="status" class="line" role="status" hidden></div>
 <div id="colpicker" class="panel" hidden>
 <div class="line">presets: <button type="button" data-preset="classic">[classic]</button> <button type="button" data-preset="compact">[compact]</button> <button type="button" data-preset="all">[all]</button> <button type="button" data-act="columns">[close]</button></div>
@@ -43,7 +43,11 @@ MARKERS
 
 KEYS
     /  filter    Esc  clear    r  refresh    p  pause    c  columns
-    e  export    *  pin focused row    ?  this help
+    e  export    t  text view    *  pin focused row    ?  this help
+
+TEXT VIEW  (t, or ?view=text)
+    The original's fixed-width lines, character for character; filter, sort and
+    pins work, the column picker does not.
 
 Hover a header or a value for its explanation. Prices are in mτ/α (milli-TAO per alpha).
 Data refreshes automatically; changed values flash briefly.</pre>
@@ -55,6 +59,7 @@ Data refreshes automatically; changed values flash briefly.</pre>
 <thead id="head"></thead>
 <tbody id="body"></tbody>
 </table>
+<div id="text" hidden><div id="text-head"></div><div id="text-body"></div></div>
 <noscript><p class="line">This page needs JavaScript to render the table. The raw numbers are in <a href="dtaostats.csv">dtaostats.csv</a> and <a href="dtaostats.json">dtaostats.json</a>.</p></noscript>
 </main>
 <footer>

@@ -155,6 +155,29 @@ footer { margin-top: 0.2em; }
 .cursor { animation: blink 1s steps(1) infinite; color: #0d0; }
 @keyframes blink { 50% { opacity: 0; } }
 
+/* ---- text view (?view=text): the original page's own lines and rules */
+#text { white-space: pre; }
+#text i {
+	font-style: normal;
+	display: inline-block;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+#text-body i:nth-child(10n+1 of i),
+#text-body i:nth-child(10n+2 of i),
+#text-body i:nth-child(10n+3 of i),
+#text-body i:nth-child(10n+4 of i),
+#text-body i:nth-child(10n+5 of i) { background: #333; }
+#text i.highlight { background: #444 !important; }
+#text i > a { color: #0f0; text-decoration: none; }
+#text i > a[title] { text-decoration: underline; }
+#text i:hover, #text i:hover *, #text i.target, #text i.target > a {
+	color: black;
+	background: #0f0 !important;
+}
+[hidden] { display: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
 	.cursor, #grid td.chg { animation: none; }
 }

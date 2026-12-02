@@ -4,7 +4,7 @@
 
 import { loadConfig } from './config.js';
 import { loadSnapshot } from './data.js';
-import { buildColumns, changedCells, prepareRows } from './columns.js';
+import { buildColumns, changedCells, legacySort, prepareRows } from './columns.js';
 import { deregInfo } from './derive.js';
 import { bindEvents } from './events.js';
 import { dateUtc, duration, esc } from './format.js';
@@ -13,6 +13,7 @@ import { applyFilter, commandLine, parseFilter, sortRows } from './query.js';
 import { createRefresher } from './refresher.js';
 import { reportSchema } from './schema.js';
 import { PIN_KEY, defaultHidden, initialState, loadPins, presetHidden, savePins, urlFor } from './state.js';
+import { textBodyHtml, textHeaderHtml } from './textview.js';
 import { bodyHtml, headerHtml, summaryText, toCsv } from './view.js';
 
 const log = createLogger();
@@ -25,7 +26,7 @@ const app = {
   data: null, // { meta, rows, time, signature }
   columns: [],
   ctx: null, // { cfg, dereg, pinned } handed to the column formatters
-  state: null, // { sort, q, hide }
+  state: null, // { sort, q, hide, view }
   defaults: null, // { sort, hide }
   pinned: loadPins(),
   changed: new Set(),
@@ -98,6 +99,15 @@ function update(patch) {
 
 const hrefFor = (sort) => urlFor({ ...app.state, sort }, app.defaults, { pathname: './', hash: '' });
 
+/** Clicking a sorted column again reverses it. */
+function nextSort(key) {
+  const cur = app.state.sort;
+  return { key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' };
+}
+
+/** Text view header: the original's page names, e.g. "priced" for the price column. */
+const pageColumn = (page) => legacySort(`/${page}d.html`)?.key || page;
+
 // ---------------------------------------------------------------- render
 
 function visibleColumns() {
@@ -122,8 +132,21 @@ function render() {
   app.shown = sortRows(applyFilter(rows, predicates, app.ctx), sort.key, sort.dir);
   app.visible = visibleColumns();
 
-  $('head').innerHTML = headerHtml(app.visible, sort, hrefFor);
-  $('body').innerHTML = bodyHtml(app.shown, app.visible, app.ctx, app.changed);
+  const text = app.state.view === 'text';
+  $('grid').hidden = text;
+  $('text').hidden = !text;
+  $('view-toggle').textContent = text ? '[t]able' : '[t]ext';
+  if (text) {
+    $('text-head').innerHTML = textHeaderHtml((page) => hrefFor(nextSort(pageColumn(page))), pageColumn);
+    $('text-body').innerHTML = textBodyHtml(app.shown, app.ctx);
+    $('head').innerHTML = '';
+    $('body').innerHTML = '';
+  } else {
+    $('head').innerHTML = headerHtml(app.visible, sort, hrefFor);
+    $('body').innerHTML = bodyHtml(app.shown, app.visible, app.ctx, app.changed);
+    $('text-head').innerHTML = '';
+    $('text-body').innerHTML = '';
+  }
   markTarget();
   $('summary').textContent = summaryText(meta, rows, app.shown);
   $('count').textContent = `${app.shown.length}/${rows.length} subnets`;
@@ -234,6 +257,7 @@ const ACTIONS = {
   columns: () => togglePanel('colpicker'),
   help: () => togglePanel('help'),
   export: exportCsv,
+  view: () => update({ view: app.state.view === 'text' ? 'table' : 'text' }),
 };
 
 const KEYS = {
@@ -243,6 +267,7 @@ const KEYS = {
   c: ACTIONS.columns,
   e: ACTIONS.export,
   '?': ACTIONS.help,
+  t: ACTIONS.view,
   '*': pinFocusedRow,
   Escape: () => { $('help').hidden = true; $('colpicker').hidden = true; },
 };
@@ -250,10 +275,7 @@ const KEYS = {
 const HANDLERS = {
   action: (name) => ACTIONS[name]?.(),
   preset: (name) => update({ hide: presetHidden(app.columns, name) }),
-  sort: (key) => {
-    const cur = app.state.sort;
-    update({ sort: { key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' } });
-  },
+  sort: (key) => update({ sort: nextSort(key) }),
   pin: togglePin,
   filter: (q) => update({ q }),
   column: (id, checked) => {
