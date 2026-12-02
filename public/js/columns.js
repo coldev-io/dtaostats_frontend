@@ -31,11 +31,12 @@ const KNOWN = [
     tip: (r) => { const m = marketCap(r); return m === null ? '' : `mcap: ${ktao(m)}`; },
   },
   {
-    id: 'mprice', label: 'm.price', title: 'moving average price used for dereg order', legacy: 'mprice', srcFromConfig: 'movingPriceKeys', scale: 1000, fmt: (v) => mtao(v, 3),
+    id: 'mprice', label: 'm.price', title: 'moving average price used for dereg order', srcFromConfig: 'movingPriceKeys', scale: 1000, fmt: (v) => mtao(v, 3),
     cls: (r, ctx) => (ctx.dereg.get(r.sn)?.now ? 'problem' : ''),
   },
   {
-    id: 'dereg', label: 'dereg', title: 'dereg: "now" = next in line for deregistration (lowest m.price among non-immune subnets); 💀 = unfavorable dereg logic; + = not ready for takeover. Sorts in dereg order.',
+    // the original's mpriced.html lists non-immune subnets by m.price, i.e. the dereg order
+    id: 'dereg', label: 'dereg', legacy: 'mprice', title: 'dereg: "now" = next in line for deregistration (lowest m.price among non-immune subnets); 💀 = unfavorable dereg logic; + = not ready for takeover. Sorts in dereg order.',
     derive: (r, ctx) => ctx.dereg.get(r.sn)?.rank ?? null,
     fmt: (v, r, ctx) => { const d = ctx.dereg.get(r.sn); return d ? `${d.marker}${d.now ? ' now' : ''}` : ''; },
     tip: (r, v, ctx) => { const d = ctx.dereg.get(r.sn); return d ? [d.markerTitle, d.rank ? `#${d.rank} in dereg order` : ''].filter(Boolean).join('; ') : ''; },
