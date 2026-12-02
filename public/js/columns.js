@@ -26,77 +26,171 @@ const YIELD_NOTE = ' (ignores α depreciation due to root sell pressure!)';
 const KNOWN = [
   { id: 'sn', label: 'SN', title: 'subnet number', legacy: 'sn', src: ['sn'], fmt: (v) => String(v), href: (r) => `#sn${r.sn}` },
   {
-    id: 'price', label: 'tr.price', title: 'current price: alpha_sqrt', legacy: 'price', src: ['trading_price', 'price'], scale: 1000, fmt: (v) => mtao(v, 3),
+    id: 'price', label: 'tr.price', title: 'current price: alpha_sqrt', legacy: 'price',
+    src: ['trading_price', 'price'], scale: 1000, fmt: (v) => mtao(v, 3),
     href: (r, ctx) => ctx.cfg.chartUrl.replace('{sn}', String(r.sn)),
     tip: (r) => { const m = marketCap(r); return m === null ? '' : `mcap: ${ktao(m)}`; },
   },
   {
-    id: 'mprice', label: 'm.price', title: 'moving average price used for dereg order', srcFromConfig: 'movingPriceKeys', scale: 1000, fmt: (v) => mtao(v, 3),
+    id: 'mprice', label: 'm.price', title: 'moving average price used for dereg order',
+    srcFromConfig: 'movingPriceKeys', scale: 1000, fmt: (v) => mtao(v, 3),
     cls: (r, ctx) => (ctx.dereg.get(r.sn)?.now ? 'problem' : ''),
   },
   {
     // the original's mpriced.html lists non-immune subnets by m.price, i.e. the dereg order
-    id: 'dereg', label: 'dereg', legacy: 'mprice', title: 'dereg: "now" = next in line for deregistration (lowest m.price among non-immune subnets); 💀 = unfavorable dereg logic; + = not ready for takeover. Sorts in dereg order.',
+    id: 'dereg', label: 'dereg', legacy: 'mprice',
+    title: 'dereg: "now" = next in line for deregistration (lowest m.price among non-immune subnets); '
+      + '💀 = unfavorable dereg logic; + = not ready for takeover. Sorts in dereg order.',
     derive: (r, ctx) => ctx.dereg.get(r.sn)?.rank ?? null,
     fmt: (v, r, ctx) => { const d = ctx.dereg.get(r.sn); return d ? `${d.marker}${d.now ? ' now' : ''}` : ''; },
-    tip: (r, v, ctx) => { const d = ctx.dereg.get(r.sn); return d ? [d.markerTitle, d.rank ? `#${d.rank} in dereg order` : ''].filter(Boolean).join('; ') : ''; },
+    tip: (r, v, ctx) => {
+      const d = ctx.dereg.get(r.sn);
+      return d ? [d.markerTitle, d.rank ? `#${d.rank} in dereg order` : ''].filter(Boolean).join('; ') : '';
+    },
     cls: (r, ctx) => (ctx.dereg.get(r.sn)?.now ? 'problem' : ''),
     available: (ctx) => ['registered_at', 'dereg_rank', 'dereg_unfavorable', 'age_days', ...ctx.cfg.movingPriceKeys].some(ctx.hasKey),
     sortNulls: 'last',
   },
-  { id: 'low_price', label: 'low price', title: 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', legacy: 'low_price', src: ['low_price'], scale: 1000, fmt: (v) => mtao(v, 1) },
   {
-    id: 'low_ratio', label: 'low%', title: 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held', legacy: 'low_ratio',
+    id: 'low_price', label: 'low price',
+    title: 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', legacy: 'low_price',
+    src: ['low_price'], scale: 1000, fmt: (v) => mtao(v, 1),
+  },
+  {
+    id: 'low_ratio', label: 'low%',
+    title: 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held',
+    legacy: 'low_ratio',
     src: ['low_price/price%'], derive: (r) => div(r.low_price, pick(r, ['price', 'trading_price']), 100), fmt: (v) => pct(v, 1), glue: '=',
   },
-  { id: 'eq_price', label: 'eqpr', title: 'price at equilibrium', legacy: 'eqprice', src: ['eq_price'], derive: eqPrice, scale: 1000, fmt: (v) => fixed(v * 1000, 4) },
-  { id: 'tao_in', label: 'τ in', title: 'τ in the LP', legacy: 'tao_in', src: ['tao_in'], fmt: (v) => fixed(v, 1) },
-  { id: 'alpha_in', label: 'kαin', title: 'α in the LP, per 1000', legacy: 'alpha_in', src: ['alpha_in'], scale: 1e-3, fmt: (v) => kilo(v) },
-  { id: 'alpha_held', label: 'kαheld', title: 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha', legacy: 'alpha_held', src: ['alpha_held'], scale: 1e-3, fmt: (v) => kilo(v) },
-  { id: 'alpha_protocol', label: '/prot', title: 'protocol α (part of α held), per 1000', src: ['alpha_protocol'], scale: 1e-3, fmt: (v) => (v ? kilo(v) : ''), glue: '/' },
   {
-    id: 'alpha_burned', label: 'kαbrnd', title: 'the amount of α burned (SubnetAlphaOut minus sum(holdings))', legacy: 'alpha_burned', src: ['alpha_burned'],
-    derive: (r) => (isNum(r.alpha_out) && isNum(r.alpha_held) ? r.alpha_out - r.alpha_held : null), scale: 1e-3, fmt: (v) => kilo(v),
-    tip: (r, v) => (isNum(r.alpha_out) && isNum(r.alpha_held) && isNum(v) ? `${fixed(r.alpha_out, 0)} α out - ${fixed(r.alpha_held, 0)} α held = ${fixed(v, 0)} α burned` : ''),
+    id: 'eq_price', label: 'eqpr', title: 'price at equilibrium', legacy: 'eqprice', src: ['eq_price'], derive: eqPrice,
+    scale: 1000, fmt: (v) => fixed(v * 1000, 4),
   },
-  { id: 'burn_ratio', label: 'burn%', title: 'the amount of α burned as percentage of α out', legacy: 'bratio', src: ['alpha_burned%'], derive: (r) => div(r.alpha_burned ?? (r.alpha_out - r.alpha_held), r.alpha_out, 100), fmt: (v) => pct(v, 1), glue: '=' },
-  { id: 'alpha_ratio', label: 'αin:αheld', title: 'the ratio between α in and α held', legacy: 'ratio', src: ['alpha_ratio', 'alpha_in/alpha_held'], derive: (r) => div(r.alpha_in, r.alpha_held), fmt: ratio },
-  { id: 'tao_locked', label: 'τlocked', title: 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α', legacy: 'tao_locked', src: ['tao_locked'], fmt: (v) => fixed(v, 1) },
-  { id: 'tao_dereg_excess', label: 'τde', title: 'dereg excess in τ', legacy: 'dereg_excess', src: ['tao_dereg_excess'], fmt: (v) => fixed(v, 1) },
+  { id: 'tao_in', label: 'τ in', title: 'τ in the LP', legacy: 'tao_in', src: ['tao_in'], fmt: (v) => fixed(v, 1) },
   {
-    id: 'liq_price', label: 'liq price', title: 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved', legacy: 'liq_price', src: ['liq_price'], scale: 1000, fmt: (v) => mtao(v, 2),
+    id: 'alpha_in', label: 'kαin', title: 'α in the LP, per 1000', legacy: 'alpha_in', src: ['alpha_in'], scale: 1e-3,
+    fmt: (v) => kilo(v),
+  },
+  {
+    id: 'alpha_held', label: 'kαheld',
+    title: 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha', legacy: 'alpha_held',
+    src: ['alpha_held'], scale: 1e-3, fmt: (v) => kilo(v),
+  },
+  {
+    id: 'alpha_protocol', label: '/prot', title: 'protocol α (part of α held), per 1000', src: ['alpha_protocol'],
+    scale: 1e-3, fmt: (v) => (v ? kilo(v) : ''), glue: '/',
+  },
+  {
+    id: 'alpha_burned', label: 'kαbrnd', title: 'the amount of α burned (SubnetAlphaOut minus sum(holdings))',
+    legacy: 'alpha_burned', src: ['alpha_burned'],
+    derive: (r) => (isNum(r.alpha_out) && isNum(r.alpha_held) ? r.alpha_out - r.alpha_held : null), scale: 1e-3, fmt: (v) => kilo(v),
+    tip: (r, v) => {
+      if (!isNum(r.alpha_out) || !isNum(r.alpha_held) || !isNum(v)) return '';
+      return `${fixed(r.alpha_out, 0)} α out - ${fixed(r.alpha_held, 0)} α held = ${fixed(v, 0)} α burned`;
+    },
+  },
+  {
+    id: 'burn_ratio', label: 'burn%', title: 'the amount of α burned as percentage of α out', legacy: 'bratio',
+    src: ['alpha_burned%'], derive: (r) => div(r.alpha_burned ?? (r.alpha_out - r.alpha_held), r.alpha_out, 100),
+    fmt: (v) => pct(v, 1), glue: '=',
+  },
+  {
+    id: 'alpha_ratio', label: 'αin:αheld', title: 'the ratio between α in and α held', legacy: 'ratio',
+    src: ['alpha_ratio', 'alpha_in/alpha_held'], derive: (r) => div(r.alpha_in, r.alpha_held), fmt: ratio,
+  },
+  {
+    id: 'tao_locked', label: 'τlocked',
+    title: 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α',
+    legacy: 'tao_locked', src: ['tao_locked'], fmt: (v) => fixed(v, 1),
+  },
+  {
+    id: 'tao_dereg_excess', label: 'τde', title: 'dereg excess in τ', legacy: 'dereg_excess', src: ['tao_dereg_excess'],
+    fmt: (v) => fixed(v, 1),
+  },
+  {
+    id: 'liq_price', label: 'liq price',
+    title: 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved',
+    legacy: 'liq_price', src: ['liq_price'], scale: 1000, fmt: (v) => mtao(v, 2),
     tip: (r) => {
       const t = eqTrade(r);
       if (!t) return '';
       if (t.action === 'equal') return 'price is (roughly) equal to liquidation price';
-      return `${t.action} ${fixed(t.alpha / 1000, 1)} kα for ${fixed(t.tao, 1)} τ would lead to equilibrium between price and liquidation price at ${fixed(t.price * 1000, 2)} mτ/α`;
+      return `${t.action} ${fixed(t.alpha / 1000, 1)} kα for ${fixed(t.tao, 1)} τ would lead to equilibrium`
+        + ` between price and liquidation price at ${fixed(t.price * 1000, 2)} mτ/α`;
     },
   },
-  { id: 'liq_ratio', label: 'ratio', title: 'liquidation price : current price', legacy: 'liq_ratio', src: ['liq_price/price%'], derive: (r) => div(r.liq_price, pick(r, ['price', 'trading_price']), 100), fmt: (v) => pct(v, 1), glue: '=' },
-  { id: 'root_prop', label: 'prop', title: 'root proportion for this subnet', legacy: 'root_prop', src: ['root_prop'], fmt: (v) => fixed(v, 3) },
-  { id: 'dpy', label: 'DPY', title: `DPY; daily percentage yield of α${YIELD_NOTE}`, legacy: 'dpy', src: ['yield_per_day%', 'yield_per_day'], fmt: (v) => pct(v, 1), tip: 'title' },
-  { id: 'wpy', label: 'WPY', title: `WPY; weekly percentage yield of α${YIELD_NOTE}`, legacy: 'wpy', src: ['yield_per_week%', 'yield_per_week'], fmt: (v) => pct(v, 1), tip: 'title' },
-  { id: 'fpy', label: 'FPY', title: `FPY; 4-weekly percentage yield of α${YIELD_NOTE}`, legacy: 'fpy', src: ['yield_per_4week%', 'yield_per_4week'], fmt: (v) => pct(v, 1), tip: 'title' },
-  { id: 'apy', label: 'APY', title: `APY; annual percentage yield of α${YIELD_NOTE}`, legacy: 'apy', src: ['yield_per_year%', 'yield_per_year'], fmt: (v) => pct(v, 1), tip: 'title' },
-  { id: 'drop_1d', label: 'd/', title: 'simulated price drop due to root selling in 1 day', src: ['price_drop_one_day%', 'price_drop_one_day'], fmt: (v) => pct(v, 1) },
-  { id: 'drop_7d', label: 'w/', title: 'simulated price drop due to root selling in 7 days', src: ['price_drop_one_week%', 'price_drop_one_week'], fmt: (v) => pct(v, 1) },
-  { id: 'drop_28d', label: '4w drop', title: 'simulated price drop due to root selling in 28 days', legacy: 'price_drop', src: ['price_drop_four_weeks%', 'price_drop_four_weeks'], fmt: (v) => pct(v, 1) },
-  { id: 'net_yield', label: '4w yld', title: 'combined result of 4 week yield and price drop, excludes other sell pressure', legacy: 'net_yield', src: ['net_yield_per_4week%', 'net_yield_per_4week'], fmt: (v) => pct(v, 1) },
+  {
+    id: 'liq_ratio', label: 'ratio', title: 'liquidation price : current price', legacy: 'liq_ratio',
+    src: ['liq_price/price%'], derive: (r) => div(r.liq_price, pick(r, ['price', 'trading_price']), 100),
+    fmt: (v) => pct(v, 1), glue: '=',
+  },
+  {
+    id: 'root_prop', label: 'prop', title: 'root proportion for this subnet', legacy: 'root_prop', src: ['root_prop'],
+    fmt: (v) => fixed(v, 3),
+  },
+  {
+    id: 'dpy', label: 'DPY', title: `DPY; daily percentage yield of α${YIELD_NOTE}`, legacy: 'dpy',
+    src: ['yield_per_day%', 'yield_per_day'], fmt: (v) => pct(v, 1), tip: 'title',
+  },
+  {
+    id: 'wpy', label: 'WPY', title: `WPY; weekly percentage yield of α${YIELD_NOTE}`, legacy: 'wpy',
+    src: ['yield_per_week%', 'yield_per_week'], fmt: (v) => pct(v, 1), tip: 'title',
+  },
+  {
+    id: 'fpy', label: 'FPY', title: `FPY; 4-weekly percentage yield of α${YIELD_NOTE}`, legacy: 'fpy',
+    src: ['yield_per_4week%', 'yield_per_4week'], fmt: (v) => pct(v, 1), tip: 'title',
+  },
+  {
+    id: 'apy', label: 'APY', title: `APY; annual percentage yield of α${YIELD_NOTE}`, legacy: 'apy',
+    src: ['yield_per_year%', 'yield_per_year'], fmt: (v) => pct(v, 1), tip: 'title',
+  },
+  {
+    id: 'drop_1d', label: 'd/', title: 'simulated price drop due to root selling in 1 day',
+    src: ['price_drop_one_day%', 'price_drop_one_day'], fmt: (v) => pct(v, 1),
+  },
+  {
+    id: 'drop_7d', label: 'w/', title: 'simulated price drop due to root selling in 7 days',
+    src: ['price_drop_one_week%', 'price_drop_one_week'], fmt: (v) => pct(v, 1),
+  },
+  {
+    id: 'drop_28d', label: '4w drop', title: 'simulated price drop due to root selling in 28 days',
+    legacy: 'price_drop', src: ['price_drop_four_weeks%', 'price_drop_four_weeks'], fmt: (v) => pct(v, 1),
+  },
+  {
+    id: 'net_yield', label: '4w yld',
+    title: 'combined result of 4 week yield and price drop, excludes other sell pressure', legacy: 'net_yield',
+    src: ['net_yield_per_4week%', 'net_yield_per_4week'], fmt: (v) => pct(v, 1),
+  },
   { id: 'miner_burn', label: 'burn%', title: 'miner burn %', legacy: 'miner_burn', src: ['miner_burn'], fmt: (v) => pct(v, 1) },
-  { id: 'est_yield', label: '4w est', title: 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)', legacy: 'est_yield', src: ['est_yield_per_4week%', 'est_yield_per_4week', 'yield_4wpct'], fmt: (v) => pct(v, 1) },
+  {
+    id: 'est_yield', label: '4w est',
+    title: 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)',
+    legacy: 'est_yield', src: ['est_yield_per_4week%', 'est_yield_per_4week', 'yield_4wpct'], fmt: (v) => pct(v, 1),
+  },
   // --- not on the reference page: derived from existing fields or added by newer backends
   {
-    id: 'emission_burn', label: 'em.burn', title: 'share of the subnet\'s α emission that reaches nobody (burned miner share, burn and recycle); JSON field burnpct', group: 'extra',
+    id: 'emission_burn', label: 'em.burn',
+    title: 'share of the subnet\'s α emission that reaches nobody (burned miner share, burn and recycle); JSON field burnpct',
+    group: 'extra',
     src: ['burnpct'], scale: 100, fmt: (v) => pct(v * 100, 1),
   },
-  { id: 'drop_28d_nrs', label: '4w drop/nrs', title: 'simulated 28-day price drop without root selling', group: 'extra', src: ['price_drop_four_weeks_no_root_sell%', 'price_drop_four_weeks_no_root_sell'], fmt: (v) => pct(v, 1) },
-  { id: 'net_yield_nrs', label: '4w yld/nrs', title: '4 week yield and price drop without root selling', group: 'extra', src: ['net_yield_per_4week_no_root_sell%', 'net_yield_per_4week_no_root_sell'], fmt: (v) => pct(v, 1) },
   {
-    id: 'age', label: 'age', title: 'days since registration', group: 'extra', src: ['age_days'],
-    derive: (r, ctx) => ctx.dereg.get(r.sn)?.ageDays ?? null, fmt: (v) => fixed(v, 0), available: (ctx) => ctx.hasKey('age_days') || ctx.hasKey('registered_at'),
+    id: 'drop_28d_nrs', label: '4w drop/nrs', title: 'simulated 28-day price drop without root selling', group: 'extra',
+    src: ['price_drop_four_weeks_no_root_sell%', 'price_drop_four_weeks_no_root_sell'], fmt: (v) => pct(v, 1),
   },
   {
-    id: 'underwater', label: 'uw', title: 'underwater: α debt exceeds α bought back by the chain (backend flag "underwater")', group: 'extra', src: ['underwater'],
+    id: 'net_yield_nrs', label: '4w yld/nrs', title: '4 week yield and price drop without root selling', group: 'extra',
+    src: ['net_yield_per_4week_no_root_sell%', 'net_yield_per_4week_no_root_sell'], fmt: (v) => pct(v, 1),
+  },
+  {
+    id: 'age', label: 'age', title: 'days since registration', group: 'extra', src: ['age_days'],
+    derive: (r, ctx) => ctx.dereg.get(r.sn)?.ageDays ?? null, fmt: (v) => fixed(v, 0),
+    available: (ctx) => ctx.hasKey('age_days') || ctx.hasKey('registered_at'),
+  },
+  {
+    id: 'underwater', label: 'uw',
+    title: 'underwater: α debt exceeds α bought back by the chain (backend flag "underwater")', group: 'extra',
+    src: ['underwater'],
     fmt: (v) => (v ? 'yes' : ''), bool: true, cls: (r) => (r._v.underwater === true ? 'warn' : ''),
   },
 ];
@@ -124,7 +218,8 @@ const FIELD_NOTES = {
   stakef: 'TH0f - φ', adebt: 'α debt: φ · α in', abought: 'α bought back by the chain with the takeover budget',
   X1: 'takeover intermediate a / (a + stakef)', X2: 'takeover intermediate (1 + stakef) / (a + stakef)',
   F: 'takeover factor (original only)', gain: 'takeover gain at TH (original only)',
-  balancer_weight_tao: 'balancer τ weight w', alpha_staked: 'α staked (part of α held)', alpha_pending: 'α pending distribution (part of α held)',
+  balancer_weight_tao: 'balancer τ weight w', alpha_staked: 'α staked (part of α held)',
+  alpha_pending: 'α pending distribution (part of α held)',
   alpha_burned_counter: 'chain counter AlphaBurned', tao_emission: 'τ emission to the subnet this block',
   tao_in_emission: 'τ injected into the pool this block', chain_buy_tao: 'τ spent on a chain buy this block',
   alpha_emission: 'α emission per block', alpha_in_emission: 'α injected into the pool per block',
@@ -164,7 +259,9 @@ function genericColumn(key, rows) {
   // give it its own id so the two never overwrite each other
   const id = KNOWN_IDS.has(key) ? `field:${key}` : key;
   return {
-    id, label: key, title: FIELD_NOTES[key] ? `${key}: ${FIELD_NOTES[key]}` : `${key}: field from the data file without a description in this frontend yet`,
+    id,
+    label: key,
+    title: `${key}: ${FIELD_NOTES[key] || 'field from the data file without a description in this frontend yet'}`,
     src: [key], group: 'generic', bool, available: true, fmt,
   };
 }

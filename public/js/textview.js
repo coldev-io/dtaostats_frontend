@@ -22,7 +22,8 @@ const HEADER = [
   ['price', 'tr.price', 'current price: alpha_sqrt', 4],
   ['mprice', 'm.price', 'moving average price used for dereg order', 2, `dereg${NBSP.repeat(2)}`],
   ['low_price', 'low price', 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', 1],
-  ['low_ratio', 'low%', 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held', 3],
+  ['low_ratio', 'low%', 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in'
+    + ' - the maximum price drop on full dump of α held', 3],
   ['eqprice', 'eqpr', 'price at equilibrium', 7],
   ['tao_in', 'τ in', 'τ in the LP', 4],
   ['alpha_in', 'kαin', 'α in the LP, per 1000', 2],
@@ -32,14 +33,16 @@ const HEADER = [
   ['ratio', 'αin:αheld', 'the ratio between α in and α held', 3],
   ['tao_locked', 'τlocked', 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α', 4],
   ['dereg_excess', 'τde', 'dereg excess in τ', 2],
-  ['liq_price', 'liq price', 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved', 3],
+  ['liq_price', 'liq price', 'liquidation price; τ in the pool divided by α held,'
+    + ' the price holders get if the subnet would be dissolved', 3],
   ['liq_ratio', 'ratio', 'liquidation price : current price', 1],
   ['root_prop', 'prop', 'root proportion for this subnet', 2],
   ['apy', 'DPY  WPY   FPY  APY', 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!', 3],
   ['price_drop', 'd/w/4w pricedrop', 'simulated price drop due to root selling in 1, 7 and 28 days', 2],
   ['net_yield', '4w yld', 'combined result of 4 week yield and price drop, excludes other sell pressure', 2],
   ['miner_burn', 'burn%', 'miner burn %', 1],
-  ['est_yield', '4w est', 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)', 1],
+  ['est_yield', '4w est', 'combined result of 4 week yield, price drop,'
+    + ' including miner sell pressure (assuming miners sell all their earnings)', 1],
 ];
 
 const YIELD_TIPS = ['DPY; daily', 'WPY; weekly', 'FPY; 4-weekly', 'APY; annual'].map((s) => `${s} percentage yield of α`);

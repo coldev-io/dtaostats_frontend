@@ -11,7 +11,8 @@ export function reportSchema(log, ds, { missing, unknown }, typeIssues) {
   }
   const inferred = inferredDeregRules(ds.rows);
   if (inferred.length) {
-    log.info('dereg', `dereg column: no backend field for ${inferred.join(', ')}; using the rules inferred from dtaostats.io (see config.js)`);
+    const fields = inferred.join(', ');
+    log.info('dereg', `dereg column: no backend field for ${fields}; using the rules inferred from dtaostats.io (see config.js)`);
   }
   if (unknown.length) {
     log.info('unknown', `${unknown.length} field(s) without a column of their own, offered in the column picker: ${unknown.join(', ')}`);

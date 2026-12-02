@@ -55,7 +55,9 @@ export function parseFilter(text, columns) {
         const col = findColumn(columns, name);
         const value = valueText.trim() === '' ? NaN : Number(valueText.replace(/%$/, ''));
         if (!col) errors.push(`unknown column "${name}"`);
-        else if (!Number.isFinite(value)) errors.push(valueText ? `"${valueText}" is not a number` : `"${raw}" needs a number (no space after ${op})`);
+        else if (!Number.isFinite(value)) {
+          errors.push(valueText ? `"${valueText}" is not a number` : `"${raw}" needs a number (no space after ${op})`);
+        }
         else {
           const scale = col.scale ?? 1;
           pred = (r) => {

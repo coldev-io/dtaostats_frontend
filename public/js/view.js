@@ -15,7 +15,8 @@ export function headerHtml(cols, sort, hrefFor) {
   const cells = cols.map((c) => {
     const active = sort && sort.key === c.id;
     const next = active && sort.dir === 'asc' ? 'desc' : 'asc';
-    const cls = [`c-${c.group}`, c.glue ? 'glue' : '', starts.has(c.id) ? 'sep' : '', active ? `sorted ${sort.dir}` : ''].filter(Boolean).join(' ');
+    const cls = [`c-${c.group}`, c.glue ? 'glue' : '', starts.has(c.id) ? 'sep' : '', active ? `sorted ${sort.dir}` : '']
+      .filter(Boolean).join(' ');
     return `<th scope="col" class="${cls}"${active ? ` aria-sort="${ARIA[sort.dir]}"` : ''}>`
       + `<a href="${esc(hrefFor({ key: c.id, dir: next }))}" data-sort="${esc(c.id)}" title="${esc(c.title)}">${esc(c.label)}</a></th>`;
   });
@@ -33,7 +34,10 @@ function cellHtml(col, row, ctx, changed, starts) {
   const tip = shown && col.tip ? col.tip(row, row._v[col.id], ctx) : '';
   const href = shown && col.href ? col.href(row, ctx) : '';
   let inner = esc(shown);
-  if (href) inner = `<a href="${esc(href)}"${tip ? ` title="${esc(tip)}"` : ''}${href.startsWith('#') ? '' : ' rel="noopener" target="_blank"'}>${inner}</a>`;
+  if (href) {
+    const external = href.startsWith('#') ? '' : ' rel="noopener" target="_blank"';
+    inner = `<a href="${esc(href)}"${tip ? ` title="${esc(tip)}"` : ''}${external}>${inner}</a>`;
+  }
   else if (tip) inner = `<u title="${esc(tip)}">${inner}</u>`;
   return `<td${classes.length ? ` class="${classes.join(' ')}"` : ''}>${inner}</td>`;
 }
@@ -45,7 +49,8 @@ export function rowHtml(row, cols, ctx, changed, starts = groupStarts(cols)) {
     row._v.underwater === true ? 'uw' : '',
     d && d.now ? 'now' : '',
   ].filter(Boolean).join(' ');
-  return `<tr id="sn${row.sn}" data-sn="${row.sn}"${cls ? ` class="${cls}"` : ''}>${cols.map((c) => cellHtml(c, row, ctx, changed, starts)).join('')}</tr>`;
+  const cells = cols.map((c) => cellHtml(c, row, ctx, changed, starts)).join('');
+  return `<tr id="sn${row.sn}" data-sn="${row.sn}"${cls ? ` class="${cls}"` : ''}>${cells}</tr>`;
 }
 
 export function bodyHtml(rows, cols, ctx, changed) {

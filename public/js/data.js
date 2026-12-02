@@ -133,7 +133,9 @@ export function mergeDatasets(datasets, { minAgreement = 0.9 } = {}) {
   for (const { url, dataset } of rest) {
     const agreement = snapshotAgreement(base.dataset, dataset);
     if (agreement < minAgreement) {
-      notes.push({ level: 'warn', key: `mismatch:${url}`, msg: `${url} is from a different snapshot than ${base.url} (${Math.round(agreement * 100)}% of subnets agree); its extra fields are not shown until both are in sync` });
+      const msg = `${url} is from a different snapshot than ${base.url} (${Math.round(agreement * 100)}% of subnets agree);`
+        + ' its extra fields are not shown until both are in sync';
+      notes.push({ level: 'warn', key: `mismatch:${url}`, msg });
       continue;
     }
     for (const [k, v] of Object.entries(dataset.meta)) if (!(k in meta)) meta[k] = v;
