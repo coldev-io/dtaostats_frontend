@@ -55,6 +55,11 @@ test("the price pages highlight the same rows, and no other page highlights any"
         marked += page.highlight.length;
     }
     assert.ok(marked > 0);
+    // No two rows of the sample have the same value there. The rule for them: a row is marked when its value is
+    // above every one before it, so the second of two equal values is not.
+    const sort = sortOf("/priced.html");
+    const rows = [2, 2, 3, 3, 1].map((ratio, netuid) => ({ netuid, alpha_ratio: ratio }));
+    assert.deepEqual(netuids(rows.filter((s) => highlighted(rows, sort, DATA).has(s))), [0, 2]);
 });
 
 test("each of the page names, and only those, stands for its sort", () => {
