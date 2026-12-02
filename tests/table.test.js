@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
+import { ageDays, immunityLeft, unfavorable } from "../site/js/derive.js";
 import { join } from "../site/js/load.js";
 import { drawHead, drawRows, filtered, order, summary } from "../site/js/table.js";
 import { FROM_CSV, PAGE, PAIR, read } from "./sample.js";
@@ -45,6 +46,8 @@ test("the line under the table is the first part of today's, which is all the fi
     const line = PAGE.lines.find((text) => text.startsWith("block #"));
     assert.ok(line.startsWith(summary(PAIR) + ", emission "));
     assert.ok(summary(join(undefined, FROM_CSV)).startsWith("τ in pools: ")); // the CSV has no block number
+    // one subnet without the amounts does not take the totals away
+    assert.equal(summary({ ...PAIR, subnets: [...PAIR.subnets, { netuid: 0 }] }), summary(PAIR));
     // data without any pool amount gets no totals: a sum over nothing is not printed as 0, nor its share as NaN
     const bare = PAIR.subnets.map(({ tao_in, ...rest }) => rest);
     assert.equal(summary({ ...PAIR, subnets: bare }), `block #${PAIR.block}`);
@@ -79,6 +82,25 @@ test("the rows hold today's texts, tooltips and links", () => {
         assert.deepEqual(titles.sort(), [...Object.values(row.titles), ...PAGE.yield_titles].filter(Boolean).sort());
         assert.deepEqual(tr.all("a").map((a) => a.href), [`#sn${row.netuid}`, `https://taostats.io/subnets/${row.netuid}/chart`]);
     });
+
+    // Two cases no row of the sample is in. A subnet without a price: its empty price cell holds no link.
+    const { price, trading_price: current, w2, ...priceless } = rows[0];
+    const bare = new Element("tbody");
+    drawRows(bare, [priceless], PAIR, new Set(), "");
+    assert.deepEqual(bare.all("a").map((a) => a.href), [`#sn${priceless.netuid}`]);
+    // The day a subnet's immunity ends: with 0 days left it is not immune, as on the m.price pages, which list
+    // it from that day on.
+    const perBlock = ageDays({ registered_at: 0 }, { block: 1 });
+    const lastDay = { block: Math.round(immunityLeft({ registered_at: 0 }, { block: 0 }) / perBlock) };
+    const skull = { netuid: 1, registered_at: 0, liq_price: 1, tao_in: 2, alpha_held: 1 };
+    assert.equal(immunityLeft(skull, lastDay), 0);
+    const mark = CELLS.find((cell) => cell.text(skull, lastDay) === "💀");
+    assert.match(mark.title(skull, lastDay), /\(not immune\)$/);
+    assert.match(mark.title(skull, { block: lastDay.block - 1 }), / days of immunity left\)$/);
+    // A liquidation price within rounding of what the pool owes its holders is no skull; one clearly below it is.
+    const owed = skull.tao_in / skull.alpha_held;
+    const skulls = [1, 1 - 1e-7, 1 - 1e-5].map((part) => unfavorable({ ...skull, liq_price: owed * part }));
+    assert.deepEqual(skulls, [false, false, true]);
 });
 
 test("the cells that start with a joining sign, and only those, are set against the cell before them", () => {

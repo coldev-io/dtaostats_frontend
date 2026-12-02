@@ -32,6 +32,23 @@ test("every captured sort page lists the subnets in the same order here", () => 
     }
     assert.deepEqual(wrong, []);
     assert.equal(compared, Object.keys(PAGE.pages).length - M_PRICE_PAGES.length);
+
+    // Two rules of the order that the sample's pages cannot tell apart from their neighbours.
+    // Rows without a value go last on both pages of a column, among themselves in the column's own order for
+    // equal values: on the burn pages that is the subnet number.
+    const burns = { subnets: [{ netuid: 3 }, { netuid: 1, burnpct: 0.1 }, { netuid: 2 }, { netuid: 4, burnpct: 0.2 }] };
+    const [down, up] = ["d", "u"].map((page) => netuids(order(burns, sortOf(`/miner_burn${page}.html`))));
+    assert.deepEqual([down.slice(2), up.slice(2)], [[2, 3], [2, 3]]);
+    assert.deepEqual(down.slice(0, 2), up.slice(0, 2).reverse());
+    // The yield pages order by the year's value, whatever the week's value is.
+    const yields = (weeks) => ({ subnets: weeks.map((week, i) => ({ netuid: i, yield_per_week: week, yield_per_year: 10 * (i + 1) })) });
+    const pages = ["d", "u"].map((page) => {
+        const sort = sortOf(`/apy${page}.html`);
+        const byYear = netuids(order(yields([1, 2, 3]), sort));
+        assert.deepEqual(netuids(order(yields([3, 1, 2]), sort)), byYear, page);
+        return byYear;
+    });
+    assert.deepEqual(pages[0], [...pages[1]].reverse());
 });
 
 test("the m.price pages list only the subnets without immunity left, ordered by their moving price", () => {
