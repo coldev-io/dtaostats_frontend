@@ -7,7 +7,7 @@ import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, MORE_TEXT, SORTS } from
 import { utcDate } from "../site/js/format.js";
 import { TIMEOUT_MS, join, readJson } from "../site/js/load.js";
 import { STALE_SECONDS } from "../site/js/status.js";
-import { highlighted, order, shownSort, sortOf, summary } from "../site/js/table.js";
+import { highlighted, order, shownSort, sortOf, summary, titleOf } from "../site/js/table.js";
 import { ORIGIN, open } from "./page.js";
 import { read } from "./sample.js";
 
@@ -282,11 +282,13 @@ test("a plain click on a column name sorts in place and puts that page's name in
     const link = (href) => links(page.head).find((a) => a.href === href);
     const at = links(page.head).indexOf(link("priced.html"));
     assert.notDeepEqual(order(FIRST, sortOf("/priced.html")), order(FIRST, DEFAULT_SORT));
+    assert.equal(page.document.title, titleOf(DEFAULT_SORT));
 
     assert.ok(link("priced.html").fire("click", { button: 0 }).defaultPrevented);
     assert.deepEqual(page.pushed, ["/priced.html#sn72"]); // the picked row stays in the address
     assert.deepEqual(ids(page), named(order(FIRST, sortOf("/priced.html"))));
     assert.deepEqual(picked(page), ["sn72"]);
+    assert.equal(page.document.title, titleOf(sortOf("/priced.html"))); // the tab and the history name the sort
     // the keyboard stays on that column's link, which is a new element and now leads to the other direction
     assert.ok(page.document.activeElement === links(page.head)[at], "the keyboard is on the new link of the column");
     assert.equal(page.document.activeElement.href, "priceu.html");
@@ -300,6 +302,7 @@ test("a plain click on a column name sorts in place and puts that page's name in
 
     page.go("/#sn72", "popstate"); // Back
     assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
+    assert.equal(page.document.title, titleOf(DEFAULT_SORT));
     page.go("/#sn1", "hashchange"); // a click on a subnet number
     assert.deepEqual(picked(page), ["sn1"]);
 });
@@ -324,6 +327,7 @@ test("until the data holds a 4-week estimate, the page without a sort name is so
     assert.deepEqual(ids(page), named(order(bare, shown)));
     assert.notDeepEqual(ids(page), named(order(bare, DEFAULT_SORT)));
     assert.deepEqual(sortedBy(page), [`${SORTS.get(shown.id).text} descending`]);
+    assert.equal(page.document.title, titleOf(shown));
     assert.deepEqual(picked(page), ["sn72"]);
 
     // the simulation is through: the next file has the estimate, and the same address shows today's order
@@ -331,6 +335,7 @@ test("until the data holds a 4-week estimate, the page without a sort name is so
     await block(page);
     assert.deepEqual(ids(page), named(order(data(later(1)), DEFAULT_SORT)));
     assert.deepEqual(sortedBy(page), [`${SORTS.get(DEFAULT_SORT.id).text} descending`]);
+    assert.equal(page.document.title, titleOf(DEFAULT_SORT));
     assert.deepEqual(page.pushed, []);
     assert.deepEqual(picked(page), ["sn72"]);
 
@@ -460,7 +465,7 @@ test("a key typed anywhere goes to the last prompt, the table follows what the p
     assert.ok(queue.byId("nomatch").hidden);
 });
 
-test("a touch, or the keyboard reaching a link, shows the explanation in a line of its own; Esc or a touch elsewhere takes it away", async () => {
+test("a touch, or the keyboard reaching a link or the last prompt, shows the explanation in a line of its own; Esc or a touch elsewhere takes it away", async () => {
     const page = await open("/", server().answer);
     const tip = page.byId("tip");
     const shown = () => (tip.hidden ? undefined : tip.textContent);
@@ -485,6 +490,17 @@ test("a touch, or the keyboard reaching a link, shows the explanation in a line 
     assert.equal(shown(), link.title);
     link.fire("keydown", { key: "Escape" });
     assert.equal(shown(), undefined);
+
+    // the last prompt has no caret while it is empty: the line says what it takes when the keyboard or a finger gets there
+    const filter = page.byId("filter");
+    assert.ok(filter.title.length > 0 && filter.title !== link.title);
+    filter.focusVisible = true;
+    filter.fire("focusin");
+    assert.equal(shown(), filter.title);
+    page.byId("summary").fire("pointerdown", { pointerType: "touch" });
+    assert.equal(shown(), undefined);
+    filter.fire("pointerdown", { pointerType: "touch" });
+    assert.equal(shown(), filter.title);
 });
 
 test("a refresh that fails keeps the table and says so after the date, next to the age of what the page shows", async () => {

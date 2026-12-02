@@ -325,6 +325,21 @@ test("the page has every element its script looks up, once each, with the parts 
     assert.deepEqual(links, ["dtaostats.csv", "dtaostats.json"]);
 });
 
+test("without scripts the page says so in the table's place and links both data files", () => {
+    const line = /<noscript>(.*)<\/noscript>/.exec(read("../site/index.html"))[1];
+    assert.deepEqual([...line.matchAll(/<a href="([^"]+)">/g)].map((match) => match[1]), ["dtaostats.csv", "dtaostats.json"]);
+    assert.ok(line.includes("Without scripts"));
+});
+
+test("the last prompt is today's empty prompt until someone types: its field has no box, and no caret while it holds nothing", () => {
+    const css = read("../site/style.css");
+    const rule = (selector) => css.split(`\n${selector} {\n`)[1].split("}")[0];
+    for (const line of ["border: 0;", "outline: 0;", "background: none;"]) assert.ok(rule("#filter").includes(`    ${line}\n`), line);
+    assert.equal(rule("#filter:placeholder-shown"), "    caret-color: transparent;\n");
+    // the rule is about an empty field: one whose placeholder shows. The placeholder is a blank, so nothing is seen.
+    assert.match(read("../site/index.html"), /<input id="filter" type="text" placeholder=" " /);
+});
+
 test("the page starts its one script as a module and names its one stylesheet, and both files are there", () => {
     const html = read("../site/index.html");
     assert.deepEqual(html.match(/<script[^>]*>/g), ['<script type="module" src="js/main.js">']);

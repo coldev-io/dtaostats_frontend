@@ -5,7 +5,7 @@ import { MORE_TEXT } from "./columns.js";
 import { utcDate } from "./format.js";
 import { load } from "./load.js";
 import { origin, warnings } from "./status.js";
-import { drawHead, drawRows, filtered, hasMore, highlighted, order, shownSort, sortOf, summary } from "./table.js";
+import { drawHead, drawRows, filtered, hasMore, highlighted, order, shownSort, sortOf, summary, titleOf } from "./table.js";
 
 /** How often the page asks the server for new data. A file that did not change costs one short answer. */
 const REFRESH_MS = 60_000;
@@ -53,6 +53,7 @@ function draw() {
     shown = state;
     const { data } = state;
     const sort = shownSort(sortOf(location.pathname), data);
+    document.title = titleOf(sort);
     const rows = order(data, sort);
     const kept = filtered(rows, page.filter.value);
     const refocus = focusedLink();
@@ -144,11 +145,11 @@ page.more.addEventListener("click", (event) => {
 addEventListener("popstate", draw);
 addEventListener("hashchange", draw);
 
-// The header links and some cells explain themselves when the mouse rests on them. A finger and a keyboard cannot
-// do that, so a touch, or the keyboard reaching a link, shows the same words in a line at the bottom of the window.
-// A touch elsewhere or Esc takes the line away. With a mouse nothing changes.
+// The header links, some cells and the last prompt explain themselves when the mouse rests on them. A finger and a
+// keyboard cannot do that, so a touch, or the keyboard reaching one of them, shows the same words in a line at the
+// bottom of the window. A touch elsewhere or Esc takes the line away. With a mouse nothing changes.
 function explain(target) {
-    const text = target?.closest?.("#subnets [title]")?.title ?? "";
+    const text = (target?.closest?.("#subnets [title]") ?? target?.closest?.("#filter"))?.title ?? "";
     page.tip.textContent = text;
     page.tip.hidden = !text;
 }

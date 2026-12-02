@@ -26,7 +26,7 @@ const percent = (value, width) => (s, data) => cell([value(s, data)], (v) => fix
 /**
  * A header link. `down` marks the three columns whose "d" page is descending; `tie` orders equal values (the
  * default keeps the file's order); `rows` limits the page to some subnets; `highlight` marks each row whose
- * value is above every row before it.
+ * value is above every row before it; `name` is what the title of its page calls it, where two links share a text.
  */
 const sort = (id, text, title, key, more = {}) => ({ id, text, title, key, ...more });
 
@@ -130,7 +130,7 @@ export const COLUMNS = [
             sort("alpha_burned", "kαbrnd",
                 "the amount of α burned (SubnetAlphaOut minus sum(holdings))", field("alpha_burned")),
             " ",
-            sort("bratio", "burn%", "the amount of α burned as percentage of α out", burnedRatio),
+            sort("bratio", "burn%", "the amount of α burned as percentage of α out", burnedRatio, { name: "α burn%" }),
         ],
         cells: [{
             text: (s) => cell([s.alpha_burned, burnedRatio(s)], (burned, ratio) =>
@@ -219,7 +219,7 @@ export const COLUMNS = [
         cells: [{ text: percent(field("net_yield_per_4week"), 6) }],
     },
     {
-        head: [" ", sort("miner_burn", "burn%", "miner burn %", minerBurn, { tie: (a, b) => a.netuid - b.netuid }), " "],
+        head: [" ", sort("miner_burn", "burn%", "miner burn %", minerBurn, { name: "miner burn%", tie: (a, b) => a.netuid - b.netuid }), " "],
         cells: [{ text: percent(minerBurn, 6) }],
     },
     {

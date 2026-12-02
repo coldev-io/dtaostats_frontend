@@ -99,7 +99,8 @@ export async function open(address, server, selected = false) {
     // The elements that carry an id in index.html, with the table's header row and body and the disclaimer's
     // two links. table.test.js holds index.html to these parts.
     for (const [, tag, id, rest] of html.matchAll(/<(\w+) id="([a-z]+)"([^>]*)>/g)) {
-        body.append(new Element(tag, { id, hidden: /\shidden\b/.test(rest), ...(tag === "input" && { value: "" }) }));
+        const title = / title="([^"]*)"/.exec(rest)?.[1];
+        body.append(new Element(tag, { id, hidden: /\shidden\b/.test(rest), ...(title && { title }), ...(tag === "input" && { value: "" }) }));
     }
     const byId = (id) => body.querySelectorAll(`#${id}`)[0] ?? null;
     const head = new Element("tr");
@@ -107,7 +108,9 @@ export async function open(address, server, selected = false) {
     const tbody = new Element("tbody");
     thead.append(head);
     byId("subnets").append(thead, tbody);
-    for (const [, href, text] of html.matchAll(/<a href="([^"]+)">([^<]*)<\/a>/g)) {
+    // (the line for a browser without scripts has links too; no script runs there, so the stand-in leaves it out)
+    const disclaimer = /<p id="disclaimer">(.*)<\/p>/.exec(html)[1];
+    for (const [, href, text] of disclaimer.matchAll(/<a href="([^"]+)">([^<]*)<\/a>/g)) {
         const link = new Element("a", { href: new URL(href, ORIGIN).href }); // a browser gives such an address in full
         link.append(text);
         byId("disclaimer").append(link);

@@ -28,6 +28,15 @@ const ascending = (sort) => (sort.page === "d") !== Boolean(SORTS.get(sort.id).d
 /** The page name a header link leads to: the sorted column turns around, every other column opens its "d" page. */
 export const pageOf = (link, sort) => `${link.id}${link.id === sort.id && sort.page === "d" ? "u" : "d"}.html`;
 
+/**
+ * The title of a sort's page, so that tabs, bookmarks and the history tell the sorts apart: the column's own
+ * words and what comes first, as in "dtaostats: tr.price, highest first".
+ */
+export function titleOf(sort) {
+    const column = SORTS.get(sort.id);
+    return `dtaostats: ${column.name ?? column.text.replace(/ +/g, " ")}, ${ascending(sort) ? "lowest" : "highest"} first`;
+}
+
 /** The subnets of a page in its order. Rows without a value for the sorted column go last, in either direction. */
 export function order(data, sort) {
     const column = SORTS.get(sort.id);

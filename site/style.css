@@ -143,7 +143,8 @@ tbody tr.picked a,
     color: black;
 }
 
-/* The last prompt takes the filter. It is today's empty prompt until someone types. */
+/* The last prompt takes the filter. It is today's empty prompt until someone types: no box, and no caret while it
+   holds nothing. */
 #filter {
     width: 40ch;
     margin: 0;
@@ -153,6 +154,10 @@ tbody tr.picked a,
     background: none;
     color: inherit;
     font: inherit;
+}
+
+#filter:placeholder-shown {
+    caret-color: transparent;
 }
 
 #disclaimer {

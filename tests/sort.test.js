@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SORT, SORTS } from "../site/js/columns.js";
 import { join } from "../site/js/load.js";
-import { highlighted, order, pageOf, sortOf } from "../site/js/table.js";
+import { highlighted, order, pageOf, sortOf, titleOf } from "../site/js/table.js";
 import { FROM_JSON, M_PRICE_PAGES, PAGE, PAIR, read, withPageOnlyValues } from "./sample.js";
 
 const DATA = withPageOnlyValues(PAIR);
@@ -87,6 +87,23 @@ test("each of the page names, and only those, stands for its sort", () => {
         assert.equal(sortOf(path), DEFAULT_SORT, path);
     }
     assert.ok(SORTS.has(DEFAULT_SORT.id));
+});
+
+test("every sort page has a title of its own: the column's words and what comes first", () => {
+    const sorts = [...SORTS.keys()].flatMap((id) => ["d", "u"].map((page) => ({ id, page })));
+    assert.equal(new Set(sorts.map(titleOf)).size, sorts.length);
+    assert.equal(titleOf(DEFAULT_SORT), "dtaostats: 4w est, highest first");
+    assert.equal(titleOf({ id: "price", page: "d" }), "dtaostats: tr.price, lowest first");
+    assert.equal(titleOf({ id: "apy", page: "u" }), "dtaostats: DPY WPY FPY APY, highest first");
+    // the two columns that share a header text
+    assert.equal(titleOf({ id: "bratio", page: "u" }), "dtaostats: α burn%, highest first");
+    assert.equal(titleOf({ id: "miner_burn", page: "u" }), "dtaostats: miner burn%, highest first");
+    // what a title says comes first is what its page lists first
+    for (const sort of sorts) {
+        const keys = order(DATA, sort).map((s) => SORTS.get(sort.id).key(s, DATA)).filter(Number.isFinite);
+        assert.ok(keys.length > 1 && keys[0] !== keys.at(-1), sort.id);
+        assert.equal(titleOf(sort).endsWith(keys[0] < keys.at(-1) ? ", lowest first" : ", highest first"), true, sort.id + sort.page);
+    }
 });
 
 test("the server routes exactly the page names the header links to", () => {
