@@ -75,6 +75,24 @@ test("the rows hold today's texts, tooltips and links", () => {
     });
 });
 
+test("the cells that start with a joining sign, and only those, are set against the cell before them", () => {
+    const body = new Element("tbody");
+    drawRows(body, PAIR.subnets, PAIR, new Set(), "");
+    const joined = CELLS.flatMap((cell, i) => (cell.joined ? [i] : []));
+    const signed = new Set();
+    for (const tr of body.children) {
+        tr.children.forEach((td, i) => {
+            assert.equal(td.className === "joined", joined.includes(i), `cell ${i}`);
+            if (["=", "/"].includes(td.text[0])) signed.add(i);
+        });
+    }
+    assert.deepEqual([...signed].sort((a, b) => a - b), joined);
+    // the header of the protocol part stands against "kαheld", as on today's page
+    const row = new Element("tr");
+    drawHead(row, DEFAULT_SORT);
+    assert.deepEqual(row.children.filter((th) => th.className === "joined").map((th) => th.text), ["/prot"]);
+});
+
 test("the filter keeps the rows that fit any word: a number its subnet, any other word the names holding it", () => {
     const rows = order(PAIR, DEFAULT_SORT);
     const kept = (text, from = rows) => filtered(from, text).map((s) => s.netuid);

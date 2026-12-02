@@ -76,6 +76,12 @@ td {
     line-height: 1em;
 }
 
+/* A cell that starts with the sign tying it to the cell before stays against that cell, as on today's page:
+   "1046.6/ 8.0" and "3095.9/368.3". */
+.joined {
+    text-align: left;
+}
+
 /* The header stays in view while the rows scroll under it. The subnet number and its mark stay while the rows
    scroll sideways: the number is three characters wide, so the mark's place is 3ch. */
 thead th {

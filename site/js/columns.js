@@ -2,7 +2,8 @@
 //
 // One entry is a header group and the cells of a row under it:
 //   head   the header text: plain strings and sort links, left to right
-//   cells  text(s, data) of each cell, with a tooltip or a link where the page has one
+//   cells  text(s, data) of each cell, with a tooltip or a link where the page has one; a `joined` cell starts
+//          with the sign that ties it to the cell before ("=13.1%", "/368.3") and is set against that cell
 // A sort link names its two pages (<id>d.html, <id>u.html), dtaostats.io's own tooltip and the value it sorts by.
 // Header texts, tooltips and cell formats are today's dtaostats.io page, character for character.
 
@@ -92,7 +93,7 @@ export const COLUMNS = [
         ],
         cells: [
             { text: (s) => cell([s.low_price], (price) => fixed(price * 1000, 1, 5) + UNIT) },
-            { text: (s) => cell([lowRatio(s)], (ratio) => "=" + fixed(ratio, 1, 4) + "%") },
+            { text: (s) => cell([lowRatio(s)], (ratio) => "=" + fixed(ratio, 1, 4) + "%"), joined: true },
         ],
     },
     {
@@ -117,7 +118,7 @@ export const COLUMNS = [
     },
     {
         head: ["/prot"],
-        cells: [{ text: (s) => (s.alpha_protocol > 0 ? "/" + fixed(s.alpha_protocol / 1000, 1, 4) : "") }],
+        cells: [{ text: (s) => (s.alpha_protocol > 0 ? "/" + fixed(s.alpha_protocol / 1000, 1, 4) : ""), joined: true }],
     },
     {
         head: [

@@ -233,6 +233,8 @@ Software: nginx 1.30 and, for the tests only, node 24. Both are Docker Official 
 
 - `m.price` and `dereg` are empty with today's two files, the two `m.price` pages have nothing to sort by, and
   the second half of the summary line is missing (see [Data](#data)).
+- The date line shows the `time` of the JSON. dtaostats.io prints the start of its run there, about a minute
+  earlier.
 - The `+` mark and the days in the skull tooltip need the block number (JSON) and `registered_at` (CSV), so they
   need both files.
 - The filter knows numbers only until the data has names.

@@ -76,7 +76,7 @@ function element(tag, properties, ...children) {
 /** Fills the header row: one cell per column group, each sort link leading to its page. */
 export function drawHead(row, sort) {
     row.replaceChildren(...COLUMNS.map((column) => {
-        const th = element("th", { colSpan: column.cells.length });
+        const th = element("th", { colSpan: column.cells.length, className: column.cells[0].joined ? "joined" : "" });
         for (const part of column.head) {
             if (!part.id) th.append(part);
             else th.append(element("a", { href: pageOf(part, sort), title: part.title }, part.text));
@@ -94,7 +94,7 @@ export function drawRows(body, rows, data, marked, picked) {
         for (const cell of CELLS) {
             const text = cell.text(s, data);
             const title = cell.title?.(s, data) ?? "";
-            const td = element("td", title && !cell.href ? { title } : {});
+            const td = element("td", { ...(title && !cell.href && { title }), ...(cell.joined && { className: "joined" }) });
             if (cell.href && text) td.append(element("a", { href: cell.href(s, data), ...(title && { title }) }, text));
             else td.append(text);
             tr.append(td);
