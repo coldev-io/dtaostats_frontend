@@ -172,3 +172,21 @@ export async function loadSources(urls, { fetchImpl = fetch, timeoutMs = 20000 }
   }));
   return { ok: results.filter((r) => r.dataset), failed: results.filter((r) => r.error) };
 }
+
+/**
+ * Load every source and merge what loaded into one snapshot (sources[0]
+ * wins on conflicts). Returns { snapshot, failed, notes }; snapshot is null
+ * when nothing loaded. snapshot.signature names what was merged in which
+ * version, so a source that recovers within the same block still counts
+ * as new data.
+ */
+export async function loadSnapshot(sources, opts) {
+  const { ok, failed } = await loadSources(sources, opts);
+  if (!ok.length) return { snapshot: null, failed, notes: [] };
+  ok.sort((a, b) => sources.indexOf(a.url) - sources.indexOf(b.url));
+  const { notes, ...merged } = mergeDatasets(ok);
+  const lastModified = Math.max(0, ...ok.map((o) => o.lastModified || 0)) || null;
+  const time = typeof merged.meta.time === 'number' ? merged.meta.time : lastModified;
+  const signature = [merged.meta.block, time, ...ok.map((o) => `${o.url}@${o.version}`), ...notes.map((n) => n.key)].join('|');
+  return { snapshot: { ...merged, time, signature, loaded: ok.map((o) => o.url) }, failed, notes };
+}

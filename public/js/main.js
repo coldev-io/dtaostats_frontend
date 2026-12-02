@@ -1,187 +1,102 @@
-// Entry point: wires data loading, view state and DOM events together.
+// Entry point: owns the page state and renders it. Loading (data.js), the
+// refresh loop (refresher.js), URL/pins (state.js) and DOM events (events.js)
+// live in their own modules.
 
 import { loadConfig } from './config.js';
-import { loadSources, mergeDatasets } from './data.js';
-import { buildColumns, changedCells, legacySort, prepareRows } from './columns.js';
-import { deregInfo, inferredDeregRules } from './derive.js';
+import { loadSnapshot } from './data.js';
+import { buildColumns, changedCells, prepareRows } from './columns.js';
+import { deregInfo } from './derive.js';
+import { bindEvents } from './events.js';
 import { dateUtc, duration, esc } from './format.js';
 import { createLogger } from './log.js';
-import { applyFilter, commandLine, decodeState, encodeState, parseFilter, sortRows } from './query.js';
+import { applyFilter, commandLine, parseFilter, sortRows } from './query.js';
+import { createRefresher } from './refresher.js';
+import { reportSchema } from './schema.js';
+import { PIN_KEY, defaultHidden, initialState, loadPins, presetHidden, savePins, urlFor } from './state.js';
 import { bodyHtml, headerHtml, summaryText, toCsv } from './view.js';
 
 const log = createLogger();
 const $ = (id) => document.getElementById(id);
-const PIN_KEY = 'dtaostats.pinned';
-const COMPACT = ['sn', 'price', 'mprice', 'dereg', 'tao_in', 'apy', 'net_yield', 'est_yield'];
 const NARROW = window.matchMedia('(max-width: 760px)');
 
 const app = {
   cfg: null,
+  loop: null, // refresher
   data: null, // { meta, rows, time, signature }
   columns: [],
-  ctx: null,
-  state: { sort: null, q: '', hide: [] },
-  defaults: { sort: null, hide: [] },
+  ctx: null, // { cfg, dereg, pinned } handed to the column formatters
+  state: null, // { sort, q, hide }
+  defaults: null, // { sort, hide }
   pinned: loadPins(),
   changed: new Set(),
-  paused: false,
-  nextRefreshAt: 0,
-  failures: 0,
-  timer: 0,
-  loading: false,
+  shown: [],
+  visible: [],
   partial: false,
   lastError: '',
 };
 
-function loadPins() {
-  try {
-    const v = JSON.parse(localStorage.getItem(PIN_KEY) || '[]');
-    return new Set(Array.isArray(v) ? v.filter(Number.isInteger) : []);
-  } catch { return new Set(); }
-}
-
-function savePins() {
-  try { localStorage.setItem(PIN_KEY, JSON.stringify([...app.pinned])); } catch { /* private mode */ }
-}
-
 // ---------------------------------------------------------------- data
 
-async function refresh() {
-  if (app.loading) return;
-  clearTimeout(app.timer);
-  app.loading = true;
-  document.body.classList.add('loading');
-  try {
-    const { ok, failed } = await loadSources(app.cfg.sources);
-    for (const f of failed) log.warn(`src:${f.url}`, `could not load ${f.url}: ${f.error}`);
-    for (const o of ok) if (log.clear(`src:${o.url}`)) log.info(`src-ok:${o.url}`, `${o.url} loads again`);
-    app.lastError = failed.map((f) => `${f.url}: ${f.error}`).join('; ');
-    app.partial = ok.length > 0 && failed.length > 0;
-    if (ok.length) {
-      // keep the configured precedence order (sources[0] wins on conflicts)
-      ok.sort((a, b) => app.cfg.sources.indexOf(a.url) - app.cfg.sources.indexOf(b.url));
-      const merged = mergeDatasets(ok);
-      for (const n of merged.notes) log[n.level](n.key, n.msg);
-      if (!merged.notes.length) ok.forEach((o) => log.clear(`mismatch:${o.url}`));
-      const time = typeof merged.meta.time === 'number' ? merged.meta.time : Math.max(0, ...ok.map((o) => o.lastModified || 0)) || null;
-      // what was merged, and in which version: a source that recovers or
-      // re-syncs within the same block must still trigger a re-render
-      const signature = [merged.meta.block, time, ...ok.map((o) => `${o.url}@${o.version}`), ...merged.notes.map((n) => n.key)].join('|');
-      ingest({ ...merged, time, signature });
-      app.failures = 0;
-    } else app.failures++;
-  } catch (e) {
-    // never let one bad snapshot stop the refresh loop
-    app.failures++;
-    app.lastError = `unexpected error: ${e.message}`;
-    log.error('exception', `${e.message}\n${e.stack || ''}`);
-  } finally {
-    app.loading = false;
-    document.body.classList.remove('loading');
-    schedule();
-    renderStatus();
-  }
+/** One refresh: load, log source problems, ingest. Resolves true when data loaded. */
+async function loadOnce() {
+  const { snapshot, failed, notes } = await loadSnapshot(app.cfg.sources);
+  for (const f of failed) log.warn(`src:${f.url}`, `could not load ${f.url}: ${f.error}`);
+  for (const url of snapshot?.loaded || []) if (log.clear(`src:${url}`)) log.info(`src-ok:${url}`, `${url} loads again`);
+  for (const n of notes) log[n.level](n.key, n.msg);
+  if (snapshot && !notes.length) snapshot.loaded.forEach((url) => log.clear(`mismatch:${url}`));
+  app.lastError = failed.map((f) => `${f.url}: ${f.error}`).join('; ');
+  app.partial = Boolean(snapshot) && failed.length > 0;
+  if (snapshot) ingest(snapshot);
+  return Boolean(snapshot);
 }
 
-function schedule() {
-  clearTimeout(app.timer);
-  const base = app.cfg.refreshSeconds;
-  if (!(base > 0) || app.paused) { app.nextRefreshAt = 0; return; }
-  // back off on repeated failures: 1x, 2x, 4x ... (the backoff, not the base interval, stops at 10 minutes)
-  const backoff = app.failures ? Math.min(base * 2 ** Math.min(app.failures, 6), Math.max(base, 600)) : base;
-  const delay = Math.max(5, backoff) * 1000;
-  app.nextRefreshAt = Date.now() + delay;
-  app.timer = setTimeout(() => { if (!document.hidden) refresh(); }, delay);
-}
-
-/** Take a freshly loaded dataset: derive, validate, remember changes, render. */
+/** Take a freshly loaded snapshot: derive, validate, remember changes, render. */
 function ingest(ds) {
   const prev = app.data;
   if (prev && prev.signature === ds.signature) return; // unchanged (typically 304s): nothing to do
-  const dereg = deregInfo(ds.rows, ds.meta, app.cfg);
-  app.ctx = { cfg: app.cfg, dereg, pinned: app.pinned };
-  const { columns, missing, unknown } = buildColumns(ds.rows, app.ctx);
-  const typeIssues = prepareRows(ds.rows, columns, app.ctx);
-  reportSchema(ds, missing, unknown, typeIssues);
+  app.ctx = { cfg: app.cfg, dereg: deregInfo(ds.rows, ds.meta, app.cfg), pinned: app.pinned };
+  const built = buildColumns(ds.rows, app.ctx);
+  reportSchema(log, ds, built, prepareRows(ds.rows, built.columns, app.ctx));
 
-  const changed = prev ? changedCells(prev.rows, ds.rows, columns, app.columns) : new Set();
+  const changed = prev ? changedCells(prev.rows, ds.rows, built.columns, app.columns) : new Set();
   app.changed = changed;
   if (changed.size) setTimeout(() => { if (app.changed === changed) app.changed = new Set(); }, 4000);
   app.data = ds;
-  app.columns = columns;
-  if (!app.defaults.sort) initDefaults();
+  app.columns = built.columns;
+  if (!app.state) openState();
   else if (app.state.hide === app.defaults.hide) {
     // untouched default column set: keep it in sync with columns that appeared
-    app.defaults.hide = defaultHidden();
+    app.defaults.hide = defaultHidden(app.columns, NARROW.matches);
     app.state.hide = app.defaults.hide;
   }
   render();
   if (!prev && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
 }
 
-function reportSchema(ds, missing, unknown, typeIssues) {
-  if (typeof ds.meta.block !== 'number') log.warn('meta:block', 'no numeric "block" in the data; block number unknown');
-  else log.clear('meta:block');
-  if (missing.length) {
-    log.warn('missing', `${missing.length} column(s) of dtaostats.io have no data and are hidden: ${missing.map((c) => `${c.label} (${(c.src || []).join('|') || 'derived'})`).join(', ')}`);
-  }
-  const inferred = inferredDeregRules(ds.rows);
-  if (inferred.length) log.info('dereg', `dereg column: no backend field for ${inferred.join(', ')}; using the rules inferred from dtaostats.io (see config.js)`);
-  if (unknown.length) log.info('unknown', `${unknown.length} field(s) without a column of their own, offered in the column picker: ${unknown.join(', ')}`);
-  for (const [id, sns] of typeIssues) {
-    log.warn(`type:${id}`, `column "${id}" has non-numeric values for ${sns.length} subnet(s) (sn ${sns.slice(0, 5).join(', ')}${sns.length > 5 ? ', ...' : ''}); shown blank`);
-  }
-}
-
 // ---------------------------------------------------------------- state
 
-function initDefaults() {
-  const avail = (k) => app.columns.some((c) => c.id === k && c.available);
-  app.defaults.sort = app.cfg.defaultSort.find((s) => avail(s.key)) || { key: 'sn', dir: 'asc' };
-  app.defaults.hide = defaultHidden();
-  const fromUrl = decodeState(location.search, legacySort(location.pathname));
-  if (fromUrl.sort && !avail(fromUrl.sort.key)) {
-    log.warn('url:sort', `sort column "${fromUrl.sort.key}" from the URL has no data; using the default sort`);
-    fromUrl.sort = null;
-  }
-  app.state = {
-    sort: fromUrl.sort || app.defaults.sort,
-    q: fromUrl.q,
-    hide: fromUrl.hide ?? app.defaults.hide,
-  };
-  $('filter').value = app.state.q;
+function openState() {
+  const { defaults, state, warnings } = initialState(app.columns, app.cfg, location, NARROW.matches);
+  warnings.forEach((w) => log.warn('url', w));
+  app.defaults = defaults;
+  app.state = state;
+  $('filter').value = state.q;
   syncUrl();
-}
-
-/** Columns hidden by a preset: classic = the dtaostats.io page, compact = phones, all. */
-function presetHidden(name) {
-  if (name === 'all') return [];
-  const keep = name === 'compact' ? (c) => COMPACT.includes(c.id) : (c) => c.group === 'classic';
-  return app.columns.filter((c) => !keep(c)).map((c) => c.id);
-}
-
-/**
- * The default view is the dtaostats.io page (compact on phones); added and
- * unknown fields are one click away in the column picker.
- */
-function defaultHidden() {
-  return presetHidden(NARROW.matches ? 'compact' : 'classic');
-}
-
-function hrefFor(sort) {
-  return `./${encodeState({ ...app.state, sort }, app.defaults)}`;
 }
 
 function syncUrl() {
-  const url = `${location.pathname.replace(/[^/]*$/, '')}${encodeState(app.state, app.defaults)}${location.hash}`;
+  const url = urlFor(app.state, app.defaults, location);
   if (url !== location.pathname + location.search + location.hash) history.replaceState(null, '', url);
 }
 
-function setSort(sort) {
-  app.state.sort = sort;
+/** Change part of the view state, update the URL and re-render. */
+function update(patch) {
+  Object.assign(app.state, patch);
   syncUrl();
   render();
 }
+
+const hrefFor = (sort) => urlFor({ ...app.state, sort }, app.defaults, { pathname: './', hash: '' });
 
 // ---------------------------------------------------------------- render
 
@@ -202,19 +117,17 @@ function render() {
   if (!app.data) return;
   const refocus = focusKey();
   const { rows, meta } = app.data;
-  const cols = visibleColumns();
-  const { predicates, errors } = parseFilter(app.state.q, app.columns);
-  const shown = sortRows(applyFilter(rows, predicates, app.ctx), app.state.sort.key, app.state.sort.dir);
-  app.shown = shown;
-  app.visible = cols;
+  const { sort, q } = app.state;
+  const { predicates, errors } = parseFilter(q, app.columns);
+  app.shown = sortRows(applyFilter(rows, predicates, app.ctx), sort.key, sort.dir);
+  app.visible = visibleColumns();
 
-  $('head').innerHTML = headerHtml(cols, app.state.sort, hrefFor);
-  $('body').innerHTML = bodyHtml(shown, cols, app.ctx, app.changed);
+  $('head').innerHTML = headerHtml(app.visible, sort, hrefFor);
+  $('body').innerHTML = bodyHtml(app.shown, app.visible, app.ctx, app.changed);
   markTarget();
-  $('summary').textContent = summaryText(meta, rows, shown);
-  $('count').textContent = `${shown.length}/${rows.length} subnets`;
-  const sortCol = app.columns.find((c) => c.id === app.state.sort.key);
-  $('cmd').textContent = commandLine(app.state.sort, app.defaults.sort, sortCol ? sortCol.id : app.state.sort.key);
+  $('summary').textContent = summaryText(meta, rows, app.shown);
+  $('count').textContent = `${app.shown.length}/${rows.length} subnets`;
+  $('cmd').textContent = commandLine(sort, app.defaults.sort, sort.key);
   $('filter-error').textContent = errors.length ? `grep: ${errors.join('; ')}` : '';
   $('filter').classList.toggle('problem', errors.length > 0);
   renderStatus();
@@ -227,13 +140,12 @@ function render() {
  * matches a #snNN link opened from outside; mirror it with a class.
  */
 function markTarget() {
-  document.querySelectorAll('#body tr.target').forEach((tr) => tr.classList.remove('target'));
+  document.querySelectorAll('.target').forEach((el) => el.classList.remove('target'));
   const m = /^#sn(\d+)$/.exec(location.hash);
   if (m) document.getElementById(`sn${m[1]}`)?.classList.add('target');
 }
 
 function renderStatus() {
-  const now = Date.now() / 1000;
   const t = app.data?.time;
   let clock = 'loading ...';
   if (t) clock = dateUtc(t);
@@ -242,53 +154,49 @@ function renderStatus() {
   $('clock').textContent = clock;
   $('clock').classList.toggle('problem', !app.data && Boolean(app.lastError));
   if (!app.data) $('count').textContent = 'no subnets';
-  const age = t ? now - t : null;
+
+  const age = t ? Date.now() / 1000 - t : null;
   const stale = age !== null && age > app.cfg.staleSeconds;
   $('age').textContent = age !== null ? `(data ${duration(age)} old${stale ? ', stale' : ''})` : '';
   $('age').classList.toggle('problem', stale);
+
+  const { paused, nextRefreshAt, loading } = app.loop;
   let r = 'auto-refresh off';
-  if (app.paused) r = 'auto-refresh paused';
-  else if (app.nextRefreshAt) r = `refresh in ${duration((app.nextRefreshAt - Date.now()) / 1000)}`;
+  if (paused) r = 'auto-refresh paused';
+  else if (nextRefreshAt) r = `refresh in ${duration((nextRefreshAt - Date.now()) / 1000)}`;
   $('refresh-in').textContent = r;
-  $('pause').textContent = app.paused ? '[p]lay' : '[p]ause';
+  document.body.classList.toggle('loading', loading);
+  $('pause').textContent = paused ? '[p]lay' : '[p]ause';
+
   const status = $('status');
-  if (app.lastError) {
-    status.textContent = app.partial
-      ? `warning: ${app.lastError} - showing the other source(s) only`
-      : `error: ${app.lastError}${app.data ? ' - showing the last good data' : ''}`;
-    status.classList.toggle('problem', !app.partial);
-    status.classList.toggle('warn', app.partial);
-    status.hidden = false;
-  } else status.hidden = true;
+  status.hidden = !app.lastError;
+  if (!app.lastError) return;
+  status.textContent = app.partial
+    ? `warning: ${app.lastError} - showing the other source(s) only`
+    : `error: ${app.lastError}${app.data ? ' - showing the last good data' : ''}`;
+  status.classList.toggle('problem', !app.partial);
+  status.classList.toggle('warn', app.partial);
 }
 
 function renderColumnPicker() {
   const hide = new Set(app.state.hide);
   const groups = { classic: 'dtaostats.io columns', extra: 'added', generic: 'other fields in the data' };
-  const html = Object.entries(groups).map(([g, title]) => {
-    const items = app.columns.filter((c) => c.group === g && c.id !== 'sn').map((c) => {
-      const dis = c.available ? '' : ' disabled';
-      return `<label title="${esc(c.title)}"><input type="checkbox" data-col="${esc(c.id)}"${!hide.has(c.id) && c.available ? ' checked' : ''}${dis}> ${esc(c.label)}${c.available ? '' : ' (no data)'}</label>`;
-    });
+  const checkbox = (c) => {
+    const on = !hide.has(c.id) && c.available ? ' checked' : '';
+    const off = c.available ? '' : ' disabled';
+    return `<label title="${esc(c.title)}"><input type="checkbox" data-col="${esc(c.id)}"${on}${off}> `
+      + `${esc(c.label)}${c.available ? '' : ' (no data)'}</label>`;
+  };
+  $('colpicker-list').innerHTML = Object.entries(groups).map(([g, title]) => {
+    const items = app.columns.filter((c) => c.group === g && c.id !== 'sn').map(checkbox);
     return items.length ? `<fieldset><legend>${title}</legend>${items.join('')}</fieldset>` : '';
   }).join('');
-  $('colpicker-list').innerHTML = html;
 }
 
 // ---------------------------------------------------------------- actions
 
-function setHidden(hide) {
-  app.state.hide = [...new Set(hide)];
-  syncUrl();
-  render();
-}
-
-function applyPreset(name) {
-  setHidden(presetHidden(name));
-}
-
 function exportCsv() {
-  if (!app.shown) return;
+  if (!app.data) return;
   const blob = new Blob([toCsv(app.shown, app.visible)], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -299,25 +207,19 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Pin/unpin the subnet of a table row (kept in localStorage). */
-function togglePin(tr) {
-  const sn = Number(tr.dataset.sn);
+/** Pin/unpin the subnet of a row (kept in localStorage). */
+function togglePin(row) {
+  const sn = Number(row.dataset.sn);
   if (app.pinned.has(sn)) app.pinned.delete(sn); else app.pinned.add(sn);
-  tr.classList.toggle('highlight', app.pinned.has(sn));
-  savePins();
+  row.classList.toggle('highlight', app.pinned.has(sn));
+  savePins(app.pinned);
   if (/\bpinned\b/.test(app.state.q)) render();
 }
 
 /** Keyboard pinning: the row holding the focus (e.g. a tabbed-to link), else the #snNN row. */
 function pinFocusedRow() {
-  const tr = document.activeElement?.closest?.('#body tr') || document.querySelector('#body tr.target');
-  if (tr) togglePin(tr);
-}
-
-function togglePause() {
-  app.paused = !app.paused;
-  if (app.paused) { clearTimeout(app.timer); app.nextRefreshAt = 0; } else refresh();
-  renderStatus();
+  const row = document.activeElement?.closest?.('[data-sn]') || document.querySelector('[data-sn].target');
+  if (row) togglePin(row);
 }
 
 function togglePanel(id) {
@@ -327,76 +229,47 @@ function togglePanel(id) {
 }
 
 const ACTIONS = {
-  refresh: () => refresh(),
-  pause: togglePause,
+  refresh: () => app.loop.refresh(),
+  pause: () => { app.loop.togglePause(); renderStatus(); },
   columns: () => togglePanel('colpicker'),
   help: () => togglePanel('help'),
   export: exportCsv,
 };
 
-function bindEvents() {
-  document.addEventListener('click', (e) => {
-    const act = e.target.closest('[data-act]');
-    if (act) { e.preventDefault(); ACTIONS[act.dataset.act]?.(); return; }
-    const preset = e.target.closest('[data-preset]');
-    if (preset) { applyPreset(preset.dataset.preset); return; }
-    const sortLink = e.target.closest('th a[data-sort]');
-    if (sortLink && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
-      e.preventDefault();
-      const key = sortLink.dataset.sort;
-      const cur = app.state.sort;
-      setSort({ key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' });
-      return;
-    }
-    // click on a row (outside links, not while selecting text) pins it
-    const tr = e.target.closest('#body tr');
-    if (tr && !e.target.closest('a') && !String(window.getSelection())) togglePin(tr);
-  });
+const KEYS = {
+  '/': () => $('filter').focus(),
+  r: ACTIONS.refresh,
+  p: ACTIONS.pause,
+  c: ACTIONS.columns,
+  e: ACTIONS.export,
+  '?': ACTIONS.help,
+  '*': pinFocusedRow,
+  Escape: () => { $('help').hidden = true; $('colpicker').hidden = true; },
+};
 
-  $('colpicker-list').addEventListener('change', (e) => {
-    const id = e.target.dataset.col;
-    if (!id) return;
+const HANDLERS = {
+  action: (name) => ACTIONS[name]?.(),
+  preset: (name) => update({ hide: presetHidden(app.columns, name) }),
+  sort: (key) => {
+    const cur = app.state.sort;
+    update({ sort: { key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' } });
+  },
+  pin: togglePin,
+  filter: (q) => update({ q }),
+  column: (id, checked) => {
     const hide = new Set(app.state.hide);
-    if (e.target.checked) hide.delete(id); else hide.add(id);
-    setHidden([...hide]);
-  });
-
-  let debounce = 0;
-  $('filter').addEventListener('input', (e) => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => {
-      app.state.q = e.target.value.trim();
-      syncUrl();
-      render();
-    }, 120);
-  });
-
-  document.addEventListener('keydown', (e) => {
-    const typing = e.target.matches('input, textarea, select');
-    if (e.key === 'Escape') {
-      if (typing && e.target.id === 'filter') { e.target.value = ''; e.target.dispatchEvent(new Event('input')); e.target.blur(); }
-      $('help').hidden = true;
-      $('colpicker').hidden = true;
-      return;
-    }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    const keys = { '/': () => $('filter').focus(), r: ACTIONS.refresh, p: ACTIONS.pause, c: ACTIONS.columns, e: ACTIONS.export, '?': ACTIONS.help, '*': pinFocusedRow };
-    if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && !app.paused && app.cfg.refreshSeconds && Date.now() >= app.nextRefreshAt) refresh();
-  });
-
-  window.addEventListener('hashchange', markTarget);
-
-  window.addEventListener('storage', (e) => {
+    if (checked) hide.delete(id); else hide.add(id);
+    update({ hide: [...hide] });
+  },
+  key: (name) => (KEYS[name] ? (KEYS[name](), true) : false),
+  hashchange: markTarget,
+  storage: (e) => {
     if (e.key !== PIN_KEY) return;
     app.pinned = loadPins();
     if (app.ctx) app.ctx.pinned = app.pinned;
     render();
-  });
-}
+  },
+};
 
 // ---------------------------------------------------------------- boot
 
@@ -408,9 +281,18 @@ async function main() {
     const url = app.cfg.sources.find((s) => s.endsWith(a.dataset.source));
     if (url) { a.href = url; a.textContent = new URL(url, location.href).href; }
   }
-  bindEvents();
+  app.loop = createRefresher({
+    intervalSeconds: app.cfg.refreshSeconds,
+    run: loadOnce,
+    onError: (e) => {
+      app.lastError = `unexpected error: ${e.message}`;
+      log.error('exception', `${e.message}\n${e.stack || ''}`);
+    },
+    onSettled: renderStatus,
+  });
+  bindEvents(HANDLERS);
   setInterval(renderStatus, 1000);
-  await refresh();
+  await app.loop.refresh();
 }
 
 main();
