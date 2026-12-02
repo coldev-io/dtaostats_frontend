@@ -46,11 +46,14 @@ const YIELD_TIPS = ['DPY; daily', 'WPY; weekly', 'FPY; 4-weekly', 'APY; annual']
 
 /**
  * Header line. `hrefFor(pageName)` gives the link of a column, e.g. the
- * permalink of the sort the original's "<pageName>d.html" stood for.
+ * permalink of the sort the original's "<pageName>d.html" stood for;
+ * `keyFor(pageName)`, if given, the column id put in data-sort.
  */
-export function textHeaderHtml(hrefFor) {
-  const parts = HEADER.map(([page, label, title, gap, after = '']) => (
-    `<a href="${esc(hrefFor(page))}" title="${esc(title)}">${esc(label)}</a>${NBSP.repeat(gap)}${after}`));
+export function textHeaderHtml(hrefFor, keyFor = null) {
+  const parts = HEADER.map(([page, label, title, gap, after = '']) => {
+    const key = keyFor ? ` data-sort="${esc(keyFor(page))}"` : '';
+    return `<a href="${esc(hrefFor(page))}"${key} title="${esc(title)}">${esc(label)}</a>${NBSP.repeat(gap)}${after}`;
+  });
   return ` ${parts.join('')}`;
 }
 

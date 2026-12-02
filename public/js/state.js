@@ -1,4 +1,4 @@
-// View state that outlives a render: the URL (sort, filter, columns, view),
+// View state that outlives a render: the URL (sort, filter, columns, table or text view),
 // the default column presets, and the pinned subnets in localStorage.
 
 import { legacySort } from './columns.js';
@@ -47,7 +47,7 @@ export function initialState(columns, cfg, { search, pathname }, narrow) {
     warnings.push(`sort column "${fromUrl.sort.key}" from the URL has no data; using the default sort`);
     fromUrl.sort = null;
   }
-  const state = { sort: fromUrl.sort || defaults.sort, q: fromUrl.q, hide: fromUrl.hide ?? defaults.hide };
+  const state = { sort: fromUrl.sort || defaults.sort, q: fromUrl.q, hide: fromUrl.hide ?? defaults.hide, view: fromUrl.view };
   return { defaults, state, warnings };
 }
 

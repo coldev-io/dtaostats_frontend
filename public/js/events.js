@@ -14,10 +14,10 @@ export function bindEvents(on) {
     if (act) { e.preventDefault(); on.action(act.dataset.act); return; }
     const preset = e.target.closest('[data-preset]');
     if (preset) { on.preset(preset.dataset.preset); return; }
-    const sortLink = e.target.closest('th a[data-sort]');
+    const sortLink = e.target.closest('th a[data-sort], #text-head a[data-sort]');
     if (sortLink && plainClick(e)) { e.preventDefault(); on.sort(sortLink.dataset.sort); return; }
     // click on a row (outside links, not while selecting text) pins it
-    const row = e.target.closest('#body tr');
+    const row = e.target.closest('#body tr, #text-body i');
     if (row && !e.target.closest('a') && !String(window.getSelection())) on.pin(row);
   });
 
