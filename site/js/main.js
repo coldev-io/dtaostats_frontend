@@ -1,10 +1,11 @@
 // The page: loads the data and keeps it fresh, draws it, sorts it in place when a header link is clicked, and
 // filters it by what is typed at the last prompt.
 
+import { MORE_TEXT } from "./columns.js";
 import { utcDate } from "./format.js";
 import { load } from "./load.js";
 import { origin, warnings } from "./status.js";
-import { drawHead, drawRows, filtered, highlighted, order, sortOf, summary } from "./table.js";
+import { drawHead, drawRows, filtered, hasMore, highlighted, order, sortOf, summary } from "./table.js";
 
 /** How often the page asks the server for new data. A file that did not change costs one short answer. */
 const REFRESH_MS = 60_000;
@@ -16,6 +17,7 @@ const page = {
     body: document.querySelector("#subnets tbody"),
     nomatch: document.getElementById("nomatch"),
     summary: document.getElementById("summary"),
+    more: document.getElementById("more"),
     filter: document.getElementById("filter"),
     tip: document.getElementById("tip"),
 };
@@ -52,9 +54,14 @@ function draw() {
     const rows = order(data, sort);
     const kept = filtered(rows, page.filter.value);
     const refocus = focusedLink();
-    drawHead(page.head, sort);
+    // The link under the table is there only for data that holds what it adds. `?sim` in the address shows it.
+    const more = hasMore(data) && new URLSearchParams(location.search).has("sim");
+    page.more.hidden = !hasMore(data);
+    page.more.textContent = `[${more ? "x" : " "}] ${MORE_TEXT}`;
+    page.more.href = location.pathname + (more ? "" : "?sim") + location.hash;
+    drawHead(page.head, sort, more);
     // the marks are those of the whole page, so a row looks the same with and without a filter
-    drawRows(page.body, kept, data, highlighted(rows, sort, data), location.hash.slice(1));
+    drawRows(page.body, kept, data, highlighted(rows, sort, data), location.hash.slice(1), more);
     refocus?.();
     // a filter that fits no row says so in the table's place
     page.nomatch.hidden = kept.length > 0 || rows.length === 0;
@@ -109,12 +116,20 @@ document.addEventListener("selectionchange", () => {
 // A plain click on a header link sorts in place and puts that page's name in the address, so Back, Forward, a
 // reload and a copied link all give the same view. Any other click (new tab, new window) is left to the browser:
 // the link is a real one, and the server answers every page name.
+const plain = (event) => event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 page.head.addEventListener("click", (event) => {
     const link = event.target.closest("a");
-    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!link || !plain(event)) return;
     event.preventDefault();
     link.focus(); // not every browser moves the focus on a click; draw() keeps it on the redrawn link
-    history.pushState(null, "", link.pathname + location.hash);
+    history.pushState(null, "", link.pathname + location.search + location.hash);
+    draw();
+});
+// The link under the table works the same way: it leads to this page with or without `?sim`.
+page.more.addEventListener("click", (event) => {
+    if (!plain(event)) return;
+    event.preventDefault();
+    history.pushState(null, "", page.more.href);
     draw();
 });
 addEventListener("popstate", draw);

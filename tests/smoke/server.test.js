@@ -144,7 +144,8 @@ test("every page name of dtaostats.io is the app, and no other name is", async (
     const page = (await ask("/")).body;
     const names = [...SORTS.keys()].flatMap((id) => [`/${id}d.html`, `/${id}u.html`]);
     assert.equal(names.length, 2 * SORTS.size);
-    for (const name of [...names, "/index.html"]) {
+    // a query string names the same page: `?sim` is how the page keeps the choice of its added columns
+    for (const name of [...names, "/index.html", "/?sim", "/priced.html?sim"]) {
         const answer = await ask(name);
         assert.equal(answer.status, 200, name);
         assert.equal(answer.body, page, name);

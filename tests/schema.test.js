@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CELLS, COLUMNS, MORE, MORE_CELLS, SORTS } from "../site/js/columns.js";
+import { CELLS, COLUMNS, MORE, MORE_CELLS, MORE_TEXT, SORTS } from "../site/js/columns.js";
 import { GROUPED } from "../site/js/load.js";
 import { PER_BLOCK } from "../site/js/table.js";
 import { read } from "./sample.js";
@@ -83,6 +83,7 @@ test("the columns added on request are the schema's sell scenarios, each at the 
         return paths[0][1];
     });
     assert.deepEqual(scenarios, Object.keys(at(ROW, "sim").properties)); // each scenario once, in the schema's order
+    assert.ok(MORE_TEXT.startsWith(`${label} `)); // the link that shows them says what they are
 });
 
 test("every amount per block of the line under the table is a number in the schema, and the README names it", () => {

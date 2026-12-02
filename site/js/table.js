@@ -98,13 +98,16 @@ function element(tag, properties, ...children) {
 /** True when the data holds a number for any of the columns the page adds on request. */
 export const hasMore = (data) => data.subnets.some((s) => MORE_CELLS.some((cell) => cell.text(s, data) !== ""));
 
-/** Fills the header row: one cell per column group, each sort link leading to its page. `more` adds the columns of MORE. */
+/**
+ * Fills the header row: one cell per column group, each sort link leading to its page. `more` adds the columns of
+ * MORE, and the links then lead to pages that show them too (`?sim`).
+ */
 export function drawHead(row, sort, more = false) {
     row.replaceChildren(...[...COLUMNS, ...(more ? MORE : [])].map((column) => {
         const th = element("th", { colSpan: column.cells.length, className: column.cells[0].joined ? "joined" : "" });
         for (const part of column.head) {
             if (!part.id) th.append(part);
-            else th.append(element("a", { href: pageOf(part, sort), title: part.title }, part.text));
+            else th.append(element("a", { href: pageOf(part, sort) + (more ? "?sim" : ""), title: part.title }, part.text));
             if (part.id === sort.id) th.setAttribute("aria-sort", ascending(sort) ? "ascending" : "descending");
         }
         return th;

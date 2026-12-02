@@ -259,6 +259,9 @@ export const CELLS = COLUMNS.flatMap((column) => column.cells);
 /** The cells that MORE adds to a row. */
 export const MORE_CELLS = MORE.flatMap((column) => column.cells);
 
+/** What the link under the table, which shows and hides the columns of MORE, says of them. */
+export const MORE_TEXT = "SIMULATED α yields per sell scenario";
+
 /** The sort links by page name. */
 export const SORTS = new Map(COLUMNS.flatMap((column) => column.head).filter((part) => part.id).map((link) => [link.id, link]));
 

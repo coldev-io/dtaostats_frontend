@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SORT } from "../site/js/columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, MORE, MORE_CELLS, MORE_TEXT } from "../site/js/columns.js";
 import { utcDate } from "../site/js/format.js";
 import { TIMEOUT_MS, join, readJson } from "../site/js/load.js";
 import { STALE_SECONDS } from "../site/js/status.js";
@@ -18,6 +18,13 @@ const PERIOD = 60_000; // the README's "once a minute", in ms
 function later(blocks) {
     const doc = JSON.parse(JSON_TEXT);
     return JSON.stringify({ ...doc, time: doc.time + 12 * blocks, block: doc.block + blocks });
+}
+/** A JSON as a backend writes it: with simulated yields in α on every subnet's entry. */
+function withYields(text) {
+    const doc = JSON.parse(text);
+    const horizons = { 7200: { alpha_yield_pct: 0.1 }, 50400: { alpha_yield_pct: 0.7 }, 201600: { alpha_yield_pct: 2.8 } };
+    for (const key of Object.keys(doc)) if (/^sn\d+$/.test(key)) doc[key].sim = { none: horizons, root: horizons, root_miner: horizons };
+    return JSON.stringify(doc);
 }
 /** What the page has of a JSON alone. */
 const data = (text) => join(readJson(text));
@@ -252,6 +259,73 @@ test("a plain click on a column name sorts in place and puts that page's name in
     assert.deepEqual(ids(page), named(order(FIRST, DEFAULT_SORT)));
     page.go("/#sn1", "hashchange"); // a click on a subnet number
     assert.deepEqual(picked(page), ["sn1"]);
+});
+
+test("the link under the table adds a backend's simulated yields, is off at first, and keeps the choice in the address", async () => {
+    const widths = (page) => [page.head.children.length, ...new Set(page.rows().map((tr) => tr.children.length))];
+    const TODAY = [COLUMNS.length, CELLS.length];
+    const WITH_MORE = [COLUMNS.length + MORE.length, CELLS.length + MORE_CELLS.length];
+    const CLICK = { button: 0 };
+
+    // before any data there is no link
+    const none = server();
+    none.down = "Failed to fetch";
+    assert.ok((await open("/?sim", none.answer)).byId("more").hidden);
+    // today's files hold no such numbers: no link, whatever the address says
+    for (const address of ["/", "/?sim"]) {
+        const today = await open(address, server().answer);
+        assert.ok(today.byId("more").hidden, address);
+        assert.deepEqual(widths(today), TODAY, address);
+    }
+
+    const files = server();
+    files.text = withYields(JSON_TEXT);
+    const page = await open("/priced.html#sn72", files.answer);
+    const more = page.byId("more");
+    assert.deepEqual([more.hidden, more.textContent, more.href], [false, `[ ] ${MORE_TEXT}`, "/priced.html?sim#sn72"]);
+    assert.deepEqual(widths(page), TODAY); // off at first
+    assert.ok(links(page.head).every((a) => !a.href.includes("?")));
+
+    assert.ok(more.fire("click", CLICK).defaultPrevented);
+    assert.deepEqual(page.pushed, ["/priced.html?sim#sn72"]);
+    assert.deepEqual([more.hidden, more.textContent, more.href], [false, `[x] ${MORE_TEXT}`, "/priced.html#sn72"]);
+    assert.deepEqual(widths(page), WITH_MORE);
+    assert.deepEqual(ids(page), named(order(data(files.text), sortOf("/priced.html")))); // the same rows in the same order
+    assert.deepEqual(picked(page), ["sn72"]);
+
+    // a sort keeps the choice: every header link carries it for a new tab, and a plain click keeps the address's
+    assert.ok(links(page.head).every((a) => a.href.endsWith(".html?sim")));
+    assert.ok(links(page.head).find((a) => a.href === "tao_ind.html?sim").fire("click", CLICK).defaultPrevented);
+    assert.equal(page.pushed.at(-1), "/tao_ind.html?sim#sn72");
+    assert.deepEqual(widths(page), WITH_MORE);
+    assert.equal(more.href, "/tao_ind.html#sn72");
+
+    // any other click on the link is left to the browser
+    for (const how of [{ button: 1 }, { button: 0, ctrlKey: true }, { button: 0, metaKey: true }, { button: 0, shiftKey: true }, { button: 0, altKey: true }]) {
+        assert.ok(!more.fire("click", how).defaultPrevented, JSON.stringify(how));
+    }
+    assert.deepEqual(widths(page), WITH_MORE);
+
+    // a second click takes the columns away, and Back shows them again
+    more.fire("click", CLICK);
+    assert.equal(page.pushed.at(-1), "/tao_ind.html#sn72");
+    assert.deepEqual(widths(page), TODAY);
+    page.go("/tao_ind.html?sim#sn72", "popstate");
+    assert.deepEqual(widths(page), WITH_MORE);
+
+    // data that comes without the numbers takes the link and the columns away, and data with them brings both back
+    files.text = later(10);
+    await minute(page);
+    assert.ok(more.hidden);
+    assert.deepEqual(widths(page), TODAY);
+    files.text = withYields(later(20));
+    await minute(page);
+    assert.deepEqual([more.hidden, more.textContent], [false, `[x] ${MORE_TEXT}`]);
+    assert.deepEqual(widths(page), WITH_MORE);
+
+    // a page opened at an address with the choice shows the columns at once
+    const direct = await open("/?sim", files.answer);
+    assert.deepEqual(widths(direct), WITH_MORE);
 });
 
 test("a key typed anywhere goes to the last prompt, the table follows what the prompt holds, and Esc shows every row again", async () => {

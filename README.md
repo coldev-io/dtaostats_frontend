@@ -61,6 +61,8 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
    the bottom of the window. So does reaching a link with the Tab key.
 8. *It works on a phone:* the same page, with the same sticky header and first column.
 9. *Either file is enough.* The JSON or the CSV alone draws the page, with empty cells for what it lacks.
+10. *A backend's simulated α yields, one click away.* When the JSON holds them, a link under the table adds
+    them: each sell scenario after 1, 7 and 28 days. The address keeps the choice (`?sim`). Off at first.
 
 ## Design
 
@@ -94,12 +96,11 @@ or data older than 10 minutes. The picture above is the sample, so it carries th
 - OBSERVED, the state of one block and plain arithmetic on it: every column from `tr.price` to `prop`, the
   miner `burn%`, and the four yields, which are one per-block rate scaled to a day, a week, four weeks and a
   year. The block is in the line under the table, its time in the date line.
-- SIMULATED, a run of 1, 7 and 28 days under a sell scenario: the price drops, `4w yld` and `4w est`.
+- SIMULATED, 1, 7 and 28 days under a sell scenario: the price drops, `4w yld`, `4w est`; on request α yields.
 - PROJECTED, the state one block ahead: nothing in the first view.
 
 ### Next steps
 
-- Show the fields a backend adds beyond today's files, behind a switch that is off at first.
 - Subnet names as a tooltip of the number, once the data carries them; the filter reads them already.
 - Browser checks in this repo: clicks, keys and the look were checked in a headless browser outside it.
 
@@ -189,7 +190,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-100 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+101 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
@@ -221,8 +222,7 @@ nginx/nginx.conf          process settings of nginx
 nginx/site.conf.template  the site: static files, the two data paths, the page names, the read-through
 nginx/data-source.envsh   runs at start: checks DATA_URL and picks the source
 nginx/start-line.sh       runs at start: prints the first log line
-site/index.html           the page: the prompts, an empty table, the disclaimer
-site/style.css            the look
+site/index.html, site/style.css  the page (the prompts, an empty table, the disclaimer) and its look
 site/js/columns.js        the table, column by column: header text, tooltip, sort and cell format
 site/js/derive.js         the values the page computes
 site/js/format.js         number and date formats

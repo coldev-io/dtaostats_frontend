@@ -151,6 +151,8 @@ test("on request the table adds a backend's simulated α yields after today's co
     assert.deepEqual(added.map((th) => th.text), [" sim αyld d/w/4w", " +root selling", " +miner selling"]);
     assert.deepEqual(added.map((th) => th.colSpan), MORE.map((column) => column.cells.length));
     assert.deepEqual(added.flatMap((th) => th.all("a")), []); // these columns have no sort pages
+    // the sort links lead to pages that show the added columns too
+    assert.deepEqual(head.all("a").map((a) => a.href), PAGE.header.filter((part) => part.href).map((part) => `${part.href}?sim`));
 
     const body = new Element("tbody");
     drawRows(body, data.subnets, data, new Set(), "", true);

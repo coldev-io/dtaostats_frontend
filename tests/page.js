@@ -139,7 +139,7 @@ export async function open(address, server, selected = false) {
     };
     const globals = {
         document,
-        location: { get pathname() { return url.pathname; }, get hash() { return url.hash; } },
+        location: { get pathname() { return url.pathname; }, get search() { return url.search; }, get hash() { return url.hash; } },
         history: {
             pushState(state, unused, to) {
                 pushed.push(to);
