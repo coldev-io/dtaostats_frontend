@@ -151,9 +151,19 @@ function initDefaults() {
   syncUrl();
 }
 
-/** Phones start with the compact preset, larger screens with every column. */
+/** Columns hidden by a preset: classic = the dtaostats.io page, compact = phones, all. */
+function presetHidden(name) {
+  if (name === 'all') return [];
+  const keep = name === 'compact' ? (c) => COMPACT.includes(c.id) : (c) => c.group === 'classic';
+  return app.columns.filter((c) => !keep(c)).map((c) => c.id);
+}
+
+/**
+ * The default view is the dtaostats.io page (compact on phones); added and
+ * unknown fields are one click away in the column picker.
+ */
 function defaultHidden() {
-  return NARROW.matches ? app.columns.filter((c) => !COMPACT.includes(c.id)).map((c) => c.id) : [];
+  return presetHidden(NARROW.matches ? 'compact' : 'classic');
 }
 
 function hrefFor(sort) {
@@ -272,10 +282,7 @@ function setHidden(hide) {
 }
 
 function applyPreset(name) {
-  const ids = app.columns.map((c) => c.id);
-  if (name === 'all') setHidden([]);
-  else if (name === 'classic') setHidden(app.columns.filter((c) => c.group !== 'classic').map((c) => c.id));
-  else if (name === 'compact') setHidden(ids.filter((id) => !COMPACT.includes(id)));
+  setHidden(presetHidden(name));
 }
 
 function exportCsv() {

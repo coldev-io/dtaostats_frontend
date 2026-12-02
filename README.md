@@ -12,8 +12,8 @@ static pages could not do:
 - sticky header and subnet column, phone-sized layout
 - auto-refresh (pauses in background tabs), stale-data warning, changed values flash
 - pin subnets you watch (click a row), choose columns, export the view as CSV
-- columns for fields the frontend does not know yet, so a newer backend's
-  output shows up without a frontend change
+- fields the frontend does not know yet are offered as extra columns in the
+  column picker, so a newer backend's output shows up without a frontend change
 
 No build step and no npm packages: plain HTML, CSS and JavaScript modules,
 served by the official nginx image.
@@ -70,7 +70,7 @@ console warning.
 | sort | click a header (ascending), click again (descending) |
 | filter | type after `\| grep` or press `/`; terms are AND-ed, `!` negates |
 | pin a subnet | click its row (or `*` with focus in the row); pins stay in this browser; filter `pinned` shows only them |
-| columns | `[c]olumns`: presets *classic* (the original page), *compact*, *all* |
+| columns | `[c]olumns`: presets *classic* (the original page, the default), *compact* (default on phones), *all* (adds age, underwater and every field the frontend has no column for) |
 | export | `[e]xport csv`: the rows and columns shown, full precision |
 | keys | `/` filter, `Esc` clear, `r` refresh, `p` pause, `c` columns, `e` export, `*` pin, `?` help |
 
