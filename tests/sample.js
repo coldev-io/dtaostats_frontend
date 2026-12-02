@@ -12,6 +12,36 @@ export const PAIR = join(FROM_JSON, FROM_CSV);
 /** The two sort pages whose order needs moving prices, which today's files lack. */
 export const M_PRICE_PAGES = ["mpriced.html", "mpriceu.html"];
 
+/**
+ * The sample pair as ONE file in a backend's layout: what the CSV alone has stands in the groups of each entry,
+ * and the two values no file of today has come from the page.
+ */
+export function backendJson() {
+    const doc = JSON.parse(read("../sample/dtaostats.json"));
+    const page = new Map(PAGE.rows.map((row) => [row.netuid, row]));
+    const horizon = (price_drop_pct, more) => ({ alpha_yield_pct: 0, price_drop_pct, ...more });
+    doc.dereg_next = PAGE.rows.find((row) => row.dereg === "now").netuid;
+    for (const s of FROM_CSV.subnets) {
+        doc[`sn${s.netuid}`].observed = {
+            moving_price: Number(page.get(s.netuid).m_price) / 1000,
+            registered_at: s.registered_at,
+            alpha_protocol: s.alpha_protocol,
+            yield_per_day: s.yield_per_day,
+            yield_per_week: s.yield_per_week,
+            yield_per_4week: s.yield_per_4week,
+            yield_per_year: s.yield_per_year,
+        };
+        doc[`sn${s.netuid}`].sim = {
+            root: {
+                7200: horizon(s.price_drop_one_day),
+                50400: horizon(s.price_drop_one_week),
+                201600: horizon(s.price_drop_four_weeks, { net_yield_pct: s.net_yield_per_4week }),
+            },
+        };
+    }
+    return JSON.stringify(doc);
+}
+
 /** The data with the two values no file of today has, taken from the page: what a backend JSON will carry. */
 export function withPageOnlyValues(data) {
     const page = new Map(PAGE.rows.map((row) => [row.netuid, row]));

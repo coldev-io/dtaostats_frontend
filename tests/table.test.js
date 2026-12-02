@@ -8,9 +8,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
 import { ageDays, immunityLeft, unfavorable } from "../site/js/derive.js";
-import { join } from "../site/js/load.js";
+import { join, readJson } from "../site/js/load.js";
 import { drawHead, drawRows, filtered, order, summary } from "../site/js/table.js";
-import { FROM_CSV, PAGE, PAIR, read } from "./sample.js";
+import { FROM_CSV, PAGE, PAIR, backendJson, read } from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
 class Element {
@@ -101,6 +101,23 @@ test("the rows hold today's texts, tooltips and links", () => {
     const owed = skull.tao_in / skull.alpha_held;
     const skulls = [1, 1 - 1e-7, 1 - 1e-5].map((part) => unfavorable({ ...skull, liq_price: owed * part }));
     assert.deepEqual(skulls, [false, false, true]);
+});
+
+test("one JSON in a backend's layout draws every cell of today's page, m.price and the dereg word too", () => {
+    const data = join(readJson(backendJson()));
+    const body = new Element("tbody");
+    drawRows(body, order(data, DEFAULT_SORT), data, new Set(), "");
+    assert.equal(body.children.length, PAGE.rows.length);
+    body.children.forEach((tr, at) => {
+        const row = PAGE.rows[at];
+        assert.equal(tr.id, `sn${row.netuid}`);
+        tr.children.forEach((td, i) => {
+            assert.ok(td.text === row.cells[i] || (td.text === "" && row.cells[i].trim() === ""), `sn${row.netuid} cell ${i}`);
+        });
+    });
+    // the two cells that today's files leave empty hold text now: a price on every row, the word on one
+    assert.equal(body.children.filter((tr) => tr.children[3].text.trim() !== "").length, PAGE.rows.length);
+    assert.deepEqual(body.children.filter((tr) => tr.children[4].text.trim() !== "").map((tr) => tr.id), [`sn${data.dereg_next}`]);
 });
 
 test("the cells that start with a joining sign, and only those, are set against the cell before them", () => {

@@ -17,6 +17,24 @@ const CSV_NAMES = {
     "price_drop_four_weeks%": "price_drop_four_weeks",
 };
 
+// A backend's JSON keeps what today's JSON lacks in groups inside each subnet's entry: `observed` for what it read
+// at the block, `sim` for what it simulated, by sell scenario and by horizon in blocks (a day, a week, four
+// weeks). The page knows these numbers under the names on the left, which are the CSV's. The scenarios are the
+// ones today's columns stand for: the price drops and the 4-week net yield count root's selling.
+export const GROUPED = {
+    moving_price: "observed.moving_price",
+    registered_at: "observed.registered_at",
+    alpha_protocol: "observed.alpha_protocol",
+    yield_per_day: "observed.yield_per_day",
+    yield_per_week: "observed.yield_per_week",
+    yield_per_4week: "observed.yield_per_4week",
+    yield_per_year: "observed.yield_per_year",
+    price_drop_one_day: "sim.root.7200.price_drop_pct",
+    price_drop_one_week: "sim.root.50400.price_drop_pct",
+    price_drop_four_weeks: "sim.root.201600.price_drop_pct",
+    net_yield_per_4week: "sim.root.201600.net_yield_pct",
+};
+
 // The site writes both files in one run, and a reader can catch the JSON of one run with the CSV of the next.
 // These numbers are written at full precision in both files, so equal values mean one run.
 const SAME_RUN = [
@@ -73,6 +91,16 @@ export function readCsv(text) {
     return { subnets };
 }
 
+/** A subnet's entry with each grouped value it holds also under the page's name for it. The groups stay. */
+function named(entry) {
+    const row = { ...entry };
+    for (const [name, path] of Object.entries(GROUPED)) {
+        const value = path.split(".").reduce((node, key) => node?.[key], entry);
+        if (value !== undefined) row[name] = value;
+    }
+    return row;
+}
+
 /** dtaostats.json to { block, time, ..., subnets }: the "sn<netuid>" entries become the list, in file order. */
 export function readJson(text) {
     let doc;
@@ -87,7 +115,7 @@ export function readJson(text) {
     const subnets = [];
     for (const [key, value] of Object.entries(doc ?? {})) {
         const netuid = /^sn(\d+)$/.exec(key)?.[1];
-        if (netuid && value && typeof value === "object") subnets.push({ ...value, netuid: Number(netuid) });
+        if (netuid && value && typeof value === "object") subnets.push({ ...named(value), netuid: Number(netuid) });
         else data[key] = value;
     }
     if (subnets.length === 0) throw new Error("dtaostats.json has no sn<netuid> entries");

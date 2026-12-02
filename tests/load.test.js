@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { join, load, readCsv, readJson } from "../site/js/load.js";
+import { GROUPED, join, load, readCsv, readJson } from "../site/js/load.js";
 
 const sample = (name) => readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8");
 const JSON_TEXT = sample("dtaostats.json");
@@ -180,6 +180,45 @@ test("amounts sent as strings keep every digit, and unknown keys pass through", 
     assert.equal(data.subnets[0].new_field, 2);
     assert.deepEqual(data.meta, { version: "x" });
     assert.equal(readCsv("sn,new_column\n1,2.5\n").subnets[0].new_column, 2.5);
+});
+
+test("a backend's groups are read under the page's names, and a group that is missing or odd sets no name", () => {
+    const entry = {
+        price: 0.5,
+        observed: {
+            moving_price: 0.25, registered_at: 1000, alpha_protocol: 3,
+            yield_per_day: 0.1, yield_per_week: 0.7, yield_per_4week: 2.8, yield_per_year: 36.5,
+        },
+        sim: {
+            none: { 7200: { alpha_yield_pct: 11, price_drop_pct: 12 } },
+            root: {
+                7200: { alpha_yield_pct: 21, price_drop_pct: 22 },
+                50400: { alpha_yield_pct: 23, price_drop_pct: 24 },
+                201600: { alpha_yield_pct: 25, price_drop_pct: 26, net_yield_pct: 27 },
+            },
+            root_miner: { 201600: { alpha_yield_pct: 31, price_drop_pct: 32, est_yield_pct: 33 } },
+        },
+    };
+    const data = readJson(JSON.stringify({ block: 1, dereg_next: 7, sn7: entry }));
+    const [s] = data.subnets;
+    assert.deepEqual(Object.fromEntries(Object.keys(GROUPED).map((name) => [name, s[name]])), {
+        moving_price: 0.25, registered_at: 1000, alpha_protocol: 3,
+        yield_per_day: 0.1, yield_per_week: 0.7, yield_per_4week: 2.8, yield_per_year: 36.5,
+        price_drop_one_day: 22, price_drop_one_week: 24, price_drop_four_weeks: 26, net_yield_per_4week: 27,
+    });
+    assert.deepEqual([s.price, s.observed, s.sim], [entry.price, entry.observed, entry.sim]); // the entry's own keys stay
+    assert.equal(data.dereg_next, 7); // the subnet next in line for deregistration stands at the top of the file
+
+    // No group, a group that is no object, a horizon that is no object, a key the group lacks: no name is set.
+    for (const odd of [{}, { observed: null, sim: "x" }, { observed: 5, sim: { root: { 7200: 5 } } }, { observed: {}, sim: { root: {} } }]) {
+        const [bare] = readJson(JSON.stringify({ sn7: { price: 0.5, ...odd } })).subnets;
+        assert.deepEqual(Object.keys(GROUPED).filter((name) => name in bare), []);
+    }
+    // So next to a CSV, a group fills what it holds and leaves the CSV's value where it holds nothing.
+    const csv = { subnets: [{ netuid: 7, price: 0.5, yield_per_day: 9, moving_price: 8 }] };
+    const half = readJson(JSON.stringify({ sn7: { price: 0.5, observed: { yield_per_day: 0.1 } } }));
+    const [joined] = join(half, csv).subnets;
+    assert.deepEqual([joined.yield_per_day, joined.moving_price], [0.1, 8]);
 });
 
 test("the CSV reader takes quoted fields and CRLF line ends", () => {

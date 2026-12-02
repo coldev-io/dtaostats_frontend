@@ -115,8 +115,8 @@ columns are α per 1000.
 | `dtaostats.json` alone | the same, without the `/prot` part, the yields, the price drops, `4w yld` and the `+` marks |
 | `dtaostats.csv` alone | every column but `m.price` and `dereg`, without the `+` marks and the block number; the time of the file stands in for the time of the data |
 
-- `m.price` and the `dereg` word are in neither file today. Their cells stay empty until the JSON carries
-  `moving_price` per subnet and `dereg_next` (a subnet number) at the top.
+- `m.price` and the `dereg` word are in neither file today. A backend's JSON carries them, and such a file
+  alone draws every column: it holds `dereg_next` at the top and the groups `observed` and `sim` per subnet.
 - *An empty cell instead of a guess.* The page computes only what today's page prints and a file leaves out, for
   example `low%` from `low_price` and `price`. Each formula in `site/js/derive.js` is tested against the site's
   own numbers on every subnet of the sample. Four numbers are in no file and are constants there: 12 seconds a
@@ -189,7 +189,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-90 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+92 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
