@@ -9,8 +9,14 @@ import { eqTrade, marketCap } from './derive.js';
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const NBSP = '&nbsp;';
 
-/** Python-style "%{width}.{decimals}f"; blanks keep the width when the value is missing. */
-const num = (v, width, decimals) => (isNum(v) ? v.toFixed(decimals) : '').padStart(width);
+/**
+ * Python-style "%{width}.{decimals}f"; blanks keep the width when the value is missing.
+ * Python keeps the sign of a negative zero (a CSV "-0.0000" prints "-0.0"), JS drops it.
+ */
+const num = (v, width, decimals) => {
+  if (!isNum(v)) return ''.padStart(width);
+  return `${Object.is(v, -0) ? '-' : ''}${v.toFixed(decimals)}`.padStart(width);
+};
 /** A number with a unit; when missing the whole field becomes spaces. */
 const unit = (v, width, decimals, suffix) => (isNum(v) ? `${num(v, width, decimals)}${suffix}` : ' '.repeat(width + suffix.length));
 /** v × factor, keeping missing values missing (null × 1000 would be 0). */

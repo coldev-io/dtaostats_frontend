@@ -77,7 +77,7 @@ separate cells there, so each half sorts on its own.
   `dereg_next`). Only for data without them, such as today's dtaostats.json,
   does it fall back to rules read off the reference page (60-day immunity, 💀
   for registrations from block 8.4M, `+` below one year), and the console says
-  which rules were inferred. Equilibrium trades under 5 τ are shown as "roughly
+  which rules were inferred. Equilibrium trades under 1 kα are shown as "roughly
   equal", as on the reference. `m.price` and the `now` marker appear as soon
   as a backend writes `moving_price` (the Python backend does).
 - Unknown fields become generic columns, opt-in (one precision per column so decimals

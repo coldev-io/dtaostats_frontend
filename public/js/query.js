@@ -87,8 +87,15 @@ export const applyFilter = (rows, predicates, ctx) => rows.filter((r) => predica
  * Stable sort by one column. Missing values always go last, whatever the
  * direction, so "sort ascending" never starts with a block of blanks.
  */
-export function sortRows(rows, key, dir) {
+export function sortRows(rows, key, dir, then = null) {
   const sign = dir === 'desc' ? -1 : 1;
+  // ties keep the same order in both directions, as Python's sorted(reverse=True) does:
+  // by the `then` column ascending if given, else by subnet number
+  const tie = (a, b) => {
+    const ta = then ? a._v[then] : null;
+    const tb = then ? b._v[then] : null;
+    return typeof ta === 'number' && typeof tb === 'number' && ta !== tb ? ta - tb : a.sn - b.sn;
+  };
   return rows
     .map((r, i) => [r, i])
     .sort(([a, ia], [b, ib]) => {
@@ -101,7 +108,7 @@ export function sortRows(rows, key, dir) {
       if (typeof va === 'number' && typeof vb === 'number') c = va - vb;
       else if (typeof va === 'boolean' && typeof vb === 'boolean') c = Number(va) - Number(vb);
       else c = String(va).localeCompare(String(vb));
-      return c === 0 ? (a.sn - b.sn) : c * sign;
+      return c === 0 ? tie(a, b) : c * sign;
     })
     .map(([r]) => r);
 }
