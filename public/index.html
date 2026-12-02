@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dtaostats</title>
+<meta name="description" content="dTAO subnet tokenomics: prices, liquidity, burn, yields and dereg order for every Bittensor subnet">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">skip to the subnet numbers</a>
+<header id="top">
+<div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# date --utc</span></div>
+<div class="line"><b id="clock">loading ...</b><span class="dim">  # <span id="age"></span><span id="count"></span><span id="refresh-in"></span> <button type="button" data-act="pause" id="pause" aria-label="pause auto-refresh">[p]ause</button> <button type="button" data-act="help" aria-label="help and keyboard keys">[?]help</button></span></div>
+<div class="line cmdline"><label for="cmd" class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# </label><input id="cmd" type="text" value="python tokenomics.py --step 20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="cmd-error" aria-label="command line: edit and press Enter to sort and filter"></div>
+<div id="cmd-error" class="line problem" aria-live="polite"></div>
+<div id="status" class="line" role="status" hidden></div>
+<div id="help" hidden>
+<div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# python tokenomics.py --help</span></div>
+<pre>usage: tokenomics.py [-h] [--step N] [--sort COLUMN] [--reverse] [--table] [| grep TERMS]
+
+dTAO subnet tokenomics. The command line at the top is editable: change it and
+press Enter, or use the keys below. Click a key to run it:
+  <button type="button" data-act="grep">/ grep</button>  <button type="button" data-act="view" id="view-toggle">t table</button>  <button type="button" data-act="columns">c columns</button>  <button type="button" data-act="export">e csv</button>  <button type="button" data-act="refresh">r refresh</button>  <button type="button" data-act="help">? close</button>
+
+options:
+  -h, --help      show this help
+  --sort COLUMN   sort by a column: its id, header or data field (tao_in, apy, τin);
+                  clicking a header does the same, clicking again reverses
+  --reverse       descending order
+  --table         a table with a sticky header and a column picker (key t)
+  | grep TERMS    keep matching subnets; terms are ANDed, ! negates a term:
+                    93   1,3,5   10-20         subnet numbers and ranges
+                    apy&gt;100   tao_in&lt;=500     compare in the units shown (prices in mτ/α)
+                    underwater dereg immune young skull pinned     flags
+
+markers:
+  now   next subnet to be deregistered (lowest m.price, not immune)
+  💀    unfavorable dereg logic      +  not ready for takeover
+  a highlighted row is pinned by you (click it, or * on a focused row; kept in this browser)
+
+keys:
+  /  grep    Esc  undo edit    t  table/text    c  columns    e  csv of the view
+  r  refresh    p  pause    *  pin    ?  this help
+
+Hover a header or a value for its explanation. The numbers refresh by themselves;
+every view is a permalink, and old pages such as priced.html (ascending) or
+apyu.html (descending) still work.</pre>
+</div>
+<div id="colpicker" hidden>
+<div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# python tokenomics.py --columns</span></div>
+<div id="colpicker-list"></div>
+</div>
+</header>
+<main id="main" tabindex="-1">
+<div id="text" aria-hidden="true"><div id="text-head"></div><div id="text-body"></div></div>
+<table id="sr-table" class="sr-only"><caption id="sr-caption"></caption><thead id="sr-head"></thead><tbody id="sr-body"></tbody></table>
+<table id="grid" hidden>
+<thead id="head"></thead>
+<tbody id="body"></tbody>
+</table>
+<noscript><p class="line">This page needs JavaScript to print the numbers. They are in <a href="dtaostats.csv">dtaostats.csv</a> and <a href="dtaostats.json">dtaostats.json</a>.</p></noscript>
+</main>
+<footer>
+<div class="line"><b id="summary"></b></div>
+<div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# echo "$DISCLAIMER"</span></div>
+<p class="disclaimer">The information presented here does not constitute financial advice, and may contain errors. Use at your own risk, do your own research. For detailed calculations please use the numbers in the CSV at <a data-source="dtaostats.csv" href="dtaostats.csv">dtaostats.csv</a> or the JSON at <a data-source="dtaostats.json" href="dtaostats.json">dtaostats.json</a>, as they have more decimals than those presented here.</p>
+<div class="line"><span class="prompt">(.venv) root@<span class="host">dtaostats.io</span>:/var/www/html# </span><span class="cursor" aria-hidden="true">█</span></div>
+</footer>
+</body>
+</html>

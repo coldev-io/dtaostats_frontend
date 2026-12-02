@@ -1,0 +1,99 @@
+# nginx site for the dtaostats frontend.
+#
+# The official nginx image renders this template at start-up (envsubst on
+# /etc/nginx/templates/*.template, only defined variables are replaced):
+#   DTAOSTATS_UPSTREAM         base URL serving dtaostats.json/.csv, no trailing slash
+#   DTAOSTATS_CACHE_SECONDS    how long a proxied data file is reused for all visitors
+#   DTAOSTATS_REFRESH_SECONDS  browser auto-refresh interval (0 = off)
+#   DTAOSTATS_STALE_SECONDS    age after which the data timestamp turns red
+#   NGINX_RESOLVER             DNS server for the upstream (Docker's embedded DNS)
+
+# Shared micro-cache for the upstream: every browser refreshes every minute,
+# the upstream sees one request per cache period, whatever the number of visitors.
+proxy_cache_path /var/cache/nginx/dtaostats levels=1 keys_zone=dtaostats:1m max_size=20m inactive=1h use_temp_path=off;
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    charset utf-8;
+    server_tokens off;
+
+    # no build step means no fingerprinted file names: let browsers revalidate
+    # every file (cheap 304s via ETag) so an upgrade is picked up immediately
+    expires -1;
+
+    gzip on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript text/javascript application/json text/csv;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # runtime settings for the browser app (merged over public/js/config.js)
+    location = /config.json {
+        default_type application/json;
+        return 200 '{"refreshSeconds": ${DTAOSTATS_REFRESH_SECONDS}, "staleSeconds": ${DTAOSTATS_STALE_SECONDS}}\n';
+    }
+
+    # Data files: a file in the mounted data directory wins (local backend),
+    # otherwise they are fetched from the upstream (the browser cannot fetch
+    # dtaostats.io directly: it sends no CORS headers).
+    location ~ ^/dtaostats\.(json|csv)$ {
+        root /data;
+        types { application/json json; text/csv csv; }
+        charset_types application/json text/csv;
+        try_files $uri @upstream;
+    }
+
+    location @upstream {
+        resolver ${NGINX_RESOLVER} valid=300s ipv6=off;
+        resolver_timeout 5s;
+        set $dtaostats_upstream "${DTAOSTATS_UPSTREAM}";
+        proxy_pass $dtaostats_upstream$uri;
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 4;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 20s;
+        proxy_set_header Accept-Encoding "";
+
+        proxy_cache dtaostats;
+        proxy_cache_key $uri; # ignore query strings: ?nocache=... must not bypass the cache
+        proxy_cache_valid 200 ${DTAOSTATS_CACHE_SECONDS}s;
+        proxy_cache_lock on;
+        proxy_cache_revalidate on;
+        proxy_cache_background_update on;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Expires;
+        proxy_hide_header Set-Cookie;
+
+        # add_header here replaces the server-level ones, so repeat them
+        add_header X-Cache-Status $upstream_cache_status always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+    }
+
+    # the per-column pages of dtaostats.io (priced.html, apyu.html, ...) keep
+    # working: they load the app, which reads the sort from the page name
+    location ~ ^/[a-z_]+[du]\.html$ {
+        try_files /index.html =404;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
