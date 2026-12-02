@@ -1,0 +1,12 @@
+{
+  "name": "dtaostats-frontend",
+  "private": true,
+  "type": "module",
+  "description": "Static frontend for dtaostats: renders dtaostats.json / dtaostats.csv as the dtaostats.io terminal page",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

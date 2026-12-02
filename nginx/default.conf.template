@@ -1,0 +1,69 @@
+# dtaostats frontend. Static files from /usr/share/nginx/html.
+# Data files come from /data when present (e.g. written by the Python backend),
+# otherwise from ${DATA_UPSTREAM}, cached briefly so many open tabs cost one fetch.
+
+# One log line per request, with where the data came from and how long it took.
+log_format dtaostats '$remote_addr [$time_local] "$request" $status $body_bytes_sent '
+                     'source=$data_source upstream=$upstream_addr/$upstream_status '
+                     'cache=$upstream_cache_status time=$request_time';
+
+proxy_cache_path /var/cache/nginx/dtaostats levels=1 keys_zone=dtaostats:1m max_size=10m inactive=10m;
+
+server {
+    listen       80;
+    server_name  _;
+    root         /usr/share/nginx/html;
+    access_log   /var/log/nginx/access.log dtaostats;
+    server_tokens off;
+    set $data_source "-";
+
+    add_header X-Content-Type-Options nosniff always;
+
+    # Docker's DNS. Resolving the upstream per request (via a variable) means nginx still
+    # starts, and serves local data, when the upstream host cannot be reached.
+    resolver 127.0.0.11 valid=30s ipv6=off;
+
+    # Keep every old page name working: /priced.html, /tao_ind.html, ... all load the
+    # same page, which picks the sort order from the path.
+    location ~ ^/[a-z_]+\.html$ {
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location ~ ^/dtaostats\.(json|csv)$ {
+        root /data;
+        set $data_source local;
+        try_files $uri @upstream;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Data-Source local;
+    }
+
+    location @upstream {
+        set $data_source upstream;
+        set $upstream ${DATA_UPSTREAM};
+        proxy_pass $upstream$request_uri;
+        proxy_ssl_server_name on;
+        proxy_set_header Host ${DATA_UPSTREAM_HOST};
+        proxy_hide_header Set-Cookie;
+        proxy_cache dtaostats;
+        proxy_cache_valid 200 60s;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_cache_lock on;
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Data-Source upstream;
+    }
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        index index.html;
+        try_files $uri $uri/ =404;
+    }
+}
