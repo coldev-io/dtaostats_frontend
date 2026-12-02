@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
-import { CELLS, COLUMNS, NBSP, SORTS } from "../site/js/columns.js";
+import { CELLS, COLUMNS, DEFAULT_SORT, FALLBACK_SORTS, NBSP, SORTS } from "../site/js/columns.js";
 import { ageDays } from "../site/js/derive.js";
 import { STALE_SECONDS } from "../site/js/status.js";
 import { FROM_JSON, M_PRICE_PAGES, PAGE, PAIR, read } from "./sample.js";
@@ -194,4 +194,26 @@ test("the README's log lines have the form the server's files give them, and its
     assert.ok(!places.includes(-1) && new Set(places).size === names.length, sentence);
     for (const word of PARTS.source[0].match(/[a-z]+/g)) assert.ok(sentence.includes(`\`${word}\``), word);
     for (const word of PARTS.upstream_cache_status[0].match(/[A-Z]+/g)) assert.ok(sentence.includes(`\`${word}\``), word);
+});
+
+// What the subnet's owners wrote about the look, in their channel on 2026-12-02, as it was passed on to the builders.
+const OWNERS_WORDS = "Does not have to be exactly the same. Fixed width font and color scheme should stay. Should still look and feel like you bumped into a terminal session someone left open on a vt100 terminal. Anti-polished. People come for the numbers not the design.";
+
+test("the README quotes the owners' words on the look whole and in their order, with their day and place, and answers each sentence", () => {
+    const table = /^## The brief\n((?:\|[^\n]*\n)+)/m.exec(README)[1].trim().split("\n");
+    assert.equal(table[0].split(" | ")[0], "| the owners' message in the SN72 channel, 2026-12-02");
+    const rows = table.slice(2).map((line) => /^\| "([^"]+)" \| (\S.+) \|$/.exec(line));
+    assert.ok(rows.length > 0 && rows.every(Boolean));
+    assert.equal(rows.map((row) => row[1]).join(" "), OWNERS_WORDS);
+});
+
+test("the README names the order of the first page while a backend's file has no estimate yet as the page takes it", () => {
+    const words = /Until a backend's file has its first `([^`]+)`, the first page is sorted by `([^`]+)`, or by `([^`]+)` without that\./.exec(FLAT);
+    assert.ok(words, "the README does not say the first page's order without an estimate");
+    // a link of the header may hold several column names: the four yields share one, which sorts by the last, APY
+    const named = (sort, word) => SORTS.get(sort.id).text.split(/ {2,}/).at(-1) === word;
+    const [first, ...then] = words.slice(1);
+    assert.ok(named(DEFAULT_SORT, first), first);
+    assert.equal(then.length, FALLBACK_SORTS.length);
+    FALLBACK_SORTS.forEach((sort, at) => assert.ok(named(sort, then[at]), then[at]));
 });
