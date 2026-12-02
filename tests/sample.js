@@ -1,7 +1,7 @@
 // What the tests share: the bundled sample files, read as the page reads them, and dtaostats.io's own page of the
 // same run (fixtures/page.json: its rows cut into their 28 cells, and the order of its sort pages).
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, readCsv, readJson } from "../site/js/load.js";
 
 export const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -55,17 +55,32 @@ export function backendJson() {
  * of them, so two rows can show the same price in an order the shown digits cannot give. Here each row gets its
  * place on the site's first m.price page as a part of its price that is too small to print.
  */
-export function withSiteOrderOfMovingPrices(data) {
-    const place = new Map(PAGE.pages[M_PRICE_PAGES[0]].order.map((netuid, at) => [netuid, at]));
+export function withSiteOrderOfMovingPrices(data, page = PAGE) {
+    // the second of the two pages is the first one read from its end; a capture may hold either
+    const [first, second] = M_PRICE_PAGES.map((name) => page.pages[name]?.order);
+    const place = new Map((first ?? [...(second ?? [])].reverse()).map((netuid, at) => [netuid, at]));
     return { ...data, subnets: data.subnets.map((s) => ({ ...s, moving_price: s.moving_price + (place.get(s.netuid) ?? 0) * 1e-12 })) };
 }
 
 /** The data with the two values no file of today has, taken from the page: what a backend JSON will carry. */
-export function withPageOnlyValues(data) {
-    const page = new Map(PAGE.rows.map((row) => [row.netuid, row]));
+export function withPageOnlyValues(data, page = PAGE) {
+    const rows = new Map(page.rows.map((row) => [row.netuid, row]));
     return {
         ...data,
-        dereg_next: PAGE.rows.find((row) => row.dereg === "now").netuid,
-        subnets: data.subnets.map((s) => ({ ...s, moving_price: Number(page.get(s.netuid).m_price) / 1000 })),
+        dereg_next: page.rows.find((row) => row.dereg === "now")?.netuid,
+        subnets: data.subnets.map((s) => ({ ...s, moving_price: Number(rows.get(s.netuid).m_price) / 1000 })),
     };
 }
+
+/**
+ * Captures of the site at other blocks than the sample's, one folder each: the page in parts, as fixtures/page.json
+ * has the sample's, and the two files the site served for the same block.
+ */
+export const BLOCKS = readdirSync(new URL("./fixtures/", import.meta.url))
+    .filter((name) => name.startsWith("block-"))
+    .sort()
+    .map((name) => ({
+        name,
+        page: JSON.parse(read(`./fixtures/${name}/page.json`)),
+        pair: join(readJson(read(`./fixtures/${name}/dtaostats.json`)), readCsv(read(`./fixtures/${name}/dtaostats.csv`))),
+    }));

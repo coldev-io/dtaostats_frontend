@@ -11,7 +11,8 @@ import { ageDays, immunityLeft, unfavorable } from "../site/js/derive.js";
 import { join, readJson } from "../site/js/load.js";
 import { drawHead, drawRows, filtered, hasMore, highlighted, order, searchOf, shownSort, sortOf, summary } from "../site/js/table.js";
 import {
-    FROM_CSV, FROM_JSON, PAGE, PAGE_LINE, PAIR, backendJson, perBlock, read, withPageOnlyValues, withSiteOrderOfMovingPrices,
+    BLOCKS, FROM_CSV, FROM_JSON, PAGE, PAGE_LINE, PAIR, backendJson, perBlock, read, withPageOnlyValues,
+    withSiteOrderOfMovingPrices,
 } from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
@@ -128,26 +129,68 @@ test("a backend's JSON continues the line with the amounts per block it holds, i
     assert.equal(summary({ subnets: [], ...emission }), upTo("emission").slice(summary(PAIR).length + ", ".length));
 });
 
-test("the first view is the site's own page: the header line and every row, byte for byte, on every sort page of the sample's block", () => {
+/**
+ * Holds the lines of one captured block to the site's: the header line, and on each of the block's sort pages every
+ * row, the order of the rows and the highlighted ones. `page` is the site's page in parts, `pair` the two files of
+ * the same block. Gives the names of the sort pages it compared.
+ */
+function linesAreTheSites(page, pair, label) {
     // What no file of today carries comes from the page, as a backend's JSON will carry it: the dereg word and the
     // moving prices. The page prints three decimals of a moving price; the digits after them are in no file and
-    // no page, so on the two m.price pages rows that print the same price take their order from the first of the two.
-    const data = withSiteOrderOfMovingPrices(withPageOnlyValues(PAIR));
-    const site = new Map(PAGE.rows.map((row) => [row.netuid, siteLine(row)]));
-    const header = PAGE.header.map((part) => part.text).join("");
-    assert.ok(header.includes(NBSP) && [...site.values()].some((line) => line.includes(NBSP))); // the site's own blanks
-    const names = Object.keys(PAGE.pages);
-    assert.ok(names.length > 30 && names.includes("mpriced.html") && names.includes("priceu.html"));
+    // no page, so on the two m.price pages rows that print the same price take their order from the page.
+    const data = withSiteOrderOfMovingPrices(withPageOnlyValues(pair, page), page);
+    const site = new Map(page.rows.map((row) => [row.netuid, siteLine(row)]));
+    const header = page.header.map((part) => part.text).join("");
+    assert.ok(header.includes(NBSP) && [...site.values()].some((line) => line.includes(NBSP)), label); // the site's own blanks
+    const names = Object.keys(page.pages);
     for (const name of names) {
         const { head, body } = linesOf(data, sortOf(`/${name}`));
-        assert.equal(head.text, header, name);
-        assert.deepEqual(body.children.map((line) => line.text), PAGE.pages[name].order.map((netuid) => site.get(netuid)), name);
-        assert.deepEqual(body.children.map((line) => line.id), PAGE.pages[name].order.map((netuid) => `sn${netuid}`), name);
+        assert.equal(head.text, header, `${label} ${name}`);
+        assert.deepEqual(body.children.map((line) => line.text), page.pages[name].order.map((netuid) => site.get(netuid)), `${label} ${name}`);
+        assert.deepEqual(body.children.map((line) => line.id), page.pages[name].order.map((netuid) => `sn${netuid}`), `${label} ${name}`);
         const lit = body.children.filter((line) => line.className === "highlight").map((line) => Number(line.id.slice(2)));
-        assert.deepEqual(lit, PAGE.pages[name].highlight, name);
+        assert.deepEqual(lit, page.pages[name].highlight, `${label} ${name}`);
     }
-    // the default page is the site's index
-    assert.deepEqual(linesOf(data, DEFAULT_SORT).body.children.map((line) => line.text), PAGE.rows.map(siteLine));
+    // the page the rows were cut from lists them in their order
+    const first = linesOf(data, sortOf(`/${page.rows_from}`));
+    assert.equal(first.head.text, header, label);
+    assert.deepEqual(first.body.children.map((line) => line.text), page.rows.map(siteLine), label);
+    return names;
+}
+
+test("the first view is the site's own page: the header line and every row, byte for byte, on every sort page of the sample's block", () => {
+    const names = linesAreTheSites(PAGE, PAIR, "the sample");
+    assert.ok(names.length > 30 && names.includes("mpriced.html") && names.includes("priceu.html"));
+    assert.equal(PAGE.rows_from, "index.html"); // the default page is the site's index
+});
+
+test("at other blocks too, every line of every page the site served is the site's byte for byte, from the two files of the same block", () => {
+    assert.ok(BLOCKS.length > 0);
+    const seen = new Set();
+    for (const { name, page, pair } of BLOCKS) {
+        assert.equal(name, `block-${page.block}`);
+        assert.equal(pair.block, page.block, name);
+        assert.notEqual(page.block, PAGE.block, name);
+        assert.equal(pair.subnets.length, page.rows.length, name);
+        for (const sorted of linesAreTheSites(page, pair, name)) seen.add(sorted);
+    }
+    // with the sample's, these are all the sort pages the site serves (both directions of every link of its header,
+    // but those it answered with 404 in a capture), but for those the README names as not checked, with their count
+    for (const name of Object.keys(PAGE.pages)) seen.add(name);
+    const linked = PAGE.header.filter((part) => part.href).flatMap((part) => ["d", "u"].map((way) => part.href.replace(/[du]\.html$/, `${way}.html`)));
+    assert.equal(linked.length, 2 * SORTS.size);
+    const gone = Object.keys(JSON.parse(read("./fixtures/not-served.json"))["404"]);
+    assert.ok(gone.every((name) => linked.includes(name) && !seen.has(name)));
+    const names = (text) => (text ? [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]).sort() : []);
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+    assert.deepEqual(names(/\bThe site answers (.+?) with 404\b/.exec(readme)?.[1]), [...gone].sort());
+    const served = /\bon the (\d+) it served at (\d+) other blocks?\b/.exec(readme);
+    const atOthers = BLOCKS.reduce((sum, { page }) => sum + Object.keys(page.pages).length, 0);
+    assert.deepEqual(served && [Number(served[1]), Number(served[2])], [atOthers, BLOCKS.length]);
+    const named = /Not checked byte for byte against the site: (\d+) of the (\d+) pages it serves \(([^)]*)\)/.exec(readme);
+    const unchecked = names(named?.[3]);
+    if (named) assert.deepEqual([Number(named[1]), Number(named[2])], [unchecked.length, linked.length - gone.length]);
+    assert.deepEqual(linked.filter((name) => !seen.has(name) && !gone.includes(name)).sort(), unchecked);
 });
 
 test("from today's two files a line is the site's but for the two cells no file carries, which keep their place as blanks", () => {

@@ -31,10 +31,12 @@ answering, or data older than 10 minutes. The picture above is the sample, so it
 
 **The same as dtaostats.io**, checked by the tests against the site's own page of the sample's block:
 
-- *The lines.* The first view is the site's page as it is: a header line and one line of text per subnet. From
-  the sample's files and the two values they lack (`m.price` and `dereg`, taken from the site's page; see Data)
-  the header and all 128 rows come out byte for byte on each of the 37 sort pages the site served for that
-  block, with numbers printed as Python prints them. Every tooltip is the site's too.
+- *The lines.* The first view is the site's page as it is: a header line and one line of text per subnet. From the
+  sample's files, plus the `m.price` and `dereg` the site's page adds (see Data), the header and all 128 rows come
+  out byte for byte on each of the 37 sort pages the site served for that block, and on the 6 it served at 1 other
+  block, from that block's files; numbers as Python prints them. Every tooltip is the site's too. Not checked byte
+  for byte against the site: 5 of the 42 pages it serves (`apyu.html`, `price_dropu.html`, `net_yieldu.html`,
+  `miner_burnu.html`, `est_yieldu.html`). The site answers `alpha_heldd.html` and `alpha_heldu.html` with 404.
 - *The page names.* All 44 names of the site's sort pages (`<name>d.html`, `<name>u.html`) open the page in that
   sort, with the site's row order down to the order of equal values and the highlighted rows of the price
   pages. Rows that show the same `m.price` are in the site's order only if the data has the decimals behind it.
@@ -133,9 +135,10 @@ columns are α per 1000.
   not read is named after the date. A CSV row shorter than its header marks a half-written file. Python's `NaN`
   and `Infinity` are read as empty cells.
 - The example block is 9,631,888. `sample/` holds dtaostats.io's own two files of that block, as served on
-  2026-12-02, unchanged. `tests/fixtures/page.json` is the site's page of that block in parts: the header, the
-  128 rows with their 28 cells and tooltips, the lines around the table, and the order and highlights of the 37
-  sort pages served for it. `tests/fixtures/python-formats.json` is 2,560 numbers with the text Python prints.
+  2026-12-02, unchanged. `tests/fixtures/page.json` is the site's page of that block in parts: the header, the 128
+  rows with their 28 cells and tooltips, the lines around the table, and the order and highlights of the 37 sort
+  pages served for it; each `block-<n>/` beside it, the same for another block with that block's two files.
+  `tests/fixtures/python-formats.json` is 2,560 numbers with the text Python prints.
 
 ## Configuration
 
@@ -190,7 +193,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-120 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+121 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (every line of every sort page byte for byte, tooltips, highlights), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
