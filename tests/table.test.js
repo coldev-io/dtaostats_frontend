@@ -10,7 +10,7 @@ import { CELLS, COLUMNS, DEFAULT_SORT } from "../site/js/columns.js";
 import { ageDays, immunityLeft, unfavorable } from "../site/js/derive.js";
 import { join, readJson } from "../site/js/load.js";
 import { drawHead, drawRows, filtered, order, summary } from "../site/js/table.js";
-import { FROM_CSV, PAGE, PAIR, backendJson, read } from "./sample.js";
+import { FROM_CSV, PAGE, PAGE_LINE, PAIR, backendJson, perBlock, read } from "./sample.js";
 
 /** A stand-in for a DOM element, enough for table.js. It has no way to take markup. */
 class Element {
@@ -43,8 +43,7 @@ test("the default page lists the subnets in today's order", () => {
 });
 
 test("the line under the table is the first part of today's, which is all the files carry", () => {
-    const line = PAGE.lines.find((text) => text.startsWith("block #"));
-    assert.ok(line.startsWith(summary(PAIR) + ", emission "));
+    assert.ok(PAGE_LINE.startsWith(summary(PAIR) + ", emission "));
     assert.ok(summary(join(undefined, FROM_CSV)).startsWith("τ in pools: ")); // the CSV has no block number
     // one subnet without the amounts does not take the totals away
     assert.equal(summary({ ...PAIR, subnets: [...PAIR.subnets, { netuid: 0 }] }), summary(PAIR));
@@ -52,6 +51,24 @@ test("the line under the table is the first part of today's, which is all the fi
     const bare = PAIR.subnets.map(({ tao_in, ...rest }) => rest);
     assert.equal(summary({ ...PAIR, subnets: bare }), `block #${PAIR.block}`);
     assert.equal(summary({ subnets: bare }), "");
+});
+
+test("a backend's JSON continues the line with the amounts per block it holds, in today's words and order", () => {
+    const upTo = (words) => PAGE_LINE.slice(0, PAGE_LINE.indexOf(" τ/block", PAGE_LINE.indexOf(words)) + " τ/block".length);
+    const emission = { block_emission: perBlock("emission") };
+    const selling = { totals: { root_sell_tao_per_block: perBlock("root selling") } };
+    assert.equal(summary({ ...PAIR, ...emission, ...selling }), upTo("root selling"));
+    assert.equal(summary(join(readJson(backendJson()))), upTo("root selling"));
+    // each amount stands for itself: one that the file lacks leaves the others where they are
+    assert.equal(summary({ ...PAIR, ...emission }), upTo("emission"));
+    assert.equal(summary({ ...PAIR, ...selling }), summary(PAIR) + upTo("root selling").slice(upTo("emission").length));
+    // null is what a backend writes until its simulation gives the number; a text or an odd group is no number
+    for (const odd of [null, undefined, NaN, "0.5", {}]) {
+        assert.equal(summary({ ...PAIR, block_emission: odd, totals: { root_sell_tao_per_block: odd } }), summary(PAIR));
+        assert.equal(summary({ ...PAIR, totals: odd }), summary(PAIR));
+    }
+    // the amounts need no pool totals and no block number
+    assert.equal(summary({ subnets: [], ...emission }), upTo("emission").slice(summary(PAIR).length + ", ".length));
 });
 
 test("the header row spans all cells and reads as today's header line", () => {

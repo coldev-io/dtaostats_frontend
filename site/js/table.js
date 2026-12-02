@@ -64,15 +64,29 @@ export function filtered(rows, text) {
 }
 
 /**
+ * The amounts per block that follow the pool totals, in the site's order: where a backend's JSON holds each, from
+ * the top of the file, and the site's words around it. Today's files hold none of them.
+ */
+export const PER_BLOCK = [
+    ["block_emission", (amount) => `emission ${amount}`],
+    ["totals.root_sell_tao_per_block", (amount) => `root selling ${amount}`],
+];
+
+/**
  * The line under the table. The files give the pool totals; the block number needs the JSON. Data without any
- * pool amount gets no totals: a sum over nothing is not printed as 0.
+ * pool amount gets no totals: a sum over nothing is not printed as 0. An amount per block is printed when the
+ * JSON holds its number.
  */
 export function summary(data) {
     const { taoIn, taoLocked } = totals(data.subnets);
     const block = Number.isFinite(data.block) ? `block #${data.block}` : "";
     const share = (100 * taoLocked) / taoIn;
     const pools = taoIn > 0 ? `τ in pools: ${fixed(taoIn, 1)} total, ${fixed(taoLocked, 1)} locked (${fixed(share, 1)}%)` : "";
-    return [block, pools].filter(Boolean).join(": ");
+    const perBlock = PER_BLOCK.flatMap(([path, words]) => {
+        const value = path.split(".").reduce((node, key) => node?.[key], data);
+        return Number.isFinite(value) ? words(`${fixed(value, 3)} τ/block`) : [];
+    });
+    return [[block, pools].filter(Boolean).join(": "), ...perBlock].filter(Boolean).join(", ");
 }
 
 function element(tag, properties, ...children) {

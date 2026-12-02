@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CELLS, COLUMNS, SORTS } from "../site/js/columns.js";
 import { GROUPED } from "../site/js/load.js";
+import { PER_BLOCK } from "../site/js/table.js";
 import { read } from "./sample.js";
 
 const SCHEMA = JSON.parse(read("../schema/dtaostats.schema.json"));
@@ -67,6 +68,15 @@ test("the page reads every key the schema requires of a subnet's entry", () => {
     const { row } = namesRead();
     assert.ok(ROW.required.length > 0);
     assert.deepEqual(ROW.required.filter((key) => !row.has(key)), []);
+});
+
+test("every amount per block of the line under the table is a number in the schema, and the README names it", () => {
+    const readme = read("../README.md");
+    assert.ok(PER_BLOCK.length > 0);
+    for (const [path] of PER_BLOCK) {
+        assert.ok(isNumber(at(SCHEMA, path)), path);
+        assert.ok(readme.includes("`" + path + "`"), `the README does not name ${path}`);
+    }
 });
 
 test("the README's sell scenario of each forecast column is the one the schema gives the fields under it", () => {

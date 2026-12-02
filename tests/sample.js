@@ -12,15 +12,22 @@ export const PAIR = join(FROM_JSON, FROM_CSV);
 /** The two sort pages whose order needs moving prices, which today's files lack. */
 export const M_PRICE_PAGES = ["mpriced.html", "mpriceu.html"];
 
+/** The page's line under the table, and the amount per block that stands in it after `words`. */
+export const PAGE_LINE = PAGE.lines.find((text) => text.startsWith("block #"));
+export const perBlock = (words) => Number(new RegExp(`${words} ([0-9.]+) τ/block`).exec(PAGE_LINE)[1]);
+
 /**
  * The sample pair as ONE file in a backend's layout: what the CSV alone has stands in the groups of each entry,
- * and the two values no file of today has come from the page.
+ * and what no file of today has comes from the page: the moving prices, the subnet next in line, and the two
+ * amounts per block that a backend's file has a place for.
  */
 export function backendJson() {
     const doc = JSON.parse(read("../sample/dtaostats.json"));
     const page = new Map(PAGE.rows.map((row) => [row.netuid, row]));
     const horizon = (price_drop_pct, more) => ({ alpha_yield_pct: 0, price_drop_pct, ...more });
     doc.dereg_next = PAGE.rows.find((row) => row.dereg === "now").netuid;
+    doc.block_emission = perBlock("emission");
+    doc.totals = { root_sell_tao_per_block: perBlock("root selling") };
     for (const s of FROM_CSV.subnets) {
         doc[`sn${s.netuid}`].observed = {
             moving_price: Number(page.get(s.netuid).m_price) / 1000,

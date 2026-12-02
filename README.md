@@ -115,8 +115,8 @@ columns are α per 1000.
 | `dtaostats.json` alone | the same, without the `/prot` part, the yields, the price drops, `4w yld` and the `+` marks |
 | `dtaostats.csv` alone | every column but `m.price` and `dereg`, without the `+` marks and the block number; the time of the file stands in for the time of the data |
 
-- `m.price` and the `dereg` word are in neither file today. A backend's JSON carries them, and such a file
-  alone draws every column: it holds `dereg_next` at the top and the groups `observed` and `sim` per subnet.
+- `m.price` and the `dereg` word are in neither file today. A backend's JSON (`schema/`) has them and alone draws
+  every column; its `block_emission` and `totals.root_sell_tao_per_block` continue the line under the table.
 - *An empty cell instead of a guess.* The page computes only what today's page prints and a file leaves out, for
   example `low%` from `low_price` and `price`. Each formula in `site/js/derive.js` is tested against the site's
   own numbers on every subnet of the sample. Four numbers are in no file and are constants there: 12 seconds a
@@ -189,7 +189,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-96 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
+98 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
 own page of the sample's block (header, cells, tooltips, row order and highlights of the sort pages), the number
 formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
 filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
@@ -241,7 +241,7 @@ LICENSE, coldev.json, submit_work.py  come with the repository this one starts f
 ## Known limits
 
 - With today's two files `m.price` and `dereg` are empty, the two `m.price` pages have nothing to sort by, and
-  the line under the table ends at the locked share: emission, root selling, burn and locked-τ growth are missing.
+  the line under the table ends at the locked share. Its burn and locked-τ growth are in no file yet.
 - The date line shows the JSON's `time`; dtaostats.io prints the start of its run there, about a minute earlier.
 - The filter knows numbers only until the data has names.
 - While the live source fails, the server asks it again once a minute for every open page and file, and the
