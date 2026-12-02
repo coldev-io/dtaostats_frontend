@@ -1,18 +1,36 @@
-// The page: loads the data, draws it, sorts it in place when a header link is clicked, and filters it by what is
-// typed at the last prompt.
+// The page: loads the data and keeps it fresh, draws it, sorts it in place when a header link is clicked, and
+// filters it by what is typed at the last prompt.
 
 import { utcDate } from "./format.js";
 import { load } from "./load.js";
+import { origin, warnings } from "./status.js";
 import { drawHead, drawRows, filtered, highlighted, order, sortOf, summary } from "./table.js";
+
+/** How often the page asks the server for new data. A file that did not change costs one short answer. */
+const REFRESH_MS = 60_000;
 
 const page = {
     date: document.getElementById("date"),
+    status: document.getElementById("status"),
     head: document.querySelector("#subnets thead tr"),
     body: document.querySelector("#subnets tbody"),
     summary: document.getElementById("summary"),
     filter: document.getElementById("filter"),
 };
 let state; // what load() gave last
+let readAt = 0; // when it gave it, on the clock of performance.now()
+let askedAt = 0; // when the server was last asked, on the same clock
+let failed = ""; // why the last refresh did not work, if it did not
+let waiting = false; // new data is held back while text on the page is selected
+
+/** A way to put the keyboard back on the table link that holds it now, once the table is redrawn. */
+function focusedLink() {
+    const link = document.activeElement;
+    const row = link?.closest("#subnets tr");
+    if (!row || link.tagName !== "A") return undefined;
+    const at = [...row.querySelectorAll("a")].indexOf(link);
+    return () => (row.id ? document.getElementById(row.id) : page.head)?.querySelectorAll("a")[at]?.focus({ preventScroll: true });
+}
 
 /** Draws the page the address names: its file name is the sort, its fragment (#sn72) the picked row. */
 function draw() {
@@ -20,12 +38,51 @@ function draw() {
     const { data } = state;
     const sort = sortOf(location.pathname);
     const rows = order(data, sort);
+    const refocus = focusedLink();
     drawHead(page.head, sort);
     // the marks are those of the whole page, so a row looks the same with and without a filter
     drawRows(page.body, filtered(rows, page.filter.value), data, highlighted(rows, sort, data), location.hash.slice(1));
-    page.date.textContent = utcDate(data.time);
+    refocus?.();
+    page.date.textContent = Number.isFinite(data.time) ? utcDate(data.time) : "";
+    page.date.title = origin(state);
     page.summary.textContent = summary(data);
+    waiting = false;
 }
+
+/** Writes the warnings after the date. The age of the data is taken from the server's clock, not the viewer's. */
+function drawStatus() {
+    const now = state ? state.now + performance.now() - readAt : Date.now();
+    page.status.textContent = warnings(state, failed, now).map((text, i) => (i ? "; " : "  ") + text).join("");
+}
+
+/** Asks the server again. New data is drawn; if the server cannot be reached the page keeps what it shows. */
+async function refresh() {
+    askedAt = performance.now();
+    try {
+        const next = await load(state);
+        const fresh = next.data !== state?.data;
+        state = next;
+        readAt = performance.now();
+        failed = "";
+        if (fresh) console.info(`dtaostats: ${origin(state)}, in ${Math.round(readAt - askedAt)} ms`);
+        // a redraw would drop a selection someone is about to copy: wait until it is gone
+        if (fresh && getSelection().isCollapsed) draw();
+        else if (fresh) waiting = true;
+    } catch (error) {
+        failed = error.message;
+    }
+    drawStatus();
+}
+
+/** Refreshes when it is time: not while the page is hidden, and at once when it is shown again after a while. */
+function tick() {
+    if (!document.hidden && performance.now() - askedAt > REFRESH_MS / 2) refresh();
+}
+setInterval(tick, REFRESH_MS);
+document.addEventListener("visibilitychange", tick);
+document.addEventListener("selectionchange", () => {
+    if (waiting && getSelection().isCollapsed) draw();
+});
 
 // A plain click on a header link sorts in place and puts that page's name in the address, so Back, Forward, a
 // reload and a copied link all give the same view. Any other click (new tab, new window) is left to the browser:
@@ -34,10 +91,9 @@ page.head.addEventListener("click", (event) => {
     const link = event.target.closest("a");
     if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    const at = [...page.head.querySelectorAll("a")].indexOf(link);
+    link.focus(); // not every browser moves the focus on a click; draw() keeps it on the redrawn link
     history.pushState(null, "", link.pathname + location.hash);
     draw();
-    page.head.querySelectorAll("a")[at].focus(); // the header was redrawn; keep the keyboard where it was
 });
 addEventListener("popstate", draw);
 addEventListener("hashchange", draw);
@@ -57,6 +113,5 @@ addEventListener("keydown", (event) => {
 // The disclaimer names the two data files by their full address on this server.
 for (const link of document.querySelectorAll("#disclaimer a")) link.textContent = link.href;
 
-state = await load();
-draw();
+await refresh();
 document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
