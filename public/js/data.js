@@ -157,6 +157,13 @@ function deriveImmunity(r, block, immunityPeriod) {
   }
 }
 
+/** Age of the subnet in blocks (needs registered_at, which the CSV has, and the block, from the JSON). */
+function deriveAge(r, block) {
+  if (r.age_blocks === undefined && Number.isFinite(r.registered_at) && Number.isFinite(block)) {
+    r.age_blocks = block - r.registered_at;
+  }
+}
+
 /**
  * The trade that moves the pool price to the equilibrium price
  * (constant-product approximation of the pool).
@@ -178,6 +185,7 @@ export function derive(row, { block, immunityPeriod }) {
   deriveMcap(row);
   deriveDeregRule(row);
   deriveImmunity(row, block, immunityPeriod);
+  deriveAge(row, block);
   deriveEquilibriumTrade(row);
   return row;
 }

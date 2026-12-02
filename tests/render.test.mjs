@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { COLUMNS, sortRows, visibleColumns } from '../public/js/columns.js';
+import { COLUMNS, TAKEOVER_AGE_BLOCKS, sortRows, visibleColumns } from '../public/js/columns.js';
 import { combine, derive, parseCSV } from '../public/js/data.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -60,6 +60,16 @@ for (const sn of [93, 33, 72, 86, 130]) {
 
 test('the unfavorable deregistration rule is recognised from the data', () => {
   assert.deepEqual(rows.filter((r) => r.dereg_unfavorable).map((r) => r.sn).sort((a, b) => a - b), [86, 130]);
+});
+
+test('+ marks subnets younger than a year (no ownership takeover yet); 💀 takes precedence', () => {
+  const sn = COLUMNS.find((c) => c.id === 'sn');
+  const cell = (row) => sn.cell({ sn: 69, ...row }, { blockSeconds: 12 });
+  assert.deepEqual(cell({ age_blocks: 1494720 })[1], { text: '+', title: '207.6 days old, not ready for takeover' });
+  assert.deepEqual(cell({ age_blocks: TAKEOVER_AGE_BLOCKS - 1 })[1].text, '+');
+  assert.deepEqual(cell({ age_blocks: TAKEOVER_AGE_BLOCKS })[1], '  ');
+  assert.deepEqual(cell({})[1], '  ');
+  assert.equal(cell({ age_blocks: 1000, dereg_unfavorable: true })[1].text, '💀');
 });
 
 test('the dereg column is always shown and says "now" only for the next subnet in line', () => {

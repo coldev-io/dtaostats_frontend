@@ -66,12 +66,23 @@ function equilibriumTitle(r) {
 const pair = (value, ratioPct, width) => (isNum(ratioPct) ? `${value}=${pad(pct(ratioPct, 1), width)}` : value);
 
 /**
- * The two characters after the subnet number, as on dtaostats.io:
- * 💀 for the unfavorable deregistration rule, otherwise blank.
+ * Subnet ownership can pass to the lock-conviction leader only once the subnet is
+ * this many blocks old (subtensor staking/lock.rs: ONE_YEAR = 7200 * 365 + 1800).
+ */
+export const TAKEOVER_AGE_BLOCKS = 7200 * 365 + 1800;
+
+/**
+ * The two characters after the subnet number, as on dtaostats.io: 💀 for the
+ * unfavorable deregistration rule, else + while the subnet is too young for an
+ * ownership takeover, else blank.
  */
 function marker(r, ctx) {
-  if (r.dereg_unfavorable) return { text: '💀', title: deregTitle(r, ctx.blockSeconds) };
-  return '  ';
+  if (r.dereg_unfavorable) return [{ text: '💀', title: deregTitle(r, ctx.blockSeconds) }];
+  if (isNum(r.age_blocks) && r.age_blocks >= 0 && r.age_blocks < TAKEOVER_AGE_BLOCKS) {
+    const days = (r.age_blocks * ctx.blockSeconds) / 86400;
+    return [{ text: '+', title: `${days.toFixed(1)} days old, not ready for takeover` }, ' '];
+  }
+  return ['  '];
 }
 
 export const COLUMNS = [
@@ -79,7 +90,7 @@ export const COLUMNS = [
     id: 'sn',
     fields: ['sn'],
     head: [' ', link('sn', 'SN', 'subnet number')],
-    cell: (r, ctx) => [{ text: String(r.sn).padStart(3), href: `#sn${r.sn}` }, marker(r, ctx)],
+    cell: (r, ctx) => [{ text: String(r.sn).padStart(3), href: `#sn${r.sn}` }, ...marker(r, ctx)],
   },
   {
     id: 'price',
