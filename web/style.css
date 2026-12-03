@@ -1,0 +1,100 @@
+/* The look of dtaostats.io: a green-on-black terminal left open. */
+
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+}
+body {
+	font-family: Courier, monospace;
+	font-size: 9.5pt;
+	color: #0d0;
+	padding: 1em;
+	margin: 0;
+}
+
+/* One <p> per terminal line. Lines never wrap: a narrow screen scrolls sideways. */
+p {
+	margin: 0;
+	white-space: pre;
+}
+
+a {
+	color: #0f0;
+}
+a[title] {
+	text-decoration: underline;
+	font-weight: bold;
+}
+span {
+	color: #ddd;
+}
+u {
+	text-decoration: none;
+}
+/* An emoji is given exactly the two cells the layout counts for it, whatever the emoji font. */
+u.wide {
+	display: inline-block;
+	width: 2ch;
+	text-align: center;
+}
+
+/* A table row, and the disclaimer. */
+i {
+	font-style: normal;
+	display: block;
+	width: max-content;
+	white-space: pre;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+/* Bands of five rows. */
+#rows > i:nth-child(10n+1),
+#rows > i:nth-child(10n+2),
+#rows > i:nth-child(10n+3),
+#rows > i:nth-child(10n+4),
+#rows > i:nth-child(10n+5),
+#disclaimer {
+	background: #333;
+}
+#disclaimer {
+	width: 100%;
+	white-space: pre-line;
+}
+i.highlight {
+	background: #444 !important;
+}
+i > a {
+	text-decoration: none;
+}
+/* Reverse video: the row under the pointer, the row named by #sn<N>, the sorted column. */
+i:hover, i:hover *, i.target, i.target > a, a.sorted {
+	color: black;
+	background: #0f0 !important;
+}
+.problem {
+	color: red !important;
+}
+
+/* The filter is typed on the command line. */
+input {
+	font: inherit;
+	color: #ddd;
+	background: none;
+	border: 0;
+	outline: 0;
+	padding: 0;
+	margin: 0;
+	caret-color: #0f0;
+}
+input::placeholder {
+	color: #ddd;
+	opacity: 1;
+}
+input:focus::placeholder {
+	color: transparent;
+}
+a:focus-visible {
+	outline: 1px dotted #0f0;
+}

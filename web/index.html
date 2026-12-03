@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>dtaostats</title>
+	<link rel="stylesheet" href="style.css">
+	<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<p><span>(.venv) root@dtaostats.io:/var/www/html# date --utc</span></p>
+<p><b id="date"></b><b id="status" class="problem" role="status"></b>&nbsp;</p>
+<p><span>(.venv) root@dtaostats.io:/var/www/html# python tokenomics.py --step 20 --sn </span><input id="filter" type="text" size="100" placeholder="█" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="subnets to show" title="subnets to show, for example 1,19,64-70 or 100- (empty shows all)"></p>
+<p id="head"></p>
+<div id="rows"></div>
+<p><b id="foot"></b></p>
+<p><span>(.venv) root@dtaostats.io:/var/www/html# echo "$DISCLAIMER"</span></p>
+<i id="disclaimer">The information presented here does not constitute financial advice, and may contain errors. Use at your own risk, do your own research.</i>
+<noscript><p class="problem">tokenomics.py: this page needs JavaScript to print the table; the raw numbers are in <a href="dtaostats.json">dtaostats.json</a> and <a href="dtaostats.csv">dtaostats.csv</a></p></noscript>
+<p><span>(.venv) root@dtaostats.io:/var/www/html# </span></p>
+</body>
+</html>

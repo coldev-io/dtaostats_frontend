@@ -1,0 +1,17 @@
+# docker compose up -d, then open http://localhost:8080
+#
+# Settings, from the environment or a .env file next to this one:
+#   DTAOSTATS_DATA  directory holding dtaostats.json (and dtaostats.csv);
+#                   default: the snapshot in sample/
+#   DTAOSTATS_PORT  port on the host; default: 8080
+
+services:
+  web:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - "${DTAOSTATS_PORT:-8080}:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${DTAOSTATS_DATA:-./sample}:/data:ro
