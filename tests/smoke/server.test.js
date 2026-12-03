@@ -158,8 +158,16 @@ test("every page name of dtaostats.io is the app, and no other name is", async (
 test("only reads are answered, and the server's inner paths are not", async () => {
     for (const method of ["POST", "PUT", "DELETE", "PATCH"]) assert.equal((await ask("/", {}, method)).status, 405, method);
     assert.equal((await ask("/", {}, "HEAD")).status, 200);
-    for (const path of ["/sample/dtaostats.json", "/folder/dtaostats.json", "/live/dtaostats.json", "/live/"]) {
+    for (const path of ["/folder/dtaostats.json", "/live/dtaostats.json", "/live/", "/sample/nothing.json"]) {
         assert.equal((await ask(path)).status, 404, path);
+    }
+    // the bundled sample by its own path, which the page asks for when the live source sends files it cannot read
+    for (const name of NAMES) {
+        const answer = await ask(`/sample${name}`);
+        assert.equal(answer.status, 200, name);
+        assert.equal(answer.headers["x-data-source"], "sample", name);
+        assert.equal(answer.headers["content-security-policy"], NOTHING, name);
+        assert.equal(answer.body, repo(`sample${name}`), name);
     }
     assert.deepEqual(source.seen, []); // nothing so far made the server ask its source
 });

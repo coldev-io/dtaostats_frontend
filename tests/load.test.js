@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { GROUPED, join, load, readCsv, readJson } from "../site/js/load.js";
+import { warnings } from "../site/js/status.js";
 
 const sample = (name) => readFileSync(new URL(`../sample/${name}`, import.meta.url), "utf8");
 const JSON_TEXT = sample("dtaostats.json");
@@ -387,6 +388,46 @@ test("load throws when the server cannot be reached or has no usable file, so th
     // two files that are there and broken: both reasons are said
     const broken = server({ "dtaostats.json": { body: "<html>", etag: '"j2"' }, "dtaostats.csv": { body: "<html>", etag: '"c2"' } });
     await assert.rejects(load({}, broken), /^Error: dtaostats\.json unreadable: .+; dtaostats\.csv unreadable: .+$/);
+});
+
+test("a live source that answers with no file the page can read gives the bundled sample on a first load, and says why", async () => {
+    const bundled = {
+        "sample/dtaostats.json": { body: JSON_TEXT, etag: '"s1"', source: "sample" },
+        "sample/dtaostats.csv": { body: CSV_TEXT, etag: '"s2"', source: "sample" },
+    };
+    // an answer of 200 that is a page of HTML, and one that is empty
+    const unusable = { "dtaostats.json": { body: "<html>", etag: '"j2"', source: "live" }, "dtaostats.csv": { body: "", etag: '"c2"', source: "live" } };
+    const seen = [];
+    const state = await load({}, server({ ...unusable, ...bundled }, seen));
+    assert.deepEqual(seen.map((request) => [request.name, request.status]),
+        [["dtaostats.json", 200], ["dtaostats.csv", 200], ["sample/dtaostats.json", 200], ["sample/dtaostats.csv", 200]]);
+    assert.equal(state.data.source, "sample");
+    assert.equal(state.data.inputs, "json + csv");
+    assert.equal(state.data.subnets.length, (await load({}, server(PAIR))).data.subnets.length);
+    assert.equal(state.problems[0], "the live source sent no file the page can read");
+    assert.match(state.problems.slice(1).join("; "), /^dtaostats\.json unreadable: .+; dtaostats\.csv unreadable: .+$/);
+    assert.deepEqual(warnings(state, "", NOW).slice(0, 2), ["bundled sample, not live data", state.problems[0]]);
+    // so does a lone live file that cannot be read, the other one missing
+    const lone = await load({}, server({ "dtaostats.json": unusable["dtaostats.json"], ...bundled }));
+    assert.equal(lone.data.source, "sample");
+    // one usable live file is enough, as before: no sample
+    const half = await load({}, server({ ...unusable, "dtaostats.csv": { body: CSV_TEXT, etag: '"c1"', source: "live" }, ...bundled }));
+    assert.equal(half.data.source, "live");
+    // under a table on the page the page keeps it, and asks for no sample
+    const live = Object.fromEntries(Object.entries(PAIR).map(([name, file]) => [name, { ...file, source: "live" }]));
+    const shown = await load({}, server(live));
+    const later = [];
+    await assert.rejects(load(shown, server({ ...unusable, ...bundled }, later)), /unreadable/);
+    assert.deepEqual(later.map((request) => request.name), ["dtaostats.json", "dtaostats.csv"]);
+    // the files of a data folder stand alone
+    await assert.rejects(load({}, server({ "dtaostats.json": { body: "<html>", etag: '"j3"' }, ...bundled })), /unreadable/);
+    // a sample that is not there either: every reason is said
+    await assert.rejects(load({}, server(unusable)), /^Error: dtaostats\.json unreadable: .+; dtaostats\.csv unreadable: .+$/);
+    // a sample that does not come in time: said in words, as for the two files
+    const slow = (name, options) => (name.startsWith("sample/")
+        ? new Promise((resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason)))
+        : server(unusable)(name, options));
+    await assert.rejects(load({}, slow, 20), { message: "no answer in 0.02 s" });
 });
 
 // The test's own limit catches a request that waits longer than the limit load() was given.

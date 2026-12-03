@@ -197,6 +197,33 @@ function parse(file, read, name, problems) {
     }
 }
 
+/** For the failure of a round of requests: one that ran out of time, said in words; any other as it is. */
+function timedOut(limit) {
+    return (error) => {
+        throw error.name === "TimeoutError" ? new Error(`no answer in ${limit / 1000} s`) : error;
+    };
+}
+
+/** The paths of the bundled sample on the page's own server. */
+export const SAMPLE_FILES = ["sample/dtaostats.json", "sample/dtaostats.csv"];
+
+/**
+ * The bundled sample in place of a live source that answered with files the page cannot read: the server serves
+ * the sample when the source fails to answer, and an answer that is empty or no data file (a page of HTML, say)
+ * is a failure too. `problems` says why; the sample's own trouble, if any, is added to it.
+ */
+async function sampleFor(state, problems, fetchFile, limit) {
+    const [json, csv] = await Promise.all(SAMPLE_FILES.map((name) => get(name, undefined, fetchFile, limit))).catch(timedOut(limit));
+    const fromJson = parse(json, readJson, SAMPLE_FILES[0], problems);
+    const fromCsv = parse(csv, readCsv, SAMPLE_FILES[1], problems);
+    if (!fromJson && !fromCsv) throw new Error(problems.join("; "));
+    const data = join(fromJson, fromCsv);
+    const file = fromJson === undefined ? csv : json;
+    data.source = "sample";
+    data.time ??= file.modified / 1000;
+    return { ...state, data, file, problems: ["the live source sent no file the page can read", ...problems] };
+}
+
 /**
  * Loads both files and gives the page's state; `last` is the state of the previous call.
  *   data      the joined subnets (see join), with `source`: where the server took the files from
@@ -205,6 +232,7 @@ function parse(file, read, name, problems) {
  *   problems  what the reader should know, in words
  * `data` is the same object as before when the server has nothing new.
  * One usable file is enough: the other one's trouble goes into `problems`.
+ * On a first load, a live source with no usable file gives the bundled sample (sampleFor).
  * Throws when the server cannot be reached, does not answer within `limit` ms, or no file is usable; the caller
  * keeps what it shows.
  */
@@ -212,9 +240,7 @@ export async function load(last = {}, fetchFile = fetch, limit = TIMEOUT_MS) {
     const [json, csv] = await Promise.all([
         get("dtaostats.json", last.json, fetchFile, limit),
         get("dtaostats.csv", last.csv, fetchFile, limit),
-    ]).catch((error) => {
-        throw error.name === "TimeoutError" ? new Error(`no answer in ${limit / 1000} s`) : error;
-    });
+    ]).catch(timedOut(limit));
     const state = { ...last, json, csv, now: Math.max(json.seen, csv.seen), held: false };
     state.file = last.file && last.file === last.csv ? csv : json;
     if (last.data && !last.held && unchanged(json, last.json) && unchanged(csv, last.csv)) return state;
@@ -225,7 +251,12 @@ export async function load(last = {}, fetchFile = fetch, limit = TIMEOUT_MS) {
     const paired = fromJson === undefined || csv.source === json.source;
     const fromCsv = paired ? parse(csv, readCsv, "dtaostats.csv", problems) : undefined;
     if (!paired && csv.text !== undefined) problems.push("the csv is from another source than the json");
-    if (!fromJson && !fromCsv) throw new Error(problems.join("; ") || "no data file");
+    if (!fromJson && !fromCsv) {
+        // with a table on the page, the page keeps it, as on any failure; the files of a data folder are the
+        // owner's, and stand alone
+        if (!last.data && [json, csv].some((file) => file.source === "live")) return sampleFor(state, problems, fetchFile, limit);
+        throw new Error(problems.join("; ") || "no data file");
+    }
     const data = join(fromJson, fromCsv);
     if (data.left) problems.push(data.left);
     // A refresh that brings trouble the table did not have (a pair caught between two runs of the writer, a

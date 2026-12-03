@@ -9,7 +9,7 @@ proxy_cache_path /tmp/cache keys_zone=live:1m max_size=16m inactive=7d;
 # What a browser may load for an answer of this server. The page: its own files and nothing else. It has no
 # picture; img-src is for the icon a browser asks for by itself (/favicon.ico, answered empty below), which it
 # would else report as blocked. A data file: nothing at all. Whatever a source calls its file, opened by itself
-# in a browser it can run no script. The data files are the answers from the server's three inner paths below.
+# in a browser it can run no script. The data files are the answers from the server's three data paths below.
 map $uri $policy {
     default                    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
     ~^/(folder|live|sample)/   "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -62,8 +62,9 @@ server {
         internal;
         alias /srv/data/;
     }
+    # The bundled sample is also asked for by its own path: the page does so when the live source answers with
+    # files it cannot read.
     location /sample/ {
-        internal;
         set $source sample;
         alias /srv/sample/;
     }
