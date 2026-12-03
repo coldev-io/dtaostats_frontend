@@ -159,6 +159,13 @@
         "sim": {
           "$ref": "#/$defs/sim",
           "description": "P2 addition: the SIMULATED group (phase post-step), keyed sim.<sell_scenario>.<horizon blocks>. Optional: the writer omits it until the sim exists; when present, all 9 horizon objects, and null fails (no rule across rows). Its sell_scenario is the first key of each path."
+        },
+        "drain_note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Set only on subnets that use null consensus; explains where the validator share goes when no UID holds stake."
         }
       },
       "additionalProperties": false
@@ -224,36 +231,76 @@
           "description": "P2 addition: alpha. Alpha sold by gamma. sell_scenario: none."
         },
         "eq_price": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: TAO per alpha. [site] Price at equilibrium = 4 x tao_in x alpha_in / (alpha_in + alpha_held)^2. csv: eq_price. sell_scenario: none."
         },
         "low_ratio_pct": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: percent. 100 x low_price / price, full precision. csv: low_price/price% (4 dp). sell_scenario: none."
         },
         "liq_ratio_pct": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: percent. 100 x liq_price / price, full precision. csv: liq_price/price% (4 dp). sell_scenario: none."
         },
         "alpha_burned_pct": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: percent. 100 x alpha_burned / alpha_out, full precision. csv: alpha_burned% (4 dp). sell_scenario: none."
         },
         "yield_per_day": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: percent. The per-block alpha yield rate scaled to one day (7200 blocks), full precision; [site] it ignores alpha depreciation by root selling. Not simulated. There is no separate rate key: the rate is yield_per_day / 7200. csv: yield_per_day% (4 dp). sell_scenario: none."
         },
         "yield_per_week": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: percent. 7 x yield_per_day. csv: yield_per_week%. sell_scenario: none."
         },
         "yield_per_4week": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: percent. 4 x yield_per_week: the site's FPY, never a simulated yield. csv: yield_per_4week%. sell_scenario: none."
         },
         "yield_per_year": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "P2 addition: percent. 365.25 x yield_per_day. csv: yield_per_year%. sell_scenario: none."
+        },
+        "alpha_out_unburned": {
+          "type": "number",
+          "description": "Alpha. The chain's SubnetAlphaOut - AlphaAssets.AlphaBurned, two counters the chain keeps apart and never compares, so it can be below zero. The legacy alpha_held when ALPHA_HELD=unburned. sell_scenario: none."
+        },
+        "alpha_burned_counter": {
+          "type": "number",
+          "description": "Alpha. The chain's counter AlphaAssets.AlphaBurned. The legacy alpha_burned when ALPHA_BURNED=counter. sell_scenario: none."
+        },
+        "root_prop_stored": {
+          "type": "number",
+          "description": "Share 0..1. The chain's RootProp as the block-start hook stored it (U96F32 / 2^32). The legacy root_prop when ROOT_PROP=stored. sell_scenario: none."
+        },
+        "burn_share": {
+          "type": "number",
+          "description": "Share 0..1. The subnet's own miner slot of SubnetEmissionWeights (as the U96F32 fraction the chain applies) x MinerBurned. The legacy burnpct when BURN_PCT=slot. sell_scenario: none."
         },
         "tao_in_rao": {
           "$ref": "#/$defs/rao",
@@ -268,7 +315,11 @@
           "description": "P2 addition: raw twin of alpha_out (SubnetAlphaOut). sell_scenario: none."
         },
         "alpha_held_rao": {
-          "$ref": "#/$defs/rao",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(0|[1-9][0-9]*)$",
           "description": "P2 addition: raw twin of alpha_held (alpha_out_rao - alpha_burned_rao; meta.alpha_held_source). sell_scenario: none."
         },
         "alpha_burned_rao": {
@@ -284,7 +335,7 @@
           "description": "P2 addition: raw twin of root_prop (RootProp). sell_scenario: none."
         },
         "moving_price_bits": {
-          "$ref": "#/$defs/bits",
+          "$ref": "#/$defs/signedBits",
           "description": "P2 addition: raw twin of moving_price (SubnetMovingPrice). sell_scenario: none."
         },
         "balancer_weight_bits": {
@@ -448,7 +499,7 @@
           "description": "P2 addition: gross accrual, alpha rao, pre-drain. sell_scenario: none."
         },
         "SubnetMovingPrice": {
-          "$ref": "#/$defs/bits",
+          "$ref": "#/$defs/signedBits",
           "description": "P2 addition: conditional post-hook counter, fixed-point bits. sell_scenario: none."
         },
         "RootProp": {
@@ -474,7 +525,7 @@
     },
     "sim": {
       "type": "object",
-      "description": "SIMULATED (phase post-step). Every run computes all three scenarios at all three horizons (7200, 50400, 201600 blocks = 1, 7, 28 days).",
+      "description": "The forecast: the chain's own block-by-block model from the forecast's base block (meta.sim_block), in three selling scenarios, at each horizon of meta.horizons. Every row carries it from the same forecast run, or no row carries it (then meta.model_pending lists sim). A horizon the run has not reached yet (the first run after a fresh start), and every horizon of a subnet the run does not have (registered after the base block, or registered again since), is null.",
       "required": [
         "none",
         "root",
@@ -498,11 +549,10 @@
     },
     "simNone": {
       "type": "object",
-      "required": [
-        "7200",
-        "50400",
-        "201600"
-      ],
+      "description": "Scenario none, one key per horizon of meta.horizons (the block count as a decimal string).",
+      "propertyNames": {
+        "pattern": "^[1-9][0-9]*$"
+      },
       "properties": {
         "7200": {
           "$ref": "#/$defs/horizon"
@@ -514,15 +564,19 @@
           "$ref": "#/$defs/horizon"
         }
       },
+      "patternProperties": {
+        "^(?!(?:7200|50400|201600)$)[1-9][0-9]*$": {
+          "$ref": "#/$defs/horizon"
+        }
+      },
       "additionalProperties": false
     },
     "simRoot": {
       "type": "object",
-      "required": [
-        "7200",
-        "50400",
-        "201600"
-      ],
+      "description": "Scenario root, one key per horizon of meta.horizons (the block count as a decimal string); at 201600 blocks (4 weeks) it carries one more key.",
+      "propertyNames": {
+        "pattern": "^[1-9][0-9]*$"
+      },
       "properties": {
         "7200": {
           "$ref": "#/$defs/horizon"
@@ -534,15 +588,19 @@
           "$ref": "#/$defs/horizonRoot201600"
         }
       },
+      "patternProperties": {
+        "^(?!(?:7200|50400|201600)$)[1-9][0-9]*$": {
+          "$ref": "#/$defs/horizon"
+        }
+      },
       "additionalProperties": false
     },
     "simRootMiner": {
       "type": "object",
-      "required": [
-        "7200",
-        "50400",
-        "201600"
-      ],
+      "description": "Scenario root_miner, one key per horizon of meta.horizons (the block count as a decimal string); at 201600 blocks (4 weeks) it carries one more key.",
+      "propertyNames": {
+        "pattern": "^[1-9][0-9]*$"
+      },
       "properties": {
         "7200": {
           "$ref": "#/$defs/horizon"
@@ -554,11 +612,19 @@
           "$ref": "#/$defs/horizonRootMiner201600"
         }
       },
+      "patternProperties": {
+        "^(?!(?:7200|50400|201600)$)[1-9][0-9]*$": {
+          "$ref": "#/$defs/horizon"
+        }
+      },
       "additionalProperties": false
     },
     "horizon": {
-      "type": "object",
-      "description": "One scenario at one horizon. Its sell_scenario is the scenario key of its sim path.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "One scenario at one horizon; null when this file's forecast does not have it. Its sell_scenario is the scenario key of its sim path.",
       "required": [
         "alpha_yield_pct",
         "price_drop_pct"
@@ -574,8 +640,11 @@
       "additionalProperties": false
     },
     "horizonRoot201600": {
-      "type": "object",
-      "description": "Scenario root at 201600 blocks (28 days).",
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Scenario root at 201600 blocks (4 weeks); null when not reached yet.",
       "required": [
         "alpha_yield_pct",
         "price_drop_pct",
@@ -589,15 +658,21 @@
           "$ref": "#/$defs/priceDropPct"
         },
         "net_yield_pct": {
-          "type": "number",
-          "description": "P2 addition: percent. = csv net_yield_per_4week%: (1 + FPY/100) x (1 - drop4w/100) - 1, written x 100, with FPY = observed.yield_per_4week and drop4w = this price_drop_pct. sell_scenario: root."
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Percent: (100 + y) x p(B+201600) / p(B) - 100 under this scenario, the site's net form ((1 + y/100) x (1 - drop/100) - 1) x 100, with p the chain's spot price and y the 4-week yield the forecast observes at the base block (on its staked base; not the csv yield_per_4week%, which follows YIELD_BASE). csv net_yield_per_4week% when ROOT_SELL is all. null when y or the drop is undefined. sell_scenario: root."
         }
       },
       "additionalProperties": false
     },
     "horizonRootMiner201600": {
-      "type": "object",
-      "description": "Scenario root_miner at 201600 blocks (28 days).",
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Scenario root_miner at 201600 blocks (4 weeks); null when not reached yet.",
       "required": [
         "alpha_yield_pct",
         "price_drop_pct",
@@ -611,18 +686,27 @@
           "$ref": "#/$defs/priceDropPct"
         },
         "est_yield_pct": {
-          "type": "number",
-          "description": "P2 addition: percent. = csv est_yield_per_4week%; the flat legacy yield_4wpct carries the same value. sell_scenario: root_miner."
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Percent: (100 + y) x p(B+201600) / p(B) - 100 under this scenario, with y as in sim.root's net_yield_pct. csv est_yield_per_4week% and the row's yield_4wpct when MINER_SELL is all. null when y or the drop is undefined. sell_scenario: root_miner."
         }
       },
       "additionalProperties": false
     },
     "alphaYieldPct": {
-      "type": "number",
+      "type": [
+        "number",
+        "null"
+      ],
       "description": "P2 addition: percent. The SIMULATED alpha yield over the horizon. Never the legacy FPY, which is observed.yield_per_4week. Its sell_scenario is the scenario key of its sim path."
     },
     "priceDropPct": {
-      "type": "number",
+      "type": [
+        "number",
+        "null"
+      ],
       "description": "P2 addition: percent. The SIMULATED price drop over the horizon; [I, fitted to the site] positive = the price falls. Under sim.root, horizons 7200 / 50400 / 201600 = csv price_drop_one_day% / price_drop_one_week% / price_drop_four_weeks%. Its sell_scenario is the scenario key of its sim path."
     },
     "totals": {
@@ -667,6 +751,10 @@
         "http_seconds",
         "wall_seconds",
         "sim_s",
+        "horizons",
+        "sim_block",
+        "sim_age_blocks",
+        "sim_labels",
         "step",
         "sell_scenario",
         "oracle",
@@ -724,6 +812,82 @@
           "type": "number",
           "description": "P2 addition: seconds spent in the simulation. sell_scenario: none."
         },
+        "horizons": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "The forecast horizons in blocks after the base block, ascending: the HORIZONS setting (default 7200, 50400, 201600 = 1 day, 1 week, 4 weeks). The sim keys of every row follow it. sell_scenario: none."
+        },
+        "sim_block": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The base block of the forecast run this file shows: the block it starts from. null when the file shows none. sell_scenario: none."
+        },
+        "sim_age_blocks": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "meta.block - meta.sim_block: how many blocks old the forecast is. A run older than 21,600 blocks (3 days) is not shown. null when the file shows none. sell_scenario: none."
+        },
+        "sim_labels": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The forecast's own labels for the run this file shows; null when it shows none (or before its labels arrive). sell_scenario: none.",
+          "required": [
+            "first_flush",
+            "uncaptured",
+            "gamma",
+            "undefined",
+            "assumptions"
+          ],
+          "properties": {
+            "first_flush": {
+              "type": "string",
+              "description": "How the first basket flush after the base block is handled: 'captured: no recycle' when read from the chain, else 'model: no recycle'."
+            },
+            "uncaptured": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The chain inputs the run went without, by name, with the model's stand-in for each (meta.sim_labels.assumptions)."
+            },
+            "gamma": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "How the opening unconverted gamma alpha was found: read ('captured: empty map', 'gamma arrear captured') or not ('gamma arrear UNCAPTURED, 0 used')."
+            },
+            "undefined": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[0-9]+$"
+              },
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "netuid -> why its yield or price base is not positive at the base block; those cells are null."
+            },
+            "assumptions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The model's fixed assumptions, in its own words."
+            }
+          },
+          "additionalProperties": false
+        },
         "step": {
           "type": "integer",
           "description": "P2 addition: blocks per simulation step (--step N; 1 = the exact reference). sell_scenario: none."
@@ -761,7 +925,8 @@
             "type": "string",
             "enum": [
               "yield_4wpct",
-              "root_sell_tao_per_block"
+              "root_sell_tao_per_block",
+              "sim"
             ]
           },
           "description": "P2 addition: the keys that stay null until the simulation exists. A null yield_4wpct or root_sell_tao_per_block must be listed here; check_schema.py enforces it. Only null keys may be listed; a listed key with a number is a writer bug, not enforced here. sell_scenario: none."
@@ -777,6 +942,157 @@
         "selfcheck": {
           "$ref": "#/$defs/selfcheck",
           "description": "P2 addition: the runtime self-check of this run. sell_scenario: none."
+        },
+        "settings": {
+          "type": "object",
+          "description": "The settings this run used, as the program read them at its start, so a reader can tell how the file was made. sell_scenario: none.",
+          "required": [
+            "node",
+            "request_spacing",
+            "retention_blocks",
+            "horizons",
+            "poll_seconds",
+            "out_dir",
+            "log_level",
+            "catch_up_blocks",
+            "sim_workers"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "pattern": "^https?://[^/@?#\\s]+$",
+              "description": "The node the run read, as scheme://host:port only (the port when the address names one). A user name, password, path or query in NODE_URL is never written: a node address may carry a key."
+            },
+            "request_spacing": {
+              "type": "number",
+              "description": "Seconds between requests to the node, as the run kept them: REQUEST_SPACING, or 2 when the node is one of the public endpoints and the setting is lower."
+            },
+            "retention_blocks": {
+              "type": "integer",
+              "description": "RETENTION_BLOCKS: how many of the newest per-block files the program keeps in blocks/ (0 keeps none)."
+            },
+            "horizons": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "HORIZONS: the forecast horizons in blocks, strictly increasing."
+            },
+            "poll_seconds": {
+              "type": "number",
+              "description": "POLL_SECONDS: the wait before the next look at the finalized head when it has not moved."
+            },
+            "out_dir": {
+              "type": "string",
+              "description": "OUT_DIR: the folder the program writes to."
+            },
+            "log_level": {
+              "type": "string",
+              "enum": [
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "CRITICAL"
+              ],
+              "description": "LOG_LEVEL: the least important log lines shown."
+            },
+            "catch_up_blocks": {
+              "type": "integer",
+              "description": "CATCH_UP_BLOCKS: the furthest the newest written block may be behind the finalized head while the program still writes every block in between; further behind, it jumps to the head."
+            },
+            "sim_workers": {
+              "type": "integer",
+              "enum": [
+                1,
+                2,
+                3
+              ],
+              "description": "SIM_WORKERS: the forecast's child processes, its three scenarios run this many at a time."
+            }
+          },
+          "additionalProperties": false
+        },
+        "choices": {
+          "type": "object",
+          "description": "The modelling choices this run used (how held and burned alpha, the yield base and selling are counted): all eight settings, read at start, as {name: value} for ALPHA_OUT, ALPHA_HELD, ALPHA_BURNED, ROOT_PROP, BURN_PCT, YIELD_BASE, ROOT_SELL and MINER_SELL; an unset one is recorded with its default. sell_scenario: none.",
+          "properties": {
+            "ALPHA_OUT": {
+              "type": "string",
+              "enum": [
+                "chain",
+                "site"
+              ],
+              "description": "ALPHA_OUT: chain (the default, SubnetAlphaOut) or site (with the site's fixed patch): the legacy alpha_out and what is made from it."
+            },
+            "ALPHA_HELD": {
+              "type": "string",
+              "enum": [
+                "site",
+                "unburned"
+              ],
+              "description": "ALPHA_HELD: site (the default, TotalAlphaStaked + SubnetProtocolAlpha) or unburned (SubnetAlphaOut - AlphaAssets.AlphaBurned): the legacy alpha_held, what is made from it, and observed alpha_held_rao, eq_price, low_ratio_pct and liq_ratio_pct."
+            },
+            "ALPHA_BURNED": {
+              "type": "string",
+              "enum": [
+                "site",
+                "counter"
+              ],
+              "description": "ALPHA_BURNED: site (the default, the legacy alpha_out less the site's alpha_held) or counter (AlphaAssets.AlphaBurned): the legacy alpha_burned, alpha_burned% and observed alpha_burned_pct."
+            },
+            "ROOT_PROP": {
+              "type": "string",
+              "enum": [
+                "site",
+                "stored"
+              ],
+              "description": "ROOT_PROP: site (the default, R w / (R w + alpha_in + alpha_out)) or stored (the chain's RootProp): the legacy root_prop."
+            },
+            "BURN_PCT": {
+              "type": "string",
+              "enum": [
+                "site",
+                "slot"
+              ],
+              "description": "BURN_PCT: site (the default, 0.41 x MinerBurned) or slot (the subnet's own miner slot x MinerBurned): the legacy burnpct."
+            },
+            "YIELD_BASE": {
+              "type": "string",
+              "enum": [
+                "site",
+                "stake"
+              ],
+              "description": "YIELD_BASE: site (the default) or stake (the observed yields): today's four CSV yield columns."
+            },
+            "ROOT_SELL": {
+              "type": "string",
+              "enum": [
+                "all",
+                "none"
+              ],
+              "description": "ROOT_SELL: all (the default) or none: the selling scenario of today's price-drop and net 4-week columns; none needs MINER_SELL none."
+            },
+            "MINER_SELL": {
+              "type": "string",
+              "enum": [
+                "all",
+                "none"
+              ],
+              "description": "MINER_SELL: all (the default) or none: with ROOT_SELL, the selling scenario of est_yield_per_4week% and yield_4wpct."
+            }
+          },
+          "required": [
+            "ALPHA_OUT",
+            "ALPHA_HELD",
+            "ALPHA_BURNED",
+            "ROOT_PROP",
+            "BURN_PCT",
+            "YIELD_BASE",
+            "ROOT_SELL",
+            "MINER_SELL"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -855,6 +1171,11 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)$",
       "description": "Raw fixed-point value as a decimal string: the stored integer of the chain's fixed-point number (for example U64F64 = the value x 2^64). No leading zeros, so string joins are exact."
+    },
+    "signedBits": {
+      "type": "string",
+      "pattern": "^(0|-?[1-9][0-9]*)$",
+      "description": "Raw signed fixed-point value as a decimal string: the stored integer of the chain's signed fixed-point number (I96F32 = the value x 2^32: SubnetMovingPrice), with a leading minus when negative. No leading zeros and no -0, so string joins are exact."
     },
     "oracle": {
       "type": "string",

@@ -133,3 +133,35 @@ test("the schema's descriptions are in plain words, without the codes of the wor
     // "P2 addition: " at the start is the origin marker the parts' shared check_schema.py reads; it stays
     for (const text of descriptions) assert.doesNotMatch(text.replace(/^P2 addition: /, ""), codes);
 });
+
+test("every key of a file the backend writes is in the schema, where the file has it", () => {
+    // The backend's file of block 9631911, a day after its forecast began, with 2 of its subnets and all else it wrote.
+    // check_schema.py --p2 checks the backend's whole files against this schema; here each key needs a place in it.
+    const file = JSON.parse(read("./fixtures/backend-9631911/dtaostats.json"));
+    const placed = new Set();
+    const missing = [];
+    const walk = (value, node, path) => {
+        node = resolved(node);
+        if (Array.isArray(value)) return value.forEach((item) => walk(item, node?.items, path));
+        if (value === null || typeof value !== "object") return;
+        if (node?.const !== undefined) return assert.deepEqual(value, node.const, path); // a fixed object: its keys too
+        for (const [key, inner] of Object.entries(value)) {
+            const where = path ? `${path}.${key}` : key;
+            const pattern = Object.entries(node?.patternProperties ?? {}).find(([text]) => new RegExp(text).test(key));
+            const part = node?.properties?.[key] ?? pattern?.[1]
+                ?? (typeof node?.additionalProperties === "object" ? node.additionalProperties : undefined);
+            if (part === undefined) missing.push(where);
+            else {
+                placed.add(where.replace(/^sn\d+\./, "sn<netuid>."));
+                walk(inner, part, where);
+            }
+        }
+    };
+    walk(file, SCHEMA, "");
+    assert.deepEqual(missing, []);
+    // the keys the backend added last, each in the closed object it writes it to
+    for (const path of ["meta.horizons", "meta.sim_block", "meta.sim_age_blocks", "meta.sim_labels", "meta.settings",
+        "meta.choices", "sn<netuid>.drain_note", "sn<netuid>.observed.alpha_out_unburned",
+        "sn<netuid>.observed.alpha_burned_counter", "sn<netuid>.observed.root_prop_stored",
+        "sn<netuid>.observed.burn_share"]) assert.ok(placed.has(path), path);
+});

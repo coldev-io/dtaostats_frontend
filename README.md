@@ -199,7 +199,7 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-126 unit tests, in a node container with no network and no packages. They compare the page's header and rows with
+127 unit tests, in a node container with no network and no packages. They compare the page's header and rows with
 dtaostats.io's own sort pages (byte for byte, with tooltips and highlights), the number formats with Python's and
 the formulas with the files' own numbers, and cover the join of the two files, the filter and the warnings. They
 hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
