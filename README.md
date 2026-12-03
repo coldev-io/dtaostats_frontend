@@ -26,12 +26,13 @@ Then open http://localhost:8080; nothing needs configuring. The page takes its n
 ## What is the same, what is new
 **The same as dtaostats.io**, checked by the tests against the site's own page of the sample's block:
 
-- *The lines.* The first view is the site's page as it is: a header line and one line of text per subnet. From the
-  sample's files, plus the `m.price` and `dereg` the site's page adds (see Data), the header and all 128 rows come
-  out byte for byte on each of the 37 sort pages the site served for that block, and on the 11 it served at 2 other
-  blocks, from that block's files; numbers as Python prints them. Every tooltip is the site's too. That is every
-  line of the 42 pages the site serves, except where the CSV value is a tie at the printed digit and the site rounds
-  the true value, which the CSV cannot show: the one such cell is subnet 126's 4-week price drop at block number
+- *The lines.* The first view is the site's page: a header line and a line per subnet. From the sample's files the
+  header and all 128 rows come out byte for byte on each of the 37 sort pages the site served for that block (111
+  rows on the two `m.price` pages), and on the 11 it served at 2 other blocks, from their files; numbers as Python
+  prints them. `m.price`, the `dereg` word and the order of rows of equal `m.price` are in no file today: the tests
+  take them from the site's page, all else from the files (see Data). Their tooltips are the site's too. That is
+  every line of the 42 pages the site serves, but a cell whose CSV value is a tie at the printed digit, which the
+  site rounds from a value the CSV cannot show: the one such cell is subnet 126's 4-week price drop at block number
   9,635,244 (CSV `6.8500`, the site `6.9%`). The site answers `alpha_heldd.html` and `alpha_heldu.html` with 404.
 - *The page names.* All 44 names of the site's sort pages (`<name>d.html`, `<name>u.html`) open the page in that
   sort, with the site's row order down to the order of equal values and the highlighted rows of the price
@@ -127,14 +128,13 @@ columns are α per 1000.
 | `dtaostats.json` alone | the same, without the `/prot` part, the yields, the price drops, `4w yld` and the `+` marks |
 | `dtaostats.csv` alone | every column but `m.price` and `dereg`, without the `+` marks and the block number; the time of the file stands in for the time of the data |
 
-- `m.price` and the `dereg` word are in neither file today. A backend's JSON (`schema/`) has them and alone draws
+- A backend's JSON has `m.price` and `dereg` (`schema/`: `observed.moving_price`, `dereg_next`) and alone draws
   every column; its `block_emission` and `totals.root_sell_tao_per_block` continue the line under the rows.
-- *An empty cell instead of a guess.* The page computes only what today's page prints and a file leaves out, for
-  example `low%` from `low_price` and `price`; each formula in `site/js/derive.js` is tested against the site's
-  numbers on every subnet of the sample. Four numbers are in no file and are constants there: 12 seconds a
-  block, 60 days of immunity (exact on every immune row of the site's page), 365 days until a subnet is "ready
-  for takeover" (an assumption: the page's `+` marks fit any limit from 345 to 370 days), and the 0.41 that
-  links `burnpct` to `miner_burn`.
+- *An empty cell instead of a guess.* The page computes only what the site prints and no file has, such as `low%`
+  from `low_price` and `price`; each formula in `site/js/derive.js` is tested against the site's numbers on every
+  subnet of the sample. Four constants there are in no file: 12 seconds a block, 60 days of immunity (exact on every
+  immune row of the site's page), 365 days until a subnet is "ready for takeover" (an assumption: the page's `+`
+  marks fit any limit from 345 to 370 days), and the 0.41 that links `burnpct` to `miner_burn`.
 - A reader can catch the JSON of one run with the CSV of the next, so the page checks that the numbers both
   files carry at full precision are equal. On a pair that does not fit, a half-written file or a file the
   server fails on, it keeps its table once and asks again; then it shows the file it can use and names the trouble.

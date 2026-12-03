@@ -6,6 +6,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { CELLS, COLUMNS, DEFAULT_SORT, FALLBACK_SORTS, NBSP, SORTS } from "../site/js/columns.js";
 import { ageDays } from "../site/js/derive.js";
+import { GROUPED } from "../site/js/load.js";
 import { STALE_SECONDS } from "../site/js/status.js";
 import { FROM_JSON, M_PRICE_PAGES, PAGE, PAIR, read } from "./sample.js";
 
@@ -42,6 +43,10 @@ test("the README's counts of columns, pages, rows and fixture values are the rep
     // every served page is compared line by line, the m.price pages among them (table.test.js)
     assert.ok(M_PRICE_PAGES.every((name) => name in PAGE.pages));
     states(/\ball (\d+) rows come out byte for byte\b/g, PAGE.rows.length);
+    // the m.price pages leave out the subnets with immunity left: both show as many rows, fewer than all
+    const mPriceRows = new Set(M_PRICE_PAGES.map((name) => PAGE.pages[name].order.length));
+    assert.ok(mPriceRows.size === 1 && [...mPriceRows][0] < PAGE.rows.length);
+    states(/\b(\d+) rows on the two `m\.price` pages\b/g, [...mPriceRows][0]);
     states(/\b(\d+) rows with their\b/g, PAGE.rows.length);
     states(/\brows with their (\d+) cells\b/g, CELLS.length);
     assert.ok(PAGE.rows.every((row) => row.cells.length === CELLS.length));
@@ -50,6 +55,16 @@ test("the README's counts of columns, pages, rows and fixture values are the rep
     states(/\bblock (?:is )?([\d,]{5,})/g, FROM_JSON.block);
     assert.equal(PAGE.block, FROM_JSON.block);
     states(/\bas served on (\d{4}-\d{2}-\d{2})\b/g, /\d{4}-\d{2}-\d{2}/.exec(PAGE.source)[0]);
+    // where a backend's JSON carries the two values no file of today has: the names the page reads, in the schema
+    const schema = JSON.parse(read("../schema/dtaostats.schema.json"));
+    const [moving, dereg] = /\(`schema\/`: `([^`]+)`, `([^`]+)`\)/.exec(FLAT)?.slice(1) ?? [];
+    assert.equal(moving, GROUPED.moving_price);
+    assert.ok(moving.startsWith("observed.") && moving.slice("observed.".length) in schema.$defs.observed.properties, moving);
+    assert.ok(dereg in schema.properties && dereg === "dereg_next", dereg);
+    assert.ok(read("../site/js/columns.js").includes(`data.${dereg} === s.netuid`));
+    // the values the tests take from the site's page are named, and the claim kept to what the page draws
+    assert.ok(FLAT.includes("`m.price`, the `dereg` word and the order of rows of equal `m.price` are in no file "
+        + "today: the tests take them from the site's page, all else from the files"));
 });
 
 test("the README's counts of tests are the tests there are", () => {
