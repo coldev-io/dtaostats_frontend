@@ -614,13 +614,38 @@ test("the first link of the page leads to the last prompt's field, and is off th
 
 test("the stylesheet adds no polish: the site's own colours, and no rounded corner, shadow, gradient, see-through layer, animation or transition", () => {
     const css = read("../site/style.css").replace(/\/\*[\s\S]*?\*\//g, "");
-    const lines = [...css.matchAll(/^ +([a-z-]+): ([^;\n]+);$/gm)].map(([, property, value]) => ({ property, value }));
-    // every line inside a rule is such a line, so the checks below see the whole stylesheet
-    assert.equal(lines.length, css.split("\n").filter((line) => line.startsWith(" ")).length);
+    // The stylesheet is rules and nothing else: no at-rule (such as @media, @keyframes, @import, @font-face or
+    // @view-transition), no rule inside another. Every declaration of every rule is read, however it is written:
+    // on its selector's line, after a tab, with no space after its colon or with no semicolon at its end.
+    assert.ok(!css.includes("@"));
+    assert.equal(css.replace(/[^{}]*\{[^{}]*\}/g, "").trim(), "");
+    const lines = [...css.matchAll(/\{([^{}]*)\}/g)].flatMap(([, body]) => body.split(";")).map((text) => text.trim())
+        .filter((text) => text !== "").map((text) => {
+            const [, property, value] = /^([a-z-]+)\s*:\s*([\s\S]+)$/.exec(text) ?? [];
+            assert.ok(property, text);
+            return { property, value: value.replace(/\s+/g, " ") };
+        });
     assert.ok(lines.length > 60);
+    // Each property is one of these, which set the text, its place and size, and the colours below. None of them
+    // rounds a corner, casts a shadow, fades, clips, moves, scrolls smoothly or draws a picture.
+    const LOOK = ["-webkit-text-size-adjust", "background", "border", "border-collapse", "bottom", "caret-color", "color",
+        "color-scheme", "content", "cursor", "display", "font", "font-weight", "left", "line-height", "margin", "outline",
+        "padding", "position", "right", "scroll-margin-top", "text-align", "text-decoration", "text-size-adjust", "top",
+        "white-space", "width", "z-index"];
+    for (const { property, value } of lines) assert.ok(LOOK.includes(property), `${property}: ${value}`);
+    // Each value is numbers, quoted text and these plain words, and on the three lines that take a colour, a colour
+    // of the site's own: no other colour, by name or by number, and no function (a gradient, a picture, rgb()).
+    const WORDS = ["Courier", "monospace", "absolute", "fixed", "sticky", "block", "bold", "normal", "collapse", "crosshair",
+        "dark", "dotted", "inherit", "left", "right", "max-content", "none", "pre", "transparent", "underline"];
+    const COLOURED = ["color", "background", "caret-color"];
+    for (const { property, value } of lines) {
+        for (const word of value.match(/"[^"]*"|[^ ,]+/g)) {
+            const plain = word.startsWith('"') || /^-?[\d.]+(px|pt|em|ch|%)?$/.test(word) || WORDS.includes(word);
+            assert.ok(plain || (COLOURED.includes(property) && PAGE.colours.includes(word)), `${property}: ${value}`);
+        }
+    }
     const FANCY = /radius|shadow|gradient|animation|transition|transform|opacity|filter|blur|image|rgb|hsl|url\(/;
     for (const { property, value } of lines) assert.ok(!FANCY.test(property) && !FANCY.test(value), `${property}: ${value}`);
-    assert.ok(!/@(keyframes|import|font-face)/.test(css));
 
     // A colour written as a number or as one of the basic names is a colour of the site's own stylesheet.
     const BASIC = ["black", "silver", "gray", "grey", "white", "maroon", "red", "purple", "fuchsia", "green", "lime", "olive", "yellow", "orange", "navy", "blue", "teal", "aqua"];
@@ -633,10 +658,17 @@ test("the stylesheet adds no polish: the site's own colours, and no rounded corn
         if (["color", "background", "caret-color"].includes(property)) assert.ok(PAGE.colours.includes(value) || NO_COLOUR.includes(value), `${property}: ${value}`);
         else assert.ok(property === "color-scheme" || !/colou?r|background/.test(property), `${property}: ${value}`);
     }
-    // nothing outside the stylesheet styles the page, and the page is text: no picture, no drawing, no button
-    assert.ok(!/style=|<style/.test(read("../site/index.html")));
-    assert.ok(!/<(img|picture|svg|canvas|video|iframe|button)\b/.test(read("../site/index.html")));
-    for (const name of readdirSync(new URL("../site/js/", import.meta.url))) assert.ok(!/\.style\b|\.animate\(/.test(read(`../site/js/${name}`)), name);
+    // nothing outside the stylesheet styles the page, and the page is text: no picture, no drawing, no button, and
+    // its one field is a text field
+    const html = read("../site/index.html");
+    assert.ok(!/style=|<style/.test(html));
+    assert.ok(!/<(img|picture|svg|canvas|video|iframe|object|embed|button)\b/.test(html));
+    assert.deepEqual([...html.matchAll(/<input\b[^>]*>/g)].map(([tag]) => /\btype="([^"]*)"/.exec(tag)?.[1]), ["text"]);
+    // and no script styles it, moves it or adds a picture, a button or a field
+    const PICTURE = "img|picture|svg|canvas|video|iframe|object|embed|button|style|link|input";
+    const STYLED = new RegExp(String.raw`\.style\b|setAttribute\(\s*["'\x60]style|cssText|insertRule|adoptedStyleSheets|CSSStyleSheet`
+        + String.raw`|\.animate\(|smooth|createElementNS|<(${PICTURE})\b|createElement\(\s*["'\x60](${PICTURE})["'\x60]`);
+    for (const name of readdirSync(new URL("../site/js/", import.meta.url))) assert.ok(!STYLED.test(read(`../site/js/${name}`)), name);
 });
 
 test("the page starts its one script as a module and names its one stylesheet, and both files are there", () => {
