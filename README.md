@@ -1,9 +1,8 @@
 # dtaostats frontend
 
-Part 1 of the dtaostats work: the dtaostats.io page, drawn in the browser. In go `dtaostats.json` and
-`dtaostats.csv`; out comes today's page, with the same terminal look, the same 22 columns and the same 44 page
-names, plus the improvements listed below. It is a static site behind nginx: one HTML file, one stylesheet, 7
-small scripts, no packages and no build step.
+Part 1 of the dtaostats work: the dtaostats.io page, drawn in the browser from `dtaostats.json` and `dtaostats.csv`,
+with the site's terminal look, 22 columns and 44 page names, plus the improvements listed below. A static site
+behind nginx: one HTML file, one stylesheet, 7 small scripts, no packages and no build step.
 
 ![The page, drawn from the bundled sample of block 9,631,888](docs/page.png)
 
@@ -16,33 +15,35 @@ Then open http://localhost:8080; nothing needs configuring. The page takes its n
 
 1. **Your files.** Put `dtaostats.json`, `dtaostats.csv` or both into `./data`, or point `DATA_DIR` at the folder
    a backend writes them to. While the folder holds one of the two, the page shows its files and nothing else.
-2. **The live source.** While the folder holds neither file, the server reads both from `DATA_URL` and hands them
-   to the page. The default is `https://dtaostats.io`, so **a fresh clone shows live numbers, and to do so your
-   server sends requests to dtaostats.io**: at most one a minute per file while it answers, and none while
-   nobody has the page open. Nothing about the viewer is passed on. To turn this off, set `DATA_URL=` (empty), in
-   `.env` or in front of the command: `DATA_URL= docker compose up`. The server then asks no other server.
-3. **The bundled sample**, when there is no live source, or it fails and the server has no copy it can use.
+2. **The live source.** While the folder holds neither file, the server reads both from `DATA_URL` and hands them to
+   the page. The default is `https://dtaostats.io`, so **a fresh clone shows live numbers while dtaostats.io answers
+   with its files, and to do so your server sends requests to dtaostats.io**: it asks only when asked for a file (an
+   open page does so once a minute) and it keeps each file a minute, unless its `X-Accel-Expires` says otherwise.
+   Nothing about the viewer is passed on. To turn this off, set `DATA_URL=` (empty), in `.env` or in front of the
+   command: `DATA_URL= docker compose up`. The server then asks no other server.
+3. **The bundled sample**, when there is no live source, or it fails and the server has no copy it can use (see
+   Known limits), and on a page's first load when the source's files cannot be read.
 
 ## What is the same, what is new
-**The same as dtaostats.io**, checked by the tests against the site's own page of the sample's block:
+**The same as dtaostats.io**, as far as the tests compare it with the site's own pages:
 
-- *The lines.* The first view is the site's page: a header line and a line per subnet. From the sample's files the
-  header and all 128 rows come out byte for byte on each of the 37 sort pages the site served for that block (111
-  rows on the two `m.price` pages), and on the 11 it served at 2 other blocks, from their files; numbers as Python
-  prints them. `m.price`, the `dereg` word and the order of rows of equal `m.price` are in no file today: the tests
-  take them from the site's page, all else from the files (see Data). Their tooltips are the site's too. That is
-  every line of the 42 pages the site serves, but a cell whose CSV value is a tie at the printed digit, which the
-  site rounds from a value the CSV cannot show: the one such cell is subnet 126's 4-week price drop at block number
-  9,635,244 (CSV `6.8500`, the site `6.9%`). The site answers `alpha_heldd.html` and `alpha_heldu.html` with 404.
+- *The lines.* In the first view the header line and the lines of the subnets are the site's; the date line and the
+  line under the rows differ (see Known limits). From the sample's files the header and all 128 rows come out byte
+  for byte on each of the 37 sort pages the site served for that block (111 rows on the two `m.price` pages), and on
+  the 11 it served at 2 other blocks, from their files; numbers as Python prints them. `m.price`, the `dereg` word
+  and the order of rows of equal `m.price` are in no file today: the tests take them from the site's page, all else
+  from the files (see Data). Their tooltips are the site's too. That is every line of the 42 pages the site serves,
+  but a cell whose CSV value is a tie at the printed digit, which the site rounds from a value the CSV cannot show:
+  the one such cell is subnet 126's 4-week price drop at block number 9,635,244 (CSV `6.8500`, the site `6.9%`). The
+  site answers `alpha_heldd.html` and `alpha_heldu.html` with 404.
 - *The page names.* All 44 names of the site's sort pages (`<name>d.html`, `<name>u.html`) open the page in that
   sort, with the site's row order down to the order of equal values and the highlighted rows of the price
   pages. Rows that show the same `m.price` are in the site's order only if the data has the decimals behind it.
-- *The look.* Black page, green Courier at 9.5pt, a shell prompt above each part, bands of five rows, the green
-  bar under the pointer and on the row named in the address (`#sn72`). Drawn next to the captured page in a
-  browser, every line sits at the same height.
+- *The look.* Black page, green Courier at 9.5pt, a shell prompt above each part, bands of five rows, the green bar
+  under the pointer and on the row named in the address (`#sn72`).
 - *The links.* A subnet number picks its row, a price opens its taostats chart, the disclaimer the data files.
 
-**New.** The first view shows nothing new: it is the site's page, line for line.
+**New.** The first view adds only a link under the rows, and a note after the date when the numbers are not live.
 
 1. *Straight columns on request.* On the site a number with one more digit moves the rest of its row. The link
    under the rows, or `?table` in the address, shows the same cells as a table with the subnet number kept left.
@@ -64,7 +65,7 @@ Then open http://localhost:8080; nothing needs configuring. The page takes its n
 ## The brief
 | the owners' message in the SN72 channel, 2026-12-02 | what answers it here |
 |---|---|
-| "Does not have to be exactly the same." | The first view is the same, byte for byte. What is new waits behind a link, a key or a word at the prompt. |
+| "Does not have to be exactly the same." | The header and rows of the first view are the same, byte for byte. What is new waits behind a link, a key or a word at the prompt. |
 | "Fixed width font and color scheme should stay." | The site's Courier, and only colours of the site's own stylesheet: a test reads every rule of ours. |
 | "Should still look and feel like you bumped into a terminal session someone left open on a vt100 terminal." | Lines of text between shell prompts; the last prompt takes commands; a note is reverse video, a tooltip one more line of text. |
 | "Anti-polished." | No rounded corner, shadow, gradient, animation, picture or button: the same test bans them. |
@@ -95,9 +96,8 @@ Then open http://localhost:8080; nothing needs configuring. The page takes its n
   | `4w est` | `root_miner`: "assuming miners sell all their earnings" |
 
 ### Exact vs forecast
-- OBSERVED, the state of one block and plain arithmetic on it: every column from `tr.price` to `prop`, the
-  miner `burn%`, and the four yields, which are one per-block rate scaled to a day, a week, four weeks and a
-  year. The block is in the line under the rows, its time in the date line.
+- OBSERVED, the state of one block and plain arithmetic on it: every column from `tr.price` to `prop`, the miner
+  `burn%`, and the four yields, which are one per-block rate scaled to a day, a week, four weeks and a year.
 - SIMULATED, 1, 7 and 28 days under a sell scenario: the price drops, `4w yld`, `4w est`; on request α yields.
 - PROJECTED, the state one block ahead: nothing in the first view.
 
@@ -199,10 +199,10 @@ The page writes one line to the browser console for each new set of data.
 docker compose --profile test run --rm test
 ```
 
-126 unit tests, in a node container with no network and no packages. They compare the page with dtaostats.io's
-own page of the sample's block (every line of every sort page byte for byte, tooltips, highlights), the number
-formats with Python's and the formulas with the files' own numbers, and cover the join of the two files, the
-filter and the warnings. They hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
+126 unit tests, in a node container with no network and no packages. They compare the page's header and rows with
+dtaostats.io's own sort pages (byte for byte, with tooltips and highlights), the number formats with Python's and
+the formulas with the files' own numbers, and cover the join of the two files, the filter and the warnings. They
+hold this README to the repo. `site/js/main.js` runs on a stand-in for the browser.
 
 ```
 docker compose -p dtaostats-smoke --profile smoke up --build --exit-code-from smoke web-test smoke

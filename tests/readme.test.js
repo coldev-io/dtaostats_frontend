@@ -65,6 +65,9 @@ test("the README's counts of columns, pages, rows and fixture values are the rep
     // the values the tests take from the site's page are named, and the claim kept to what the page draws
     assert.ok(FLAT.includes("`m.price`, the `dereg` word and the order of rows of equal `m.price` are in no file "
         + "today: the tests take them from the site's page, all else from the files"));
+    // what the tests do not compare is named, with its reasons in Known limits
+    assert.ok(FLAT.includes("the date line and the line under the rows differ (see Known limits)"));
+    assert.ok(FLAT.includes("The date line shows the JSON's `time`") && FLAT.includes("the line under the rows ends at the locked share"));
 });
 
 test("the README's counts of tests are the tests there are", () => {
@@ -100,8 +103,12 @@ test("the README's versions, times and constants are the ones in the files", () 
     states(/\bor answers ([\d, or]+)\. A redirect\b/g, `${kept.slice(0, -1).join(" ")} or ${kept.at(-1)}`);
     // the mode a backend is asked to give its files is the one the smoke test shows the server can read
     states(/\(mode (\d+)\)/g, inFile("./smoke/server.test.js", /\bchmodSync\([^)]+, 0o(\d+)\)/g).padStart(4, "0"));
-    // "one a minute per file" is the life of the server's copy, "once a minute" the page's refresh
-    assert.ok(FLAT.includes("at most one a minute per file") && FLAT.includes("once a minute"));
+    // "keeps each file a minute" is the life of the server's copy, "once a minute" the page's refresh
+    assert.ok(FLAT.includes("keeps each file a minute") && FLAT.includes("once a minute"));
+    // and the source's X-Accel-Expires can change that life: nginx reads it, as no proxy_ignore_headers names it
+    assert.ok(FLAT.includes("unless its `X-Accel-Expires` says otherwise"));
+    const ignored = inFile("../nginx/site.conf.template", /^ +proxy_ignore_headers ([^;]+);/gm).split(" ");
+    assert.ok(ignored.includes("Cache-Control") && !ignored.includes("X-Accel-Expires"), ignored.join(" "));
     assert.equal(inFile("../nginx/site.conf.template", /^ +proxy_cache_valid 200 (\d+)s;/gm), "60");
     assert.equal(inFile("../site/js/main.js", /^const REFRESH_MS = (\S+);/gm), "60000");
     const constant = (name) => inFile("../site/js/derive.js", new RegExp(`^const ${name} = ([\\d.]+);`, "gm"));
