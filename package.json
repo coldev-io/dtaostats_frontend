@@ -1,0 +1,9 @@
+{
+	"name": "dtaostats-frontend",
+	"description": "Terminal-style frontend for dtaostats.json. No dependencies and no build step; node is only needed to run the tests.",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node --test"
+	}
+}
