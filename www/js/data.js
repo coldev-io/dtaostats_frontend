@@ -119,7 +119,10 @@ export async function load(base = '.') {
       return null;
     }
   };
-  const [j, c] = await Promise.all([get('dtaostats.json', JSON.parse), get('dtaostats.csv', parseCsv)]);
+  let [j, c] = await Promise.all([get('dtaostats.json', JSON.parse), get('dtaostats.csv', parseCsv)]);
   if (!j && !c) throw new Error('no dtaostats.json or dtaostats.csv');
+  // Never mix sources (a local JSON with an upstream or sample CSV): keep the better one only.
+  const rank = (f) => ['local', 'upstream', 'sample'].indexOf(f?.source) >>> 0;
+  if (j && c && rank(j) !== rank(c)) rank(j) < rank(c) ? (c = null) : (j = null);
   return { ...merge(j?.body, c?.body), source: j?.source ?? c?.source ?? null, fetched: Date.now() / 1000 };
 }

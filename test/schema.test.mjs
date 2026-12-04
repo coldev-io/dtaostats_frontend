@@ -90,3 +90,28 @@ test('identities quoted by help <col> hold on the saved data', () => {
     near(r.tao_in / r.alpha_in, r.price, 'price');
   }
 });
+
+test('load() never mixes data sources', async () => {
+  const { load } = await import('../www/js/data.js');
+  const real = globalThis.fetch;
+  const serve = (src) => async (url) => {
+    const name = url.split('/').pop();
+    if (!src[name]) return new Response('', { status: 404 });
+    return new Response(read(name), { headers: { 'X-Data-Source': src[name] } });
+  };
+  try {
+    globalThis.fetch = serve({ 'dtaostats.json': 'local', 'dtaostats.csv': 'sample' });
+    let d = await load('.');
+    assert.equal(d.source, 'local');
+    assert.equal(d.rows.find((r) => r.sn === 93).yield_1d, null);         // CSV-only value not taken from the sample
+    globalThis.fetch = serve({ 'dtaostats.json': 'sample', 'dtaostats.csv': 'upstream' });
+    d = await load('.');
+    assert.equal(d.source, 'upstream');
+    assert.equal(d.meta.block, undefined);
+    globalThis.fetch = serve({ 'dtaostats.json': 'upstream', 'dtaostats.csv': 'upstream' });
+    d = await load('.');
+    assert.ok(d.rows.find((r) => r.sn === 93).yield_1d !== null && d.meta.block === 9645574);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
