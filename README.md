@@ -159,7 +159,8 @@ nginx/default.conf.template  static files, data proxy + cache, legacy redirects
 public/index.html            page skeleton (the terminal lines)
 public/style.css             the dtaostats.io look
 public/js/app.js             loading, rendering, sorting, filtering, refresh
-public/js/columns.js         one entry per column: header, tooltip, cell, sort key
+public/js/columns.js         one entry per column: header, tooltip, cell
+public/js/sort.js            sort keys and row ordering
 public/js/data.js            JSON/CSV parsing, field aliases, derived values
 public/js/format.js          number and date formats
 tests/                       node:test suites and fixtures

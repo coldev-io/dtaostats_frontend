@@ -1,9 +1,10 @@
 // dtaostats frontend: fetch the stats, render the terminal-style table,
 // keep it sorted/filtered, and refresh it in the background.
 
-import { COLUMNS, DEFAULT_SORT, SORT_VALUES, sortRows, visibleColumns } from './columns.js';
+import { COLUMNS, visibleColumns } from './columns.js';
 import { combine, derive, parseCSV, totals } from './data.js';
 import { age, fixed, utcDate } from './format.js';
+import { DEFAULT_SORT, SORT_VALUES, sortRows } from './sort.js';
 
 const params = new URLSearchParams(window.location.search);
 

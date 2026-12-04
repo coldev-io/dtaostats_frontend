@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { COLUMNS, TAKEOVER_AGE_BLOCKS, sortRows, visibleColumns } from '../public/js/columns.js';
+import { COLUMNS, TAKEOVER_AGE_BLOCKS, visibleColumns } from '../public/js/columns.js';
 import { combine, derive, parseCSV } from '../public/js/data.js';
+import { sortRows } from '../public/js/sort.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
