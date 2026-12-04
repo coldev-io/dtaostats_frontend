@@ -23,8 +23,8 @@ const strip = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').rep
 
 function chainOf(meta) {
   return {
-    immunity: meta.network_immunity_period ?? CHAIN.immunity,
-    blockTime: meta.block_time ?? CHAIN.blockTime,
+    immunity: isNum(meta.network_immunity_period) ? meta.network_immunity_period : CHAIN.immunity,
+    blockTime: isNum(meta.block_time) && meta.block_time > 0 ? meta.block_time : CHAIN.blockTime,
   };
 }
 
@@ -78,15 +78,19 @@ export function highlights(ordered) {
   return out;
 }
 
-function extraColumns(meta) {
+const clamp = (v, lo, hi, dflt) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
+
+/** Backend columns (`meta.columns`). The key becomes a URL, so only plain identifiers are taken. */
+export function extraColumns(meta) {
   if (!Array.isArray(meta.columns)) return [];
-  const known = new Set(COLUMNS.map((c) => c.id));
-  return meta.columns.filter((s) => s && s.key && !known.has(s.key)).map((s) => {
-    const w = Number(s.width) || 9, p = Number.isInteger(s.decimals) ? s.decimals : 2;
+  const known = new Set(COLUMNS.map((c) => c.sort));
+  return meta.columns.filter((s) => /^[a-z][a-z0-9_]{0,39}$/i.test(s?.key) && !known.has(s.key)).map((s) => {
+    const w = clamp(s.width, 1, 20, 9), p = clamp(s.decimals, 0, 10, 2);
+    const text = (v, dflt) => (typeof v === 'string' ? v.slice(0, 200) : dflt);
     return {
-      id: s.key, sort: s.key, head: [esc(s.header ?? s.key), '_'], title: s.title ?? s.key,
-      value: (r) => r[s.key], formula: s.formula ?? 'from the backend',
-      cell: (r) => ' ' + fixUnit(typeof r[s.key] === 'number' ? r[s.key] : null, w, p, esc(s.unit ?? '')),
+      id: s.key, sort: s.key, head: [text(s.header, s.key), '_'], title: text(s.title, s.key),
+      value: (r) => r[s.key], formula: text(s.formula, 'from the backend'),
+      cell: (r) => ' ' + fixUnit(isNum(r[s.key]) ? r[s.key] : null, w, p, esc(text(s.unit, ''))),
     };
   });
 }
@@ -122,13 +126,13 @@ function header(t, view, query) {
   const dir = view.dir === 'd' ? 'u' : 'd';
   if (!view.narrow) {
     return ' ' + t.columns.map((col) =>
-      `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${col.head[0]}</a>${nbsp(col.head[1])}`).join('');
+      `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${esc(col.head[0])}</a>${nbsp(col.head[1])}`).join('');
   }
   // Phone layout: each label right-aligned over its column (SN left-aligned).
   return t.columns.map((col, i) => {
     const width = Math.max(1, ...t.lines.map((l) => strip(l.cells[i]).length));
     const label = i === 0 ? ` ${col.head[0]}`.padEnd(width) : col.head[0].padStart(width);
-    return `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${label.replace(/ /g, '&nbsp;')}</a>`;
+    return `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${esc(label).replace(/ /g, '&nbsp;')}</a>`;
   }).join('');
 }
 

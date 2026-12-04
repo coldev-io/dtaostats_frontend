@@ -10,6 +10,10 @@ server {
     listen 8080;
     root /usr/share/nginx/html;
 
+    # The page builds HTML from data files: only our own scripts may run, whatever the data holds.
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+
     location = /healthz {
         return 200 "ok\n";
     }

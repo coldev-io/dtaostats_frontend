@@ -90,7 +90,7 @@ export function merge(json, csvRows) {
   }
   const rows = [];
   for (const [sn, { json: j, csv: c }] of bySn) {
-    const row = { sn, ...(c ?? {}), ...(j ?? {}) };      // unknown fields pass through
+    const row = { ...(c ?? {}), ...(j ?? {}), sn };      // unknown fields pass through; sn stays the key
     for (const [name, src] of Object.entries(FIELDS)) {
       const keys = [...list(src.json ?? name).map((k) => j?.[k]), ...list(src.csv ?? name).map((k) => c?.[k])];
       const v = keys.find((x) => typeof x === 'number' && Number.isFinite(x));

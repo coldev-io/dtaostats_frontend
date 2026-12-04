@@ -115,3 +115,33 @@ test('load() never mixes data sources', async () => {
     globalThis.fetch = real;
   }
 });
+
+test('data cannot inject HTML: sn, extra column keys, headers, units and comments', () => {
+  const evil = '"><img src=x onerror=alert(1)>';
+  const json = JSON.parse(read('dtaostats.json'));
+  json.sn93.sn = evil;
+  json.notes = evil;
+  json.settings = { [evil]: evil };
+  json.horizons = [{ label: evil, from_block: 1 }];
+  json.columns = [
+    { key: 'x" onmouseover="alert(1)', header: 'bad key' },
+    { key: 'ok_col', header: evil, title: evil, unit: evil, formula: evil },
+  ];
+  const html = screen(merge(json, null), DEFAULT_VIEW);
+  assert.ok(!html.includes('<img'), 'no tag from data');
+  assert.ok(!html.includes('onmouseover="'), 'no attribute from data');
+  assert.ok(!html.includes('bad key'), 'unsafe column key dropped');
+  assert.match(html, /<i id="sn93" class="">/);
+  assert.match(html, /href="ok_cold\.html"/);
+});
+
+test('out-of-range column metadata and settings do not break rendering', () => {
+  const data = fixtureData();
+  data.meta.columns = [{ key: 'a', decimals: 101 }, { key: 'b', decimals: -1, width: 1e9 }, { key: 'c', width: 'x' }];
+  data.meta.network_immunity_period = '432000';
+  data.meta.block_time = 0;
+  for (const r of data.rows) Object.assign(r, { a: 1.5, b: 2.5, c: 3 });
+  const html = screen(data, DEFAULT_VIEW);
+  assert.match(row(html, 93), / 1\.5000000000 +2 +3\.00$/);
+  assert.equal((html.match(/days of immunity left/g) ?? []).length, 19);   // string setting ignored
+});

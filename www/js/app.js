@@ -39,7 +39,7 @@ function a11y() {
     .map((c) => `<th scope="col" title="${esc(c.title)}">${esc(c.head[0])}</th>`).join('');
   const cell = (c, i) => (i ? `<td>${esc(strip(c).trim())}</td>` : `<th scope="row">${esc(strip(c).trim())}</th>`);
   const rows = t.lines.map((l) => `<tr>${l.cells.filter((_, i) => keep[i]).map(cell).join('')}</tr>`);
-  $('a11y').innerHTML = `<caption>Subnets at block ${t.block ?? 'unknown'}, sorted by ${esc(view.sort)}</caption>` +
+  $('a11y').innerHTML = `<caption>Subnets at block ${esc(t.block ?? 'unknown')}, sorted by ${esc(view.sort)}</caption>` +
     `<thead><tr>${th}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
 
