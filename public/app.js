@@ -386,7 +386,7 @@
 
   const cfg = root.DTAOSTATS_CONFIG || {};
   const $ = id => document.getElementById(id);
-  const state = { model: null, json: null, error: null };
+  const state = { model: null, json: null, error: null, selected: null };
 
   // Sort from ?priced, or from a classic page path such as /priced.html.
   function currentSort() {
@@ -443,6 +443,7 @@
   function show() {
     if (state.model) {
       $('out').innerHTML = render(state.model, cfg, { sort: currentSort(), filter: parseFilter($('grep').value) });
+      if (state.selected) document.getElementById(state.selected)?.classList.add('selected');
     }
     showStatus();
   }
@@ -476,8 +477,20 @@
   $('grep').addEventListener('input', show);
   document.addEventListener('keydown', e => {
     const grep = $('grep');
-    if (e.key === '/' && document.activeElement !== grep) { e.preventDefault(); grep.focus(); }
+    const editing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+    if (e.key === '/' && !editing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); grep.focus(); }
     else if (e.key === 'Escape' && document.activeElement === grep) { grep.value = ''; show(); }
+    else if (!editing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'j' || e.key === 'k')) {
+      const rows = [...$('out').querySelectorAll('i[id]')];
+      if (!rows.length) return;
+      const current = rows.findIndex(row => row.id === state.selected);
+      const index = current < 0 ? (e.key === 'j' ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, current + (e.key === 'j' ? 1 : -1)));
+      rows.forEach(row => row.classList.remove('selected'));
+      rows[index].classList.add('selected');
+      state.selected = rows[index].id;
+      rows[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      e.preventDefault();
+    }
   });
 
   refresh().then(() => {

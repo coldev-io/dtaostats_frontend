@@ -44,8 +44,10 @@ python3 -m http.server -d public 8080
   as before.
 - `#sn64` jumps to and highlights a subnet. Hovering highlights a row, and tooltips
   carry the details (mcap, burned α, the trade to equilibrium, immunity).
-- The last line is a prompt: type subnet numbers (`/` focuses it) to show only
+- The filter prompt above the table accepts subnet numbers (`/` focuses it) to show only
   those subnets, e.g. `1 64 120`. Esc clears it.
+- Press `j` or `k` outside the filter to move the highlight through the visible
+  rows. The selected subnet stays highlighted when the table refreshes or sorts.
 - The page polls the JSON every 30 s and redraws when it changes, so a backend
   that writes one file per block gives a live page. The CSV is fetched only when
   the JSON changed. Data older than 15 minutes is flagged next to the date.
@@ -133,4 +135,5 @@ match exactly.
 - Sorting happens in place, without a page load per column.
 - The filter prompt, the staleness note and the error line (`bash: ...`) when data
   cannot be loaded.
+- Keyboard row navigation and visible focus indicators for the filter and links.
 - Columns without data are left out instead of being printed empty.

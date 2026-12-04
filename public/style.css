@@ -11,6 +11,7 @@ body {
 	color: #0d0;
 	padding: 1em;
 	margin: 0;
+	line-height: 1.2;
 }
 a[title] {
 	text-decoration: underline;
@@ -30,18 +31,19 @@ i {
 	padding: 0.1em 0;
 	cursor: crosshair;
 }
-i:nth-child(10n+1 of i),
-i:nth-child(10n+2 of i),
-i:nth-child(10n+3 of i),
-i:nth-child(10n+4 of i),
-i:nth-child(10n+5 of i) {background:#333;}
+main i:nth-child(10n+2),
+main i:nth-child(10n+3),
+main i:nth-child(10n+4),
+main i:nth-child(10n+5),
+main i:nth-child(10n+6) {background:#333;}
 
 i>a {
 	font-style: normal;
 	color: #0f0;
 	text-decoration: none;
 }
-i:hover, i:hover *, i:target, i:target>a {
+main i:hover, main i:hover *, main i:target, main i:target>a,
+main i.selected, main i.selected * {
 	color: black;
 	background: #0f0 !important;
 }
@@ -68,6 +70,11 @@ i[id] {
 	color: black;
 	background: #0d0;
 }
+a:focus-visible, #grep:focus-visible {
+	outline: 1px solid #0f0;
+	outline-offset: 1px;
+}
+.hint { color: #ddd; }
 i.disclaimer {
 	width: 100%;
 	white-space: pre-line;
@@ -86,6 +93,6 @@ i.disclaimer a {
 	border: 0;
 	outline: 0;
 	padding: 0;
-	width: 40ch;
+	width: 20ch;
 	caret-color: #0f0;
 }
