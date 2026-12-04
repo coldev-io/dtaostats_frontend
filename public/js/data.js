@@ -10,10 +10,10 @@
 /** Internal name -> source field names, first match wins. */
 export const ALIASES = {
   name: ['name', 'subnet_name'],
-  price: ['trading_price', 'price'],
+  price: ['trading_price', 'price'], // tr.price; the CSV only has the spot price, see deriveTradingPrice
   trading_price: ['trading_price'],
-  spot_price: ['price'], // tao_in / alpha_in; with trading_price it gives the pool weights
-  w2: ['w2'], // alpha weight of the pool (CSV), when the JSON prices are not there
+  spot_price: ['price'], // tao_in / alpha_in
+  w2: ['w2'], // alpha weight of the pool (CSV)
   mprice: ['moving_price', 'mprice', 'm_price'],
   registered_at: ['registered_at'],
   low_price: ['low_price'],
@@ -41,6 +41,7 @@ export const ALIASES = {
   price_drop: ['price_drop_4week_pct', 'price_drop_four_weeks%'],
   net_yield: ['net_yield_4week_pct', 'net_yield_per_4week%'],
   miner_burn: ['miner_burn_pct', 'miner_burn'],
+  burnpct: ['burnpct'],
   est_yield: ['est_yield_4week_pct', 'est_yield_per_4week%', 'yield_4wpct'],
   dereg_unfavorable: ['dereg_unfavorable'],
   immunity_left: ['immunity_left_blocks'],
@@ -124,17 +125,36 @@ export function combine(json, csvRows) {
 
 const close = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-6 * Math.abs(b);
 
-/** r[key] = 100 * r[part] / r[whole], unless the data already has it. */
-function percentOf(r, key, part, whole) {
-  if (r[key] === undefined && r[part] !== undefined && r[whole] > 0) r[key] = (100 * r[part]) / r[whole];
+/**
+ * tr.price is the pool's trading price, (w1 / w2) * tao_in / alpha_in. The JSON
+ * has it; the CSV has the spot price and the alpha weight w2 instead.
+ */
+function deriveTradingPrice(r) {
+  if (r.trading_price === undefined && r.spot_price > 0 && r.w2 > 0 && r.w2 < 1) {
+    r.price = (r.spot_price * (1 - r.w2)) / r.w2;
+  }
 }
 
-/** low%, burn%, liq ratio and αin:αheld when the data only has the parts. */
+/**
+ * r[key] = 100 * r[part] / r[whole] whenever the parts are there. The CSV has
+ * these percentages too, but rounded to 4 decimals, which can print 0.1 apart
+ * from dtaostats.io (18.9500 -> "18.9%" where the page says "19.0%").
+ */
+function percentOf(r, key, part, whole) {
+  if (Number.isFinite(r[part]) && r[whole] > 0) r[key] = (100 * r[part]) / r[whole];
+}
+
+/** low%, burn%, liq ratio (both against the spot price, as on dtaostats.io) and αin:αheld. */
 function deriveRatios(r) {
-  percentOf(r, 'low_ratio', 'low_price', 'price');
+  percentOf(r, 'low_ratio', 'low_price', 'spot_price');
   percentOf(r, 'bratio', 'alpha_burned', 'alpha_out');
-  percentOf(r, 'liq_ratio', 'liq_price', 'price');
+  percentOf(r, 'liq_ratio', 'liq_price', 'spot_price');
   if (r.alpha_ratio === undefined && r.alpha_in > 0 && r.alpha_held > 0) r.alpha_ratio = r.alpha_in / r.alpha_held;
+}
+
+/** The JSON's burnpct is 0.41 * miner burn / 100; the CSV has the percentage itself. */
+function deriveMinerBurn(r) {
+  if (r.miner_burn === undefined && Number.isFinite(r.burnpct)) r.miner_burn = (100 * r.burnpct) / 0.41;
 }
 
 /** Market cap: every alpha (pool and held) at the current price. */
@@ -198,7 +218,9 @@ function deriveEquilibriumTrade(r) {
  * `context` = {block, immunityPeriod} (immunity in blocks).
  */
 export function derive(row, { block, immunityPeriod }) {
+  deriveTradingPrice(row);
   deriveRatios(row);
+  deriveMinerBurn(row);
   deriveMcap(row);
   deriveDeregRule(row);
   deriveImmunity(row, block, immunityPeriod);
