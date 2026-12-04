@@ -56,6 +56,16 @@ a[title] {
   font-weight: bold;
 }
 
+/* The sort arrow stands in for one blank of the header. Its glyph comes from a
+   fallback font, so it gets exactly one character cell and no line height of
+   its own; otherwise the header line would grow taller than the original's. */
+.arrow {
+  display: inline-block;
+  width: 1ch;
+  line-height: 0;
+  text-align: center;
+}
+
 u {
   text-decoration: none;
 }

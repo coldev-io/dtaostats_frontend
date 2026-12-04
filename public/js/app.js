@@ -137,20 +137,26 @@ function headLink(h) {
   }, [h.text]);
 }
 
+/** Header text with its first blank replaced by the sort arrow. */
+function withArrow(text, arrow) {
+  const blank = text.indexOf(' ');
+  return [text.slice(0, blank), el('span', { class: 'arrow' }, [arrow]), text.slice(blank + 1)];
+}
+
 /**
  * The header line. The arrow of the current sort order takes the place of the
  * first blank after its label ("kαheld/prot▾"), so the line keeps the original's width.
  */
 function renderHead() {
   let arrow = '';
-  const nodes = HEADER.map((h) => {
+  const nodes = HEADER.flatMap((h) => {
     if (typeof h !== 'string') {
       if (h.key === state.sort.key) arrow = state.sort.dir === 'desc' ? '▾' : '▴';
-      return headLink(h);
+      return [headLink(h)];
     }
-    const text = arrow ? h.replace(' ', arrow) : h;
+    const parts = arrow ? withArrow(h, arrow) : [h];
     arrow = '';
-    return text;
+    return parts;
   });
   $('head').replaceChildren(...nodes);
 }
