@@ -2,11 +2,16 @@
 // full row is the concatenation and the phone layout is a subset. Header labels, gaps and
 // tooltips are copied from the live page; `formula` is shown by `help <column>`.
 // `<key>d.html` sorts ascending, except for columns marked `d: 'desc'` (measured on the live pages).
+// Ties go by SN, except where marked `tie: 'price'`.
 import { esc, fix, fixUnit, isNum } from './format.js';
 
 const m = (v) => (isNum(v) ? v * 1000 : null);            // τ/α → mτ/α
 const k = (v) => (isNum(v) ? v / 1000 : null);            // α → kα
 const u = (title, body) => `<u title="${esc(title)}">${body}</u>`;
+// Live page: "40H" beside a subnet whose falling moving price will make it the dereg candidate.
+// The forecast needs EMAPriceHalvingBlocks and SubnetMovingAlpha (stake_utils.rs::update_moving_price),
+// which the data files lack: a backend exports it as dereg_eta_hours.
+const eta = (h) => (isNum(h) && h >= 0 && h < 999.5 ? `${fix(h, 0, 0)}H`.padStart(3) : '   ');
 
 function burnTitle(r) {
   return `${fix(r.alpha_out, 0, 0)} α out - ${fix(r.alpha_held, 0, 0)} α held = ${fix(r.alpha_burned, 0, 0)} α burned`;
@@ -46,8 +51,10 @@ export const COLUMNS = [
   },
   {
     id: 'mprice', sort: 'mprice', head: ['m.price', '__dereg__'], title: 'moving average price used for dereg order',
-    value: (r) => r.moving_price, formula: 'moving_price = SubnetMovingPrice; dereg: lowest among non-immune subnets',
-    cell: (r, x) => ` ${fixUnit(m(r.moving_price), 6, 3, ' mτ/α')} ${x.dereg ? 'now' : '   '}`,
+    value: (r) => r.moving_price,
+    formula: 'moving_price = staking/stake_utils.rs::get_moving_alpha_price; dereg: now = lowest among ' +
+      'non-immune subnets, NH = backend forecast dereg_eta_hours',
+    cell: (r, x) => ` ${fixUnit(m(r.moving_price), 6, 3, ' mτ/α')} ${x.dereg ? 'now' : eta(r.dereg_eta_hours)}`,
   },
   {
     id: 'low_price', sort: 'low_price', head: ['low price', '_'],
@@ -103,6 +110,7 @@ export const COLUMNS = [
   {
     id: 'dereg_excess', sort: 'dereg_excess', head: ['τde', '__'], title: 'dereg excess in τ',
     value: (r) => r.tao_dereg_excess, formula: 'tao_dereg_excess, τ', cell: (r) => fix(r.tao_dereg_excess, 7, 1),
+    tie: 'price',                                          // most are 0.0; the live page keeps price order
   },
   {
     id: 'liq_price', sort: 'liq_price', head: ['liq price', '___'],

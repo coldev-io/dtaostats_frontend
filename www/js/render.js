@@ -55,16 +55,22 @@ export function pruneCandidate(rows, block, c) {
   return best?.sn ?? null;
 }
 
-/** Order rows for a view (see columns.js for what `d` and `u` mean); missing values last. */
+/**
+ * Order rows for a view (see columns.js for what `d` and `u` mean); missing values last. Ties go
+ * by SN, or by price for columns marked `tie: 'price'`, in both directions (measured on the pages).
+ */
 export function order(rows, view, block, c, columns = COLUMNS) {
   const col = columns.find((x) => x.sort === view.sort) ?? BY_SORT.get(DEFAULT_VIEW.sort);
   const sign = ascending(col, view.dir) ? 1 : -1;
+  const price = BY_SORT.get('price').value;
+  const byPrice = (a, b) => (isNum(price(a)) && isNum(price(b)) ? price(a) - price(b) : 0);
+  const tie = (a, b) => (col.tie === 'price' && byPrice(a, b)) || a.sn - b.sn;
   let list = rows;
   if (col.sort === 'mprice') list = rows.filter((r) => !isImmune(r, block, c));   // dereg order
   return [...list].sort((a, b) => {
     const x = col.value(a), y = col.value(b);
-    if (!isNum(x) || !isNum(y)) return isNum(x) ? -1 : isNum(y) ? 1 : a.sn - b.sn;
-    return sign * (x - y) || a.sn - b.sn;
+    if (!isNum(x) || !isNum(y)) return isNum(x) ? -1 : isNum(y) ? 1 : tie(a, b);
+    return sign * (x - y) || tie(a, b);
   });
 }
 

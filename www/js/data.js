@@ -1,8 +1,8 @@
 // Load dtaostats.json and/or dtaostats.csv and merge them into one row per subnet.
 //
-// Each canonical field names where it is found in the old files. A derivation is used only
-// when the field is missing, all its inputs (`from`) are numbers and the formula is unambiguous;
-// each is documented in README.md.
+// Each canonical field names where it is found in the old files. A derivation is used when the
+// field is missing, or always for `exact` ones (the CSV rounds those to 4 decimals while their
+// inputs have full precision), provided all its inputs (`from`) are numbers; see README.md.
 
 // The old script's miner share of emission: the old JSON `burnpct` is miner_burn/100 × 0.41.
 const OLD_MINER_SHARE = 0.41;
@@ -12,8 +12,9 @@ export const FIELDS = {
   price: { json: ['price', 'trading_price'], csv: 'price' },
   trading_price: { csv: 'trading_price', from: ['price'], derive: (r) => r.price },
   moving_price: {},
+  dereg_eta_hours: {},
   low_price: {},
-  low_pct: { csv: 'low_price/price%', from: ['low_price', 'price'], derive: (r) => (r.low_price / r.price) * 100 },
+  low_pct: { csv: 'low_price/price%', exact: true, from: ['low_price', 'price'], derive: (r) => (r.low_price / r.price) * 100 },
   eq_price: { from: ['tao_in', 'alpha_in', 'alpha_held'], derive: (r) => (r.tao_in * r.alpha_in) / ((r.alpha_in + r.alpha_held) / 2) ** 2 },
   tao_in: {},
   alpha_in: {},
@@ -21,12 +22,12 @@ export const FIELDS = {
   alpha_held: {},
   alpha_protocol: {},
   alpha_burned: {},
-  burned_pct: { csv: 'alpha_burned%', from: ['alpha_burned', 'alpha_out'], derive: (r) => (r.alpha_burned / r.alpha_out) * 100 },
+  burned_pct: { csv: 'alpha_burned%', exact: true, from: ['alpha_burned', 'alpha_out'], derive: (r) => (r.alpha_burned / r.alpha_out) * 100 },
   alpha_ratio: { csv: 'alpha_in/alpha_held', from: ['alpha_in', 'alpha_held'], derive: (r) => r.alpha_in / r.alpha_held },
   tao_locked: {},
   tao_dereg_excess: {},
   liq_price: {},                                            // no single formula fits the old data
-  liq_pct: { csv: 'liq_price/price%', from: ['liq_price', 'price'], derive: (r) => (r.liq_price / r.price) * 100 },
+  liq_pct: { csv: 'liq_price/price%', exact: true, from: ['liq_price', 'price'], derive: (r) => (r.liq_price / r.price) * 100 },
   root_prop: {},
   yield_1d: { csv: 'yield_per_day%' },
   yield_7d: { csv: 'yield_per_week%' },
@@ -97,7 +98,7 @@ export function merge(json, csvRows) {
       row[name] = v ?? null;
     }
     for (const [name, src] of Object.entries(FIELDS)) {
-      if (row[name] === null && src.derive && src.from.every((f) => Number.isFinite(row[f]))) {
+      if ((row[name] === null || src.exact) && src.derive && src.from.every((f) => Number.isFinite(row[f]))) {
         const v = src.derive(row);
         row[name] = Number.isFinite(v) ? v : null;
       }

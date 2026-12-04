@@ -19,11 +19,12 @@ if (pageBlock !== data.meta.block) {
   process.exit(2);
 }
 
-// The page carries the moving price and four footer figures that the files do not: feed them back.
+// The page carries the moving price, the dereg forecast and four footer figures that the files
+// do not: feed them back.
 for (const l of live) {
-  const m = /^<i id="sn(\d+)".*?mτ\/α<\/a>\s+([\d.]+) mτ\/α/.exec(l);
+  const m = /^<i id="sn(\d+)".*?mτ\/α<\/a>\s+([\d.]+) mτ\/α +(?:(\d+)H)?/.exec(l);
   const r = m && data.rows.find((x) => x.sn === Number(m[1]));
-  if (r) r.moving_price = Number(m[2]) / 1000;
+  if (r) Object.assign(r, { moving_price: Number(m[2]) / 1000, dereg_eta_hours: m[3] ? Number(m[3]) : null });
 }
 const f = /emission ([\d.]+) τ\/block, root selling ([\d.]+) τ\/block, ([\d.]+) τ\/block burned \(as alpha\), ([\d.]+)/.exec(page);
 if (f) Object.assign(data.meta, { emission: +f[1], root_sell: +f[2], burn_as_alpha: +f[3], locked_increase: +f[4] });
