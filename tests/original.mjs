@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 
-import { combine, derive, parseCSV } from '../public/js/data.js';
+import { combine, derive, markDeregNext, parseCSV } from '../public/js/data.js';
 
 export const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -22,12 +22,21 @@ export const ORIGINAL_ROWS = [...page.matchAll(/<i id="sn(\d+)" class="">(.*?)<\
 /** The header line of the original page. */
 export const ORIGINAL_HEAD = /^ <a href="snd\.html".*$/m.exec(page)[0];
 
-/** The fixture data as the page loads it: {meta, rows}, rows keyed by subnet in `bySn`. */
-export function load({ json = true, csv = true } = {}) {
+// m.price and the dereg slot ("now" or blank) follow the price link on the original; they are in neither file.
+export const MOVING = /(<\/a>) ( *[\d.]+) mτ\/α (now| {3}) /;
+
+/**
+ * The fixture data as the page loads it: {meta, rows}, rows keyed by subnet in `bySn`.
+ * `moving` adds the moving prices printed on the original page, as a backend's file would carry them.
+ */
+export function load({ json = true, csv = true, moving = false } = {}) {
   const { meta, rows } = combine(
     json ? JSON.parse(fixture('dtaostats.json')) : null,
     csv ? parseCSV(fixture('dtaostats.csv')) : null,
   );
+  const bySn = new Map(rows.map((r) => [r.sn, r]));
+  if (moving) for (const { sn, html } of ORIGINAL_ROWS) bySn.get(sn).mprice = Number(MOVING.exec(html)[2]) / 1000;
   rows.forEach((r) => derive(r, { block: meta.block, immunityPeriod: 432000 }));
-  return { meta, rows, bySn: new Map(rows.map((r) => [r.sn, r])) };
+  markDeregNext(rows);
+  return { meta, rows, bySn };
 }

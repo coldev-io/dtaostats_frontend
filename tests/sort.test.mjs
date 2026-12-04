@@ -23,6 +23,24 @@ for (const [page, expected] of Object.entries(PAGES).filter(([page]) => page !==
   });
 }
 
+test('m.price lists the deregistration queue of /mpriced.html: out of immunity, lowest moving price first', () => {
+  const { rows: withMoving, bySn } = load({ moving: true });
+  const queue = sortRows(withMoving, nextSort({ key: 'none' }, 'mprice'));
+  const page = PAGES['mpriced.html'];
+  assert.equal(page.length, 112);
+  assert.deepEqual(queue.map((r) => r.sn).sort(), [...page].sort());
+  // the page is ordered by the full moving price; the data here has the 3 decimals it prints, so compare those
+  assert.deepEqual(queue.map((r) => r.mprice), page.map((sn) => bySn.get(sn).mprice));
+  assert.equal(queue[0].sn, page[0]);
+  assert.deepEqual(withMoving.filter((r) => r.dereg_next), [queue[0]]);
+});
+
+test('without moving prices the queue is ordered by trading price and no subnet is marked "now"', () => {
+  const queue = order({ key: 'mprice', dir: 'asc' });
+  assert.deepEqual(queue, order({ key: 'price', dir: 'asc' }).filter((sn) => PAGES['mpriced.html'].includes(sn)));
+  assert.ok(!rows.some((r) => r.dereg_next));
+});
+
 test('every header sort has a pre-sorted page, except the original\'s dead link', () => {
   const pages = Object.keys(PAGES).map(keyOf).sort();
   assert.deepEqual(Object.keys(SORTS).filter((k) => k !== 'alpha_held').sort(), pages);

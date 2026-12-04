@@ -2,7 +2,7 @@
 // keep the lines sorted and filtered, and refresh them in the background.
 
 import { HEADER, rowParts } from './columns.js';
-import { combine, derive, parseCSV, totals } from './data.js';
+import { combine, derive, markDeregNext, parseCSV, totals } from './data.js';
 import { age, fixed, utcDate } from './format.js';
 import { nextSort, requestedSort, sortRows } from './sort.js';
 
@@ -73,6 +73,7 @@ async function load() {
     immunityPeriod: meta.network_immunity_period ?? CONFIG.immunityPeriod,
   };
   rows.forEach((row) => derive(row, context));
+  markDeregNext(rows);
   log(`loaded block ${meta.block ?? '?'}: ${rows.length} subnets in ${Math.round(performance.now() - started)} ms`
     + (failures.length ? ` (missing: ${failures.join('; ')})` : ''));
   return { meta, rows, failures };
@@ -185,7 +186,8 @@ function renderRows() {
   const ctx = { blockSeconds: CONFIG.blockSeconds };
   const rows = sortRows(state.rows.filter(matcher(state.grep)), state.sort);
   $('rows').replaceChildren(...rows.map((r) => rowElement(r, ctx)));
-  $('count').textContent = state.grep ? ` # ${rows.length} of ${state.rows.length} subnets` : '';
+  // the grep filter and the m.price order (the deregistration queue) list fewer subnets than the data has
+  $('count').textContent = rows.length < state.rows.length ? ` # ${rows.length} of ${state.rows.length} subnets` : '';
 }
 
 /** :target does not apply to rows created after the page loaded, so mark it ourselves. */

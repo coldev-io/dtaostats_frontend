@@ -8,14 +8,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { HEADER, TAKEOVER_AGE_BLOCKS, lineText, rowParts } from '../public/js/columns.js';
-import { combine, derive } from '../public/js/data.js';
-import { ORIGINAL_HEAD, ORIGINAL_ROWS, load, plain, titles } from './original.mjs';
+import { combine, derive, markDeregNext } from '../public/js/data.js';
+import { MOVING, ORIGINAL_HEAD, ORIGINAL_ROWS, load, plain, titles } from './original.mjs';
 
 const CTX = { blockSeconds: 12 };
 const partTitles = (parts) => parts.filter((p) => typeof p === 'object' && p.title).map((p) => p.title);
-
-// m.price and the dereg slot ("now" or blank) follow the price link on the original; they are in neither file.
-const MOVING = /(<\/a>) ( *[\d.]+) mτ\/α (now| {3}) /;
 
 test('the header line is the original header: text, links and tooltips', () => {
   assert.equal(lineText(HEADER), plain(ORIGINAL_HEAD));
@@ -34,16 +31,10 @@ test('with the files dtaostats.io publishes, every line is the original with m.p
   }
 });
 
-/** The row with the original's moving price and dereg mark added, as a backend's file would carry them. */
-function withMoving(row, html) {
-  const [, , price, now] = MOVING.exec(html);
-  return Object.assign(row, { mprice: Number(price) / 1000, dereg_rank: now === 'now' ? 1 : undefined });
-}
-
-test('with the moving price and the dereg order in the data, every line is the original, character for character', () => {
-  const { bySn } = load();
+test('with the moving price in the data, every line is the original, character for character, "now" included', () => {
+  const { bySn } = load({ moving: true });
   for (const { sn, html } of ORIGINAL_ROWS) {
-    assert.equal(lineText(rowParts(withMoving(bySn.get(sn), html), CTX)), plain(html), `subnet ${sn}`);
+    assert.equal(lineText(rowParts(bySn.get(sn), CTX)), plain(html), `subnet ${sn}`);
   }
 });
 
@@ -69,11 +60,27 @@ test('+ marks subnets younger than a year (no ownership takeover yet); 💀 take
   assert.equal(start({ age_blocks: 1000, dereg_unfavorable: true })[0].text, '💀');
 });
 
+/** Lines of a JSON document, loaded the way the page loads it. */
+function lines(json) {
+  const { meta, rows } = combine(json, null);
+  rows.forEach((r) => derive(r, { block: meta.block, immunityPeriod: 432000 }));
+  markDeregNext(rows);
+  return rows.map((r) => rowParts(r, CTX));
+}
+
 test('m.price and "now" are printed when the data has them', () => {
-  const { rows } = combine({ block: 9632643, sn40: { trading_price: 0.0013920, moving_price: 0.0013981, dereg_rank: 1 } }, null);
-  const parts = rowParts(derive(rows[0], { block: 9632643, immunityPeriod: 432000 }), CTX);
+  const [parts] = lines({ block: 9632643, sn40: { trading_price: 0.0013920, moving_price: 0.0013981, dereg_rank: 1 } });
   assert.deepEqual(parts[4], { text: ' 1.398 mτ/α', title: 'next in line for deregistration: #1' });
   assert.ok(lineText(parts).startsWith(' 40  1.392 mτ/α  1.398 mτ/α now  '));
+});
+
+test('"now" follows the data\'s own order when it has one: dereg_rank 1 or a dereg column', () => {
+  const marked = (json) => lines({ block: 9632643, ...json }).map((parts) => lineText(parts).slice(28, 31));
+  const prices = { sn40: { moving_price: 0.002 }, sn98: { moving_price: 0.001 } };
+  assert.deepEqual(marked({ sn40: { ...prices.sn40, dereg_rank: 1 }, sn98: { ...prices.sn98, dereg_rank: 2 } }), ['now', '   ']);
+  assert.deepEqual(marked({ sn40: { ...prices.sn40, dereg: 'now' }, sn98: { ...prices.sn98, dereg: '' } }), ['now', '   ']);
+  // moving prices alone do not say which subnets are still immune: nothing is marked
+  assert.deepEqual(marked(prices), ['   ', '   ']);
 });
 
 test('a line is as wide as the header whatever is missing, so the columns stay in place', () => {
@@ -91,9 +98,9 @@ test('JSON alone prints the values it has and blanks for the CSV-only columns', 
     + '    7852.9    0.0   6.93 mτ/α= 51.1% 0.149                                                 100.0%  11.4%');
 });
 
-test('CSV alone prints every column; only the + marks need the block number from the JSON', () => {
-  const { bySn } = load({ json: false });
-  for (const { sn, html } of ORIGINAL_ROWS.filter((r) => !r.html.includes('>+<'))) {
-    assert.equal(lineText(rowParts(withMoving(bySn.get(sn), html), CTX)), plain(html), `subnet ${sn}`);
+test('CSV alone prints every column; only the + marks and "now" need the block number from the JSON', () => {
+  const { bySn } = load({ json: false, moving: true });
+  for (const { sn, html } of ORIGINAL_ROWS.filter((r) => !/>\+<| now /.test(r.html))) {
+    assert.equal(lineText(rowParts(bySn.get(sn), CTX)), plain(html), `subnet ${sn}`);
   }
 });

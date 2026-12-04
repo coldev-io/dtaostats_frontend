@@ -90,7 +90,7 @@ function price(r) {
 /** m.price, and "now" in the dereg slot for the subnet next in line for deregistration. */
 function movingPrice(r) {
   const title = isNum(r.dereg_rank) ? `next in line for deregistration: #${r.dereg_rank}` : undefined;
-  return [tip(mtao(r.mprice, 3, 6), title), ' ', (r.dereg_rank === 1 ? 'now' : '').padEnd(4)];
+  return [tip(mtao(r.mprice, 3, 6), title), ' ', (r.dereg_next ? 'now' : '').padEnd(4)];
 }
 
 /** αin:αheld from the two amounts, or from the ready-made ratio when the data only has that. */

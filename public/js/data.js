@@ -45,7 +45,8 @@ export const ALIASES = {
   est_yield: ['est_yield_4week_pct', 'est_yield_per_4week%', 'yield_4wpct'],
   dereg_unfavorable: ['dereg_unfavorable'],
   immunity_left: ['immunity_left_blocks'],
-  dereg_rank: ['dereg_rank'],
+  dereg_rank: ['dereg_rank'], // 1 = next in line for deregistration
+  dereg: ['dereg'], // or a column that says "now" for that subnet
 };
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
@@ -200,6 +201,21 @@ function deriveEquilibriumTrade(r) {
     alpha: ain * Math.abs(Math.sqrt(price / eq) - 1),
     tao: tao * Math.abs(1 - Math.sqrt(eq / price)),
   };
+}
+
+/**
+ * Mark the subnet next in line for deregistration (`dereg_next`, shown as "now").
+ * When the data has the order (dereg_rank, or a dereg column) it is taken from
+ * there; else it is the subnet out of network immunity with the lowest moving
+ * price, the chain's rule. Without moving prices nothing is marked.
+ */
+export function markDeregNext(rows) {
+  const told = rows.some((r) => r.dereg_rank !== undefined || r.dereg !== undefined);
+  const next = told
+    ? rows.filter((r) => r.dereg_rank === 1 || r.dereg === 'now')
+    : rows.filter((r) => Number.isFinite(r.mprice) && r.immunity_left <= 0)
+      .sort((a, b) => a.mprice - b.mprice).slice(0, 1);
+  for (const r of next) r.dereg_next = true;
 }
 
 /**

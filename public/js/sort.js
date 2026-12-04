@@ -8,11 +8,19 @@ import { isNum } from './format.js';
 const asc = (value) => ({ value, first: 'asc' });
 const desc = (value) => ({ value, first: 'desc' });
 
-/** Sort key -> {value(row), first: the original page's direction, ties: optional tie-break}. */
+/** Subnets still in network immunity cannot be deregistered; unknown counts as not immune. */
+const outOfImmunity = (r) => !(r.immunity_left > 0);
+
+/**
+ * Sort key -> {value(row), first: the original page's direction, ties: optional
+ * tie-break, only: optional filter for the rows that page lists}.
+ */
 export const SORTS = {
   sn: asc((r) => r.sn),
   price: asc((r) => r.price),
-  mprice: asc((r) => r.mprice),
+  // /mpriced.html is the deregistration queue: the subnets out of immunity, lowest moving
+  // price first. Data without a moving price is ordered by the trading price it averages.
+  mprice: { ...asc((r) => r.mprice ?? r.price), only: outOfImmunity },
   low_price: asc((r) => r.low_price),
   low_ratio: asc((r) => r.low_ratio),
   eqprice: asc((r) => r.eq_price),
@@ -52,14 +60,14 @@ export function nextSort(current, key) {
 }
 
 /**
- * The rows in the given order, as a new array. As on the original's pages, equal
- * values stay in the order of the data (in dtaostats.io's files: price, lowest
- * first). A missing value goes last in either direction.
+ * The rows a sort order lists, in that order, as a new array. As on the original's
+ * pages, equal values stay in the order of the data (in dtaostats.io's files:
+ * price, lowest first). A missing value goes last in either direction.
  */
 export function sortRows(rows, { key, dir }) {
-  const { value, ties } = SORTS[key] ?? SORTS[DEFAULT_SORT.key];
+  const { value, ties, only } = SORTS[key] ?? SORTS[DEFAULT_SORT.key];
   const sign = dir === 'asc' ? 1 : -1;
-  return [...rows].sort((a, b) => {
+  return (only ? rows.filter(only) : [...rows]).sort((a, b) => {
     const va = value(a);
     const vb = value(b);
     if (!isNum(va) || !isNum(vb)) return isNum(vb) - isNum(va);
