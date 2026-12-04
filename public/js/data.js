@@ -5,7 +5,8 @@
 //   - dtaostats.csv:  one row per subnet, first column "sn"
 // Field names differ between the two (and newer backends may add more), so
 // every metric is looked up through ALIASES and stored under one internal name.
-// Values that can be computed from other fields are derived when missing.
+// What follows from other fields (percentages, the trading price, marks such as
+// "now") is computed in deriveAll().
 
 /** Internal name -> source field names, first match wins. */
 export const ALIASES = {
