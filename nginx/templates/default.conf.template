@@ -1,0 +1,69 @@
+# dtaostats frontend: static files, the data files and the old page names.
+#
+# /dtaostats.json and /dtaostats.csv come from ./data (mounted on /data) when
+# the backend has written them there, else from ${DTAOSTATS_UPSTREAM}
+# (empty: local only). Upstream copies are cached for 30 s, and the last good
+# copy is served for up to a day while the upstream fails.
+
+proxy_cache_path /var/cache/nginx/dtaostats levels=1 keys_zone=dtaostats:1m max_size=10m inactive=1d use_temp_path=off;
+
+map $request_uri $dtaostats_upstream {
+    default "${DTAOSTATS_UPSTREAM}";
+}
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    charset utf-8;
+    charset_types text/css application/javascript text/csv application/json;
+
+    location = / {
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    # The pre-sorted pages of dtaostats.io (priced.html, est_yieldu.html, ...)
+    # are all the same page; it reads the order from the address.
+    location ~ ^/[a-z_]+[du]\.html$ {
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache";
+    }
+
+    location /js/ {
+        add_header Cache-Control "no-cache";
+    }
+
+    location ~ ^/dtaostats\.(json|csv)$ {
+        root /data;
+        types { application/json json; text/csv csv; }
+        add_header Cache-Control "no-cache" always;
+        add_header X-Data-Source "local" always;
+        try_files $uri @upstream;
+    }
+
+    location @upstream {
+        if ($dtaostats_upstream = "") {
+            return 404;
+        }
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=300s ipv6=off;
+        proxy_pass $dtaostats_upstream$uri;
+        proxy_ssl_server_name on;
+        proxy_set_header Accept-Encoding "";
+        proxy_cache dtaostats;
+        proxy_cache_valid 200 30s;
+        proxy_cache_lock on;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_next_upstream error timeout;
+        proxy_next_upstream_tries 3;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Data-Source "upstream $upstream_cache_status" always;
+    }
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+}
