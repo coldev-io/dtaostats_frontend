@@ -1,0 +1,50 @@
+# dtaostats frontend. ${DTAOSTATS_*} are filled in from the environment when the
+# official nginx image starts (see docker-compose.yml).
+
+proxy_cache_path /var/cache/nginx/dtaostats levels=1 keys_zone=dtaostats:1m max_size=20m inactive=10m use_temp_path=off;
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    # Legacy sorted pages (/priced.html, /est_yieldu.html, ...) are views of the same app.
+    location ~ ^/[a-z_]+[du]\.html$ {
+        expires -1;
+        try_files /index.html =404;
+    }
+
+    location = /config.json {
+        default_type application/json;
+        expires -1;
+        return 200 '{"refreshSeconds": ${DTAOSTATS_REFRESH_SECONDS}}';
+    }
+
+    # Data: the backend's files when they are in /data, else the upstream site.
+    location ~ ^/dtaostats\.(json|csv)$ {
+        expires -1;
+        root /data;
+        try_files $uri @upstream;
+    }
+
+    location @upstream {
+        resolver 127.0.0.11 valid=60s ipv6=off;
+        set $upstream ${DTAOSTATS_UPSTREAM};
+        proxy_pass $upstream$uri;
+        proxy_ssl_server_name on;
+        proxy_cache dtaostats;
+        proxy_cache_valid 200 30s;
+        proxy_cache_use_stale error timeout updating;
+        expires -1;
+    }
+
+    location / {
+        expires -1;
+        try_files $uri $uri/ =404;
+    }
+}
