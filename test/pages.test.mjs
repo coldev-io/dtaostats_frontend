@@ -1,58 +1,33 @@
-// The 42 saved sort pages (block 9,645,648): sort key and direction, dereg subset, markers, highlight.
+// All 43 live pages of one run (index + 42 sort pages, block 9,646,056, test/fixtures/pages/),
+// rendered from that run's data files: order, markers, highlights, tooltips and footer, byte for byte.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { ascending, BY_SORT } from '../www/js/columns.js';
-import { CHAIN, highlights, marker } from '../www/js/render.js';
-import { fixtureData, liveRows, values } from './helpers.mjs';
+import { BY_SORT } from '../www/js/columns.js';
+import { command, screen } from '../www/js/render.js';
+import { viewFromUrl } from '../www/js/view.js';
+import { fixtureData, liveLines, liveOnlyValues } from './helpers.mjs';
 
-const PAGE_BLOCK = 9_645_648;
-const pages = readdirSync(new URL('./fixtures/', import.meta.url)).filter((f) => /^[a-z_]+[du]\.html$/.test(f));
-const chain = { immunity: CHAIN.immunity, blockTime: CHAIN.blockTime };
-const registered = new Map(fixtureData().rows.map((r) => [r.sn, r]));
+const pages = readdirSync(new URL('./fixtures/pages/', import.meta.url)).filter((f) => f.endsWith('.html'));
 
-test('there are 42 sort pages, one per direction for every sortable column but alpha_held', () => {
-  assert.equal(pages.length, 42);
-  for (const p of pages) assert.ok(BY_SORT.has(p.slice(0, -6)), `${p} has a column`);
+test('the run has 42 sort pages, one per direction for every column but alpha_held (404 live)', () => {
+  const sorts = pages.filter((p) => p !== 'index.html');
+  assert.equal(sorts.length, 42);
+  for (const p of sorts) assert.ok(BY_SORT.has(p.slice(0, -6)), `${p} has a column`);
 });
 
 for (const page of pages) {
-  const key = page.slice(0, -6), asc = ascending(BY_SORT.get(key), page.at(-6));
-  test(`${page}: rows ordered by ${key}, ${asc ? 'ascending' : 'descending'}`, () => {
-    const vals = liveRows(page).map((l) => values(l)[key]);
-    for (let i = 1; i < vals.length; i++) {
-      const ok = asc ? vals[i - 1] <= vals[i] : vals[i - 1] >= vals[i];
-      assert.ok(ok, `row ${i}: ${vals[i - 1]} then ${vals[i]}`);
-    }
+  test(`pages/${page}: every line matches the live page except the date and the command line`, () => {
+    const data = fixtureData({ dir: 'pages/' });
+    const { moving, eta, footer } = liveOnlyValues(`pages/${page}`);
+    for (const r of data.rows) Object.assign(r, { moving_price: moving.get(r.sn) ?? null, dereg_eta_hours: eta.get(r.sn) });
+    Object.assign(data.meta, footer);
+    const view = viewFromUrl({ pathname: page === 'index.html' ? '/' : `/${page}`, search: '' });
+    const ours = screen(data, view).split('\n').filter((l) => l !== '');
+    const live = liveLines(`pages/${page}`).slice(0, -1);   // the live page ends with a bare prompt
+    assert.equal(ours.length, live.length);
+    // Deliberate differences: the date is the data time, the command line carries the view's flags.
+    assert.ok(ours[2].endsWith(`${command(view)}</span>`));
+    for (let i = 0; i < live.length; i++) if (i !== 1 && i !== 2) assert.equal(ours[i], live[i], `line ${i}`);
   });
 }
-
-test('index.html is ordered by 4w est, descending', () => {
-  const vals = liveRows('index.html').map((l) => values(l).est_yield);
-  for (let i = 1; i < vals.length; i++) assert.ok(vals[i - 1] >= vals[i]);
-});
-
-test('mprice pages list exactly the non-immune subnets (dereg order)', () => {
-  const expected = [...registered.values()]
-    .filter((r) => PAGE_BLOCK >= r.registered_at + CHAIN.immunity).map((r) => r.sn).sort((a, b) => a - b);
-  for (const page of ['mpriced.html', 'mpriceu.html']) {
-    assert.deepEqual(liveRows(page).map((l) => values(l).sn).sort((a, b) => a - b), expected, page);
-  }
-});
-
-test('row markers match the live page at a second block', () => {
-  for (const line of liveRows('snd.html')) {
-    const sn = Number(/^<i id="sn(\d+)"/.exec(line)[1]);
-    const ours = marker(registered.get(sn), PAGE_BLOCK, chain);
-    assert.ok(line.includes(`</a>${ours}<a href="https://taostats`), `sn${sn}: ${ours}`);
-  }
-});
-
-test('price pages highlight rows whose alpha_in/alpha_held beats every row above', () => {
-  for (const page of ['priced.html', 'priceu.html']) {
-    const lines = liveRows(page);
-    const ordered = lines.map((l) => registered.get(Number(/^<i id="sn(\d+)"/.exec(l)[1])));
-    const live = new Set(lines.filter((l) => l.includes('class="highlight"')).map((l) => Number(/sn(\d+)/.exec(l)[1])));
-    assert.deepEqual(highlights(ordered), live, page);
-  }
-});
