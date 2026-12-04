@@ -55,7 +55,8 @@ function draw() {
 async function refresh() {
   loadedAt = Date.now();
   try {
-    data = await load('.');
+    // nginx already falls back to the sample; a plain static server (bare metal) may not.
+    data = await load('.').catch(() => load('./sample').then((d) => ({ ...d, source: 'sample' })));
     error = null;
   } catch (e) {
     error = e.message;
