@@ -3,14 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { combine, derive } from '../public/js/data.js';
+import { combine, deriveAll } from '../public/js/data.js';
 
 const CONTEXT = { block: 9635272, immunityPeriod: 432000 };
 
 /** One subnet, from the JSON record and/or the CSV row, with its derived values. */
 function row(json, csv) {
   const { rows } = combine(json && { block: CONTEXT.block, sn16: json }, csv && [{ sn: 16, ...csv }]);
-  return derive(rows[0], CONTEXT);
+  return deriveAll(rows, CONTEXT)[0];
 }
 
 // Subnet 16 at block 9635272, where dtaostats.io prints "0.2 mτ/α=19.0%".

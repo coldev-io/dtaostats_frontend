@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 
-import { combine, derive, markDeregNext, parseCSV } from '../public/js/data.js';
+import { combine, deriveAll, parseCSV } from '../public/js/data.js';
 
 export const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -36,7 +36,6 @@ export function load({ json = true, csv = true, moving = false } = {}) {
   );
   const bySn = new Map(rows.map((r) => [r.sn, r]));
   if (moving) for (const { sn, html } of ORIGINAL_ROWS) bySn.get(sn).mprice = Number(MOVING.exec(html)[2]) / 1000;
-  rows.forEach((r) => derive(r, { block: meta.block, immunityPeriod: 432000 }));
-  markDeregNext(rows);
+  deriveAll(rows, { block: meta.block, immunityPeriod: 432000 });
   return { meta, rows, bySn };
 }

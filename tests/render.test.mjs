@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { HEADER, TAKEOVER_AGE_BLOCKS, lineText, rowParts } from '../public/js/columns.js';
-import { combine, derive, markDeregNext } from '../public/js/data.js';
+import { combine, deriveAll } from '../public/js/data.js';
 import { MOVING, ORIGINAL_HEAD, ORIGINAL_ROWS, load, plain, titles } from './original.mjs';
 
 const CTX = { blockSeconds: 12 };
@@ -63,9 +63,7 @@ test('+ marks subnets younger than a year (no ownership takeover yet); 💀 take
 /** Lines of a JSON document, loaded the way the page loads it. */
 function lines(json) {
   const { meta, rows } = combine(json, null);
-  rows.forEach((r) => derive(r, { block: meta.block, immunityPeriod: 432000 }));
-  markDeregNext(rows);
-  return rows.map((r) => rowParts(r, CTX));
+  return deriveAll(rows, { block: meta.block, immunityPeriod: 432000 }).map((r) => rowParts(r, CTX));
 }
 
 test('m.price and "now" are printed when the data has them', () => {

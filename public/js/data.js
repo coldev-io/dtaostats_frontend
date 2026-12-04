@@ -209,7 +209,7 @@ function deriveEquilibriumTrade(r) {
  * there; else it is the subnet out of network immunity with the lowest moving
  * price, the chain's rule. Without moving prices nothing is marked.
  */
-export function markDeregNext(rows) {
+function markDeregNext(rows) {
   const told = rows.some((r) => r.dereg_rank !== undefined || r.dereg !== undefined);
   const next = told
     ? rows.filter((r) => r.dereg_rank === 1 || r.dereg === 'now')
@@ -219,10 +219,26 @@ export function markDeregNext(rows) {
 }
 
 /**
+ * dtaostats.io's price page highlights each subnet whose liquidation ratio beats
+ * that of every cheaper subnet: the best liquidation value for its price or less.
+ * Mark those rows (`liq_record`).
+ */
+function markLiqRecords(rows) {
+  const priced = rows.filter((r) => Number.isFinite(r.price) && Number.isFinite(r.liq_ratio));
+  let best = -Infinity;
+  for (const r of priced.sort((a, b) => a.price - b.price)) {
+    if (r.liq_ratio > best) {
+      best = r.liq_ratio;
+      r.liq_record = true;
+    }
+  }
+}
+
+/**
  * Fill in values that can be computed from other fields.
  * `context` = {block, immunityPeriod} (immunity in blocks).
  */
-export function derive(row, { block, immunityPeriod }) {
+function derive(row, { block, immunityPeriod }) {
   deriveTradingPrice(row);
   deriveRatios(row);
   deriveMinerBurn(row);
@@ -232,6 +248,14 @@ export function derive(row, { block, immunityPeriod }) {
   deriveAge(row, block);
   deriveEquilibriumTrade(row);
   return row;
+}
+
+/** Derive every row, then the marks that depend on the other rows. */
+export function deriveAll(rows, context) {
+  rows.forEach((row) => derive(row, context));
+  markDeregNext(rows);
+  markLiqRecords(rows);
+  return rows;
 }
 
 /** Network-wide totals for the footer line. */

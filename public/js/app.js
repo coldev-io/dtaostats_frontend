@@ -2,9 +2,9 @@
 // keep the lines sorted and filtered, and refresh them in the background.
 
 import { HEADER, rowParts } from './columns.js';
-import { combine, derive, markDeregNext, parseCSV, totals } from './data.js';
+import { combine, deriveAll, parseCSV, totals } from './data.js';
 import { age, fixed, utcDate } from './format.js';
-import { nextSort, requestedSort, sortRows } from './sort.js';
+import { isMarked, nextSort, requestedSort, sortRows } from './sort.js';
 
 const params = new URLSearchParams(window.location.search);
 
@@ -72,8 +72,7 @@ async function load() {
     block: meta.block,
     immunityPeriod: meta.network_immunity_period ?? CONFIG.immunityPeriod,
   };
-  rows.forEach((row) => derive(row, context));
-  markDeregNext(rows);
+  deriveAll(rows, context);
   log(`loaded block ${meta.block ?? '?'}: ${rows.length} subnets in ${Math.round(performance.now() - started)} ms`
     + (failures.length ? ` (missing: ${failures.join('; ')})` : ''));
   return { meta, rows, failures };
@@ -174,7 +173,8 @@ function matcher(query) {
 
 /** One subnet's line: an <i id="snN"> like the original's, so #snN links and user styles keep working. */
 function rowElement(r, ctx) {
-  const classes = [state.highlight.has(r.sn) && 'highlight', window.location.hash === `#sn${r.sn}` && 'target'];
+  const highlight = state.highlight.has(r.sn) || isMarked(r, state.sort.key);
+  const classes = [highlight && 'highlight', window.location.hash === `#sn${r.sn}` && 'target'];
   return el('i', {
     id: `sn${r.sn}`,
     class: classes.filter(Boolean).join(' ') || undefined,
@@ -274,8 +274,8 @@ function setup() {
     if (!row) return;
     const sn = Number(row.id.slice(2));
     if (state.highlight.has(sn)) state.highlight.delete(sn); else state.highlight.add(sn);
-    row.classList.toggle('highlight');
     saveHighlight();
+    renderRows();
   });
 
   const grep = $('grep');

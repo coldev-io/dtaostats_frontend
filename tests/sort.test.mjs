@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { DEFAULT_SORT, SORTS, nextSort, requestedSort, sortRows } from '../public/js/sort.js';
+import { DEFAULT_SORT, SORTS, isMarked, nextSort, requestedSort, sortRows } from '../public/js/sort.js';
 import { ORIGINAL_ROWS, fixture, load } from './original.mjs';
 
 const PAGES = JSON.parse(fixture('sorted_pages.json'));
@@ -39,6 +39,13 @@ test('without moving prices the queue is ordered by trading price and no subnet 
   const queue = order({ key: 'mprice', dir: 'asc' });
   assert.deepEqual(queue, order({ key: 'price', dir: 'asc' }).filter((sn) => PAGES['mpriced.html'].includes(sn)));
   assert.ok(!rows.some((r) => r.dereg_next));
+});
+
+test('the price order highlights the rows /priced.html highlights: a liquidation ratio above every cheaper subnet\'s', () => {
+  // class="highlight" on /priced.html at the fixture's block
+  const highlighted = [86, 98, 72, 123, 20, 125, 33];
+  assert.deepEqual(sortRows(rows, { key: 'price', dir: 'asc' }).filter((r) => isMarked(r, 'price')).map((r) => r.sn), highlighted);
+  assert.ok(!rows.some((r) => isMarked(r, 'est_yield') || isMarked(r, 'no such key')));
 });
 
 test('every header sort has a pre-sorted page, except the original\'s dead link', () => {

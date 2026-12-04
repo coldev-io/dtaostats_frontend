@@ -13,11 +13,13 @@ const outOfImmunity = (r) => !(r.immunity_left > 0);
 
 /**
  * Sort key -> {value(row), first: the original page's direction, ties: optional
- * tie-break, only: optional filter for the rows that page lists}.
+ * tie-break, only: optional filter for the rows that page lists, marks: optional
+ * test for the rows that page highlights}.
  */
 export const SORTS = {
   sn: asc((r) => r.sn),
-  price: asc((r) => r.price),
+  // /priced.html highlights the subnets with a better liquidation ratio than every cheaper one
+  price: { ...asc((r) => r.price), marks: (r) => r.liq_record === true },
   // /mpriced.html is the deregistration queue: the subnets out of immunity, lowest moving
   // price first. Data without a moving price is ordered by the trading price it averages.
   mprice: { ...asc((r) => r.mprice ?? r.price), only: outOfImmunity },
@@ -64,6 +66,9 @@ export function nextSort(current, key) {
  * pages, equal values stay in the order of the data (in dtaostats.io's files:
  * price, lowest first). A missing value goes last in either direction.
  */
+/** Does the page of this sort key highlight the row? */
+export const isMarked = (row, key) => Boolean(SORTS[key]?.marks?.(row));
+
 export function sortRows(rows, { key, dir }) {
   const { value, ties, only } = SORTS[key] ?? SORTS[DEFAULT_SORT.key];
   const sign = dir === 'asc' ? 1 : -1;
