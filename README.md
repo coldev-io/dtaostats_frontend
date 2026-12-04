@@ -177,7 +177,8 @@ Small differences in numbers:
   (about one cell in 5,000) can therefore print 0.1 apart.
 - The liq price tooltip says "price is (roughly) equal to liquidation price"
   when the trade to the equilibrium price is under 1 kα. That threshold is
-  inferred: it fits every tooltip of the four captures, and so would 3 τ.
+  inferred from the original's pages: a trade of 0.94 kα is called equal and
+  one of 1.1 kα is named, although the first is the larger one in τ.
 - The date line shows the time in the JSON; the original prints the start of
   its run there, about a minute earlier.
 - The original's `kαheld` header links to a page that does not exist; here it

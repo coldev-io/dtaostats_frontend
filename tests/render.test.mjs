@@ -129,3 +129,20 @@ test('a trade to equilibrium under 1 kα is not named: the tooltip calls the pri
     'selling 1.3 kα for 8.5 τ would lead to equilibrium between price and liquidation price at 6.15 mτ/α',
   );
 });
+
+test('the size of the trade in alpha decides that tooltip, not its size in τ', () => {
+  const title = (record, eq) => {
+    const { rows } = combine({ block: 9630639, sn1: { ...record, price: record.trading_price, liq_price: eq } }, [{ sn: 1, eq_price: eq }]);
+    return rowParts(deriveAll(rows, { block: 9630639, immunityPeriod: 432000 })[0], CTX).find((p) => / mτ\/α=/.test(p.text)).title;
+  };
+  // dtaostats.io at block 9630639. Subnet 129: 0.94 kα for 6.2 τ, and the original calls the prices equal
+  assert.equal(
+    title({ trading_price: 0.006788445283862913, tao_in: 201.982300347, alpha_in: 29753.837926585 }, 0.006379130676412297),
+    'price is (roughly) equal to liquidation price',
+  );
+  // subnet 70: more alpha (1.1 kα) but less τ (2.1), and the original names the trade
+  assert.equal(
+    title({ trading_price: 0.0018226542330207656, tao_in: 239.816795482, alpha_in: 131575.615917363 }, 0.0017913140566066348),
+    'selling 1.1 kα for 2.1 τ would lead to equilibrium between price and liquidation price at 1.79 mτ/α',
+  );
+});
