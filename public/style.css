@@ -1,0 +1,119 @@
+/* The classic dtaostats look: a terminal someone left open. */
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+}
+body {
+	/* Courier New: same metrics, fills in glyphs (τ, α) some Courier fonts lack. */
+	font-family: Courier, "Courier New", monospace;
+	font-size: 9.5pt;
+	white-space: pre;
+	color: #0d0;
+	padding: 1em;
+	margin: 0;
+	line-height: 1.2;
+}
+a[title] {
+	text-decoration: underline;
+	color: #0f0;
+	font-weight: bold;
+}
+span {
+	color: #ddd;
+}
+u {
+	text-decoration: none;
+}
+i {
+	font-style: normal;
+	display: inline-block;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+main i:nth-child(10n+2),
+main i:nth-child(10n+3),
+main i:nth-child(10n+4),
+main i:nth-child(10n+5),
+main i:nth-child(10n+6) {background:#333;}
+
+i a {
+	font-style: normal;
+	color: #0f0;
+	text-decoration: none;
+}
+main i:hover, main i:hover *, main i:target, main i:target a,
+main i.selected, main i.selected * {
+	color: black;
+	background: #0f0 !important;
+}
+.problem {
+	color: red !important;
+}
+
+/* Additions to the classic stylesheet. */
+/* The table is a block as wide as its widest row, so the sticky heading row
+   below always spans all columns, also when scrolled sideways. */
+main {
+	display: block;
+	width: max-content;
+	min-width: 100%;
+}
+/* Every cell and heading label is a box as wide as its column (in
+   characters; the .wN widths are generated from the columns in app.js),
+   right-aligned like the numbers. So headings sit exactly over their
+   columns, and the fields the classic page prints unpadded (prices of
+   10 mτ/α and more, protocol α, the 💀) no longer shift the rest of the row.
+   min-width: an exceptional value widens its own row instead of covering
+   the next column. */
+.b {
+	display: inline-block;
+	text-align: right;
+	color: inherit;
+}
+.b.l {
+	text-align: left;
+}
+.skull { font-size: 0.85em; }
+/* Column headings stay in view while scrolling through the subnets. */
+.thead {
+	position: sticky;
+	top: 0;
+	background: black;
+	z-index: 1;
+}
+/* ... and do not cover the subnet a #snNN link jumps to. */
+i[id] {
+	scroll-margin-top: 1.5em;
+}
+.thead a.sorted {
+	color: black;
+	background: #0d0;
+}
+a:focus-visible, #grep:focus-visible {
+	outline: 1px solid #0f0;
+	outline-offset: 1px;
+}
+.hint { color: #ddd; }
+i.disclaimer {
+	width: 100%;
+	white-space: pre-line;
+	cursor: auto;
+	background: none !important;
+	color: #0d0 !important;
+}
+i.disclaimer a {
+	color: #0f0;
+	text-decoration: underline;
+}
+#grep {
+	font: inherit;
+	color: #0f0;
+	background: transparent;
+	border: 0;
+	outline: 0;
+	padding: 0;
+	width: 20ch;
+	caret-color: #0f0;
+}

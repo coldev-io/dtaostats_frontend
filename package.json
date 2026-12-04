@@ -1,0 +1,10 @@
+{
+  "name": "dtaostats-frontend",
+  "private": true,
+  "description": "Static terminal-style frontend for dtaostats.json / dtaostats.csv",
+  "license": "MIT-0",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test"
+  }
+}
