@@ -12,15 +12,18 @@ function burnTitle(r) {
   return `${fix(r.alpha_out, 0, 0)} α out - ${fix(r.alpha_held, 0, 0)} α held = ${fix(r.alpha_burned, 0, 0)} α burned`;
 }
 
-// Constant-product move from (tao_in, alpha_in) to eq_price: a' = √(k/eq), t' = √(k·eq).
 function liqTitle(r) {
-  if (![r.tao_in, r.alpha_in, r.eq_price].every(isNum) || r.eq_price <= 0) return null;
-  const kk = r.tao_in * r.alpha_in;
-  const a = Math.sqrt(kk / r.eq_price), t = Math.sqrt(kk * r.eq_price);
-  // The live page switches wording somewhere between 76 α and 1005 α; 100 α is our assumption.
-  if (Math.abs(a - r.alpha_in) < 100) return 'price is (roughly) equal to liquidation price';
-  const verb = a > r.alpha_in ? 'selling' : 'buying';
-  return `${verb} ${fix(Math.abs(a - r.alpha_in) / 1000, 0, 1)} kα for ${fix(Math.abs(r.tao_in - t), 0, 1)} τ ` +
+  // Fits every tooltip in three live snapshots (390 rows): the move is measured from the
+  // trading price (old JSON trading_price) to eq_price along constant product, with τ and α
+  // scaled from the pool: Δα = alpha_in·|√(tp/eq) − 1|, Δτ = tao_in·|1 − √(eq/tp)|.
+  const tp = r.trading_price;
+  if (![tp, r.tao_in, r.alpha_in, r.eq_price].every(isNum) || tp <= 0 || r.eq_price <= 0) return null;
+  const da = r.alpha_in * Math.abs(Math.sqrt(tp / r.eq_price) - 1);
+  const dt = r.tao_in * Math.abs(1 - Math.sqrt(r.eq_price / tp));
+  // Seen on the live page: Δα of 75.8 and 356.2 α say "roughly equal", 1000.1 and 1004.7 α print
+  // numbers. 1 kα is our assumption within that range.
+  if (da < 1000) return 'price is (roughly) equal to liquidation price';
+  return `${tp > r.eq_price ? 'selling' : 'buying'} ${fix(da / 1000, 0, 1)} kα for ${fix(dt, 0, 1)} τ ` +
     `would lead to equilibrium between price and liquidation price at ${fix(m(r.eq_price), 0, 2)} mτ/α`;
 }
 
@@ -37,9 +40,9 @@ export const COLUMNS = [
   },
   {
     id: 'price', sort: 'price', head: ['tr.price', '____'], title: 'current price: alpha_sqrt', narrow: true,
-    value: (r) => r.price, formula: 'price = tao_in / alpha_in (pool spot price), mτ/α',
+    value: (r) => r.trading_price, formula: 'trading_price: what a trade pays now (old JSON trading_price), mτ/α',
     cell: (r, x) => `<a href="https://taostats.io/subnets/${r.sn}/chart" class="" title="mcap: ${x.mcap}">` +
-      `${fixUnit(m(r.price), 0, 3, ' mτ/α')}</a>`,
+      `${fixUnit(m(r.trading_price), 0, 3, ' mτ/α')}</a>`,
   },
   {
     id: 'mprice', sort: 'mprice', head: ['m.price', '__dereg__'], title: 'moving average price used for dereg order',

@@ -10,6 +10,7 @@ const OLD_MINER_SHARE = 0.41;
 export const FIELDS = {
   registered_at: { csv: 'registered_at' },
   price: { json: ['price', 'trading_price'], csv: 'price' },
+  trading_price: { csv: 'trading_price', from: ['price'], derive: (r) => r.price },
   moving_price: {},
   low_price: {},
   low_pct: { csv: 'low_price/price%', from: ['low_price', 'price'], derive: (r) => (r.low_price / r.price) * 100 },
