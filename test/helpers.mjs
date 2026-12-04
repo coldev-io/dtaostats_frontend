@@ -1,6 +1,7 @@
 // Shared fixture access for the tests.
 import { readFileSync } from 'node:fs';
 import { merge, parseCsv } from '../www/js/data.js';
+import { strip } from '../www/js/render.js';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url);
 export const read = (name) => readFileSync(new URL(name, FIXTURES), 'utf8');
@@ -33,3 +34,22 @@ export function liveOnlyValues(name) {
     .exec(lines.find((l) => l.startsWith('<b>block #')));
   return { moving, footer: { emission: +f[1], root_sell: +f[2], burn_as_alpha: +f[3], locked_increase: +f[4] } };
 }
+
+/** The numbers of one row, by sort key, read back from its text. */
+export function values(html) {
+  const text = strip(html).replace(/💀|\+|now/g, ' ');
+  const hasProt = /\d\/ *\d/.test(text);
+  const n = text.match(/-?\d+(?:\.\d+)?/g).map(Number);
+  let i = 0;
+  const v = {};
+  for (const k of ['sn', 'price', 'mprice', 'low_price', 'low_ratio', 'eqprice', 'tao_in', 'alpha_in', 'alpha_held']) v[k] = n[i++];
+  if (hasProt) i++;
+  v.alpha_burned = n[i++]; v.bratio = n[i++];
+  v.ratio = n[i++] / n[i++];
+  for (const k of ['tao_locked', 'dereg_excess', 'liq_price', 'liq_ratio', 'root_prop']) v[k] = n[i++];
+  i += 3; v.apy = n[i++];                                  // DPY, WPY, FPY, then APY
+  v.drop_1d = n[i++]; v.price_drop = n[i++]; i++;          // 1 d, 7 d (the sort key), 28 d
+  for (const k of ['net_yield', 'miner_burn', 'est_yield']) v[k] = n[i++];
+  return v;
+}
+

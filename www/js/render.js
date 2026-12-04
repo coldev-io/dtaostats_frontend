@@ -1,5 +1,5 @@
 // Pure rendering: rows + view → the terminal screen as an HTML string (no DOM needed).
-import { COLUMNS, BY_SORT } from './columns.js';
+import { ascending, BY_SORT, COLUMNS } from './columns.js';
 import { dateUtc, esc, fix, fixUnit, isNum } from './format.js';
 
 // Chain constants, used when the backend does not export them (see README "Row markers").
@@ -55,10 +55,10 @@ export function pruneCandidate(rows, block, c) {
   return best?.sn ?? null;
 }
 
-/** Order rows for a view: `d` ascending, `u` descending, missing values last. */
-export function order(rows, view, block, c) {
-  const col = BY_SORT.get(view.sort) ?? BY_SORT.get(DEFAULT_VIEW.sort);
-  const sign = (view.dir ?? 'u') === 'd' ? 1 : -1;
+/** Order rows for a view (see columns.js for what `d` and `u` mean); missing values last. */
+export function order(rows, view, block, c, columns = COLUMNS) {
+  const col = columns.find((x) => x.sort === view.sort) ?? BY_SORT.get(DEFAULT_VIEW.sort);
+  const sign = ascending(col, view.dir) ? 1 : -1;
   let list = rows;
   if (col.sort === 'mprice') list = rows.filter((r) => !isImmune(r, block, c));   // dereg order
   return [...list].sort((a, b) => {
@@ -66,6 +66,16 @@ export function order(rows, view, block, c) {
     if (!isNum(x) || !isNum(y)) return isNum(x) ? -1 : isNum(y) ? 1 : a.sn - b.sn;
     return sign * (x - y) || a.sn - b.sn;
   });
+}
+
+/** Price pages only: rows whose alpha_in/alpha_held beats every row above them. */
+export function highlights(ordered) {
+  const out = new Set();
+  let best = -Infinity;
+  for (const r of ordered) {
+    if (isNum(r.alpha_ratio) && r.alpha_ratio > best) { best = r.alpha_ratio; out.add(r.sn); }
+  }
+  return out;
 }
 
 function extraColumns(meta) {
@@ -87,17 +97,16 @@ export function table(data, view) {
   const c = chainOf(meta);
   const block = meta.block;
   const prune = pruneCandidate(rows, block, c);
-  let list = order(rows, view, block, c);
-  const columns = [...COLUMNS, ...extraColumns(meta)].filter((col) => !view.narrow || col.narrow);
-  let best = -Infinity;
-  const lines = list.map((r) => {
-    let highlight = false;
-    if (view.sort === 'price' && isNum(r.alpha_ratio) && r.alpha_ratio > best) { best = r.alpha_ratio; highlight = true; }
+  const all = [...COLUMNS, ...extraColumns(meta)];
+  const columns = all.filter((col) => !view.narrow || col.narrow);
+  const ordered = order(rows, view, block, c, all);
+  const lit = view.sort === 'price' ? highlights(ordered) : new Set();
+  const lines = ordered.map((r) => {
     const mcap = isNum(r.price) && isNum(r.alpha_in) && isNum(r.alpha_held)
       ? `${fix((r.price * (r.alpha_in + r.alpha_held)) / 1000, 0, 1)}kτ` : '-';
     const x = { marker: marker(r, block, c), dereg: r.sn === prune, mcap };
     const cells = columns.map((col) => col.cell(r, x));
-    return { sn: r.sn, r, highlight, cells, html: cells.join('') };
+    return { sn: r.sn, r, highlight: lit.has(r.sn), cells, html: cells.join('') };
   });
   if (view.grep) {
     let re;
@@ -105,7 +114,7 @@ export function table(data, view) {
     lines.splice(0, lines.length, ...lines.filter((l) => view.pins.includes(l.sn) || re.test(strip(l.html))));
   }
   const pinned = view.pins.map((sn) => lines.find((l) => l.sn === sn)).filter(Boolean);
-  list = [...pinned, ...lines.filter((l) => !view.pins.includes(l.sn))];
+  const list = [...pinned, ...lines.filter((l) => !view.pins.includes(l.sn))];
   return { meta, block, columns, lines: list, pinned: new Set(pinned.map((l) => l.sn)) };
 }
 
@@ -137,7 +146,7 @@ function footer(t, rows) {
 export function command(view) {
   const flags = [];
   if (view.sort !== DEFAULT_VIEW.sort || view.dir !== DEFAULT_VIEW.dir) {
-    flags.push(`--sort ${view.sort}`, view.dir === 'd' ? '--asc' : '--desc');
+    flags.push(`--sort ${view.sort}`, ascending(BY_SORT.get(view.sort), view.dir) ? '--asc' : '--desc');
   }
   if (view.grep) flags.push(`--grep '${view.grep}'`);
   if (view.pins.length) flags.push(`--pin ${view.pins.join(',')}`);

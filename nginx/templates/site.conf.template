@@ -14,6 +14,11 @@ server {
         return 200 "ok\n";
     }
 
+    # Old sort page URLs (priced.html, est_yieldu.html, ...): same page, the sort comes from the path.
+    location ~ ^/[a-z_0-9]+[du]\.html$ {
+        try_files /index.html =404;
+    }
+
     # Data files: the mounted ./data folder, then UPSTREAM, then the bundled sample.
     location ~ ^/(dtaostats\.(?:json|csv))$ {
         access_log /dev/stdout data;

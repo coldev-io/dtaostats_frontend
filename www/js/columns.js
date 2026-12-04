@@ -1,6 +1,7 @@
 // The column table. Each entry renders its exact text segment (separator included), so the
 // full row is the concatenation and the phone layout is a subset. Header labels, gaps and
 // tooltips are copied from the live page; `formula` is shown by `help <column>`.
+// `<key>d.html` sorts ascending, except for columns marked `d: 'desc'` (measured on the live pages).
 import { esc, fix, fixUnit, isNum } from './format.js';
 
 const m = (v) => (isNum(v) ? v * 1000 : null);            // τ/α → mτ/α
@@ -63,7 +64,7 @@ export const COLUMNS = [
     cell: (r) => fix(m(r.eq_price), 9, 4),
   },
   {
-    id: 'tao_in', sort: 'tao_in', head: ['τ in', '____'], title: 'τ in the LP', narrow: true,
+    id: 'tao_in', sort: 'tao_in', head: ['τ in', '____'], title: 'τ in the LP', narrow: true, d: 'desc',
     value: (r) => r.tao_in, formula: 'tao_in = SubnetTAO, τ', cell: (r) => fix(r.tao_in, 9, 1),
   },
   {
@@ -87,7 +88,7 @@ export const COLUMNS = [
     value: (r) => r.burned_pct, formula: 'burn% = alpha_burned / alpha_out × 100', cell: () => '',
   },
   {
-    id: 'ratio', sort: 'ratio', head: ['αin:αheld', '___'], title: 'the ratio between α in and α held',
+    id: 'ratio', sort: 'ratio', head: ['αin:αheld', '___'], title: 'the ratio between α in and α held', d: 'desc',
     value: (r) => r.alpha_ratio, formula: 'alpha_in / alpha_held', cell: (r) => ` ${ratio(r.alpha_ratio)}`,
   },
   {
@@ -111,7 +112,7 @@ export const COLUMNS = [
     },
   },
   {
-    id: 'liq_ratio', sort: 'liq_ratio', head: ['ratio', '_'], title: 'liquidation price : current price',
+    id: 'liq_ratio', sort: 'liq_ratio', head: ['ratio', '_'], title: 'liquidation price : current price', d: 'desc',
     value: (r) => r.liq_pct, formula: 'liq_price / price × 100', cell: () => '',
   },
   {
@@ -132,7 +133,7 @@ export const COLUMNS = [
   {
     id: 'price_drop', sort: 'price_drop', head: ['d/w/4w pricedrop', '__'],
     title: 'simulated price drop due to root selling in 1, 7 and 28 days', narrow: true,
-    value: (r) => r.drop_28d, formula: 'simulated price change after 1, 7 and 28 days, %',
+    value: (r) => r.drop_7d, formula: 'simulated price change after 1, 7 and 28 days, %; sorts by 7 days',
     cell: (r) => [r.drop_1d, r.drop_7d, r.drop_28d].map((v) => fixUnit(v, 5, 1, '%')).join(''),
   },
   {
@@ -155,3 +156,6 @@ export const COLUMNS = [
 ];
 
 export const BY_SORT = new Map(COLUMNS.map((c) => [c.sort, c]));
+
+/** Whether a view sorts ascending: `d` pages use the column's own direction, `u` the reverse. */
+export const ascending = (col, dir) => (dir === 'd') === (col?.d !== 'desc');
