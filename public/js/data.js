@@ -188,29 +188,18 @@ function deriveAge(r, block) {
 }
 
 /**
- * Alpha weight w2 of the pool. The trading price is (w1/w2) * tao_in/alpha_in,
- * so the JSON's trading_price and price give it exactly; else the CSV's w2,
- * else an even pool.
- */
-function alphaWeight(r) {
-  if (r.trading_price > 0 && r.spot_price > 0) return 1 / (1 + r.trading_price / r.spot_price);
-  if (r.w2 > 0 && r.w2 < 1) return r.w2;
-  return 0.5;
-}
-
-/**
- * The trade that moves the pool's trading price to the equilibrium price, on the
- * pool's own curve: tao^w1 * alpha^w2 stays constant (a Balancer pool; w2 = 0.5
- * is the constant product).
+ * The trade that moves the trading price p to the equilibrium price, the way
+ * dtaostats.io states it in the liq price tooltip: afterwards the pool holds
+ * alpha_in * sqrt(p / eq) alpha and tao_in * sqrt(eq / p) tao.
  */
 function deriveEquilibriumTrade(r) {
-  const { tao_in: tao, alpha_in: ain, eq_price: eq } = r;
-  if (!(eq > 0 && tao > 0 && ain > 0)) return;
-  const w2 = alphaWeight(r);
-  const w1 = 1 - w2;
-  const alphaAfter = (tao ** w1 * ain ** w2) / ((eq * w2) / w1) ** w1;
-  const taoAfter = (eq * alphaAfter * w2) / w1;
-  r.eq_trade = { sell: alphaAfter > ain, alpha: Math.abs(alphaAfter - ain), tao: Math.abs(tao - taoAfter) };
+  const { tao_in: tao, alpha_in: ain, eq_price: eq, price } = r;
+  if (!(eq > 0 && tao > 0 && ain > 0 && price > 0)) return;
+  r.eq_trade = {
+    sell: price > eq,
+    alpha: ain * Math.abs(Math.sqrt(price / eq) - 1),
+    tao: tao * Math.abs(1 - Math.sqrt(eq / price)),
+  };
 }
 
 /**

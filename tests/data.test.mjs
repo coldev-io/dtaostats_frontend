@@ -47,3 +47,29 @@ test('the JSON alone gives the miner burn, from burnpct', () => {
   assert.equal(row(JSON_16, null).miner_burn.toFixed(4), '25.2491');
   assert.equal(row(JSON_16, { miner_burn: 30 }).miner_burn, 30);
 });
+
+// The two rows where the pool's weighted (Balancer) curve gives a tooltip 0.1 τ apart from dtaostats.io.
+const TRADES = [
+  {
+    record: { price: 0.023976402816686275, trading_price: 0.02397640575499099, tao_in: 25622.104366382, alpha_in: 1068638.384259644 },
+    eq_price: 0.0039526912126636405,
+    title: 'selling 1563.3 kα for 15218.9 τ', // subnet 28, block 9632643
+  },
+  {
+    record: { price: 0.020301261978251727, trading_price: 0.020301280391450214, tao_in: 17811.406253695, alpha_in: 877354.633065469 },
+    eq_price: 0.011190336742785788,
+    title: 'selling 304.4 kα for 4587.6 τ', // subnet 107, block 9635272
+  },
+];
+
+test('the equilibrium trade is the one dtaostats.io prints', () => {
+  for (const { record, eq_price: eq, title } of TRADES) {
+    const t = row(record, { eq_price: eq }).eq_trade;
+    assert.equal(`${t.sell ? 'selling' : 'buying'} ${(t.alpha / 1000).toFixed(1)} kα for ${t.tao.toFixed(1)} τ`, title);
+  }
+});
+
+test('a price below the equilibrium price means buying', () => {
+  const t = row({ trading_price: 0.001, tao_in: 100, alpha_in: 100000 }, { eq_price: 0.004 }).eq_trade;
+  assert.deepEqual({ sell: t.sell, alpha: Math.round(t.alpha), tao: Math.round(t.tao) }, { sell: false, alpha: 50000, tao: 100 });
+});
