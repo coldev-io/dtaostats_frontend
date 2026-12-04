@@ -52,7 +52,7 @@ export const COLUMNS = [
   {
     id: 'low_price', sort: 'low_price', head: ['low price', '_'],
     title: 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α',
-    value: (r) => r.low_price, formula: 'low_price = tao_locked / (alpha_in + alpha_held)',
+    value: (r) => r.low_price, formula: 'low_price = tao_locked / (alpha_in + alpha_held - alpha_protocol): price once all held α is sold',
     cell: (r) => fixUnit(m(r.low_price), 7, 1, ' mτ/α'),
   },
   {
@@ -77,13 +77,13 @@ export const COLUMNS = [
   {
     id: 'alpha_held', sort: 'alpha_held', head: ['kαheld', '/prot_'],
     title: 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha',
-    value: (r) => r.alpha_held, formula: 'alpha_held = alpha_out - alpha_burned; prot = SubnetProtocolAlpha, kα',
+    value: (r) => r.alpha_held, formula: 'alpha_held: α held by stakers; prot = SubnetProtocolAlpha, kα',
     cell: (r) => fix(k(r.alpha_held), 8, 1) + (r.alpha_protocol > 0 ? `/${fix(k(r.alpha_protocol), 4, 1)}` : '     '),
   },
   {
     id: 'alpha_burned', sort: 'alpha_burned', head: ['kαbrnd', '_'],
     title: 'the amount of α burned (SubnetAlphaOut minus sum(holdings))',
-    value: (r) => r.alpha_burned, formula: 'alpha_burned = SubnetAlphaOut - Σ holdings, kα',
+    value: (r) => r.alpha_burned, formula: 'alpha_burned = alpha_out - alpha_held, alpha_out = SubnetAlphaOut, kα',
     cell: (r) => ` ${u(burnTitle(r), `${fix(k(r.alpha_burned), 6, 1)}=${fixUnit(r.burned_pct, 4, 1, '%')}`)}`,
   },
   {
@@ -97,7 +97,7 @@ export const COLUMNS = [
   {
     id: 'tao_locked', sort: 'tao_locked', head: ['τlocked', '____'],
     title: 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α',
-    value: (r) => r.tao_locked, formula: 'tao_locked = τ left in the pool after all held α is sold, τ',
+    value: (r) => r.tao_locked, formula: 'tao_locked = tao_in × alpha_in / (alpha_in + alpha_held - alpha_protocol): τ left after all held α is sold',
     cell: (r) => fix(r.tao_locked, 10, 1),
   },
   {
@@ -107,7 +107,7 @@ export const COLUMNS = [
   {
     id: 'liq_price', sort: 'liq_price', head: ['liq price', '___'],
     title: 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved',
-    value: (r) => r.liq_price, formula: 'liq_price = tao_in / alpha_held',
+    value: (r) => r.liq_price, formula: 'liq_price: from the backend (old files carry it; not derivable from the other fields)',
     cell: (r) => {
       const body = `${fixUnit(m(r.liq_price), 6, 2, ' mτ/α')}=${fixUnit(r.liq_pct, 5, 1, '%')}`;
       const t = liqTitle(r);
@@ -120,7 +120,7 @@ export const COLUMNS = [
   },
   {
     id: 'root_prop', sort: 'root_prop', head: ['prop', '__'], title: 'root proportion for this subnet', narrow: true,
-    value: (r) => r.root_prop, formula: 'root_proportion = tao_weight / (tao_weight + alpha_issuance)',
+    value: (r) => r.root_prop, formula: 'root_proportion = root_tao × tao_weight / (root_tao × tao_weight + alpha_issuance)',
     cell: (r) => ` ${fix(r.root_prop, 5, 3)}`,
   },
   {

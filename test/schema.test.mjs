@@ -79,3 +79,14 @@ test('backend additions: extra columns, horizons, settings, spec_version, moving
   assert.equal((html.match(/ now /g) ?? []).length, 1);    // one dereg candidate once moving prices exist
   assert.equal(rowsOf(screen(data, { ...DEFAULT_VIEW, sort: 'gamma_minted', dir: 'u' }))[0].slice(0, 15), '<i id="sn132" c');
 });
+
+test('identities quoted by help <col> hold on the saved data', () => {
+  for (const r of fixtureData().rows) {
+    const free = r.alpha_in + r.alpha_held - r.alpha_protocol;
+    const near = (a, b, what) => assert.ok(Math.abs(a / b - 1) < 1e-6, `${what} sn${r.sn}: ${a} vs ${b}`);
+    near((r.tao_in * r.alpha_in) / free, r.tao_locked, 'tao_locked');
+    near(r.tao_locked / free, r.low_price, 'low_price');
+    near(r.alpha_out - r.alpha_held, r.alpha_burned, 'alpha_burned');
+    near(r.tao_in / r.alpha_in, r.price, 'price');
+  }
+});

@@ -25,7 +25,7 @@ export const FIELDS = {
   alpha_ratio: { csv: 'alpha_in/alpha_held', from: ['alpha_in', 'alpha_held'], derive: (r) => r.alpha_in / r.alpha_held },
   tao_locked: {},
   tao_dereg_excess: {},
-  liq_price: { from: ['tao_in', 'alpha_held'], derive: (r) => r.tao_in / r.alpha_held },
+  liq_price: {},                                            // no single formula fits the old data
   liq_pct: { csv: 'liq_price/price%', from: ['liq_price', 'price'], derive: (r) => (r.liq_price / r.price) * 100 },
   root_prop: {},
   yield_1d: { csv: 'yield_per_day%' },
