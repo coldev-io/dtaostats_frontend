@@ -90,7 +90,8 @@ const clamp = (v, lo, hi, dflt) => (Number.isInteger(v) ? Math.min(hi, Math.max(
 export function extraColumns(meta) {
   if (!Array.isArray(meta.columns)) return [];
   const known = new Set(COLUMNS.map((c) => c.sort));
-  return meta.columns.filter((s) => /^[a-z][a-z0-9_]{0,39}$/i.test(s?.key) && !known.has(s.key)).map((s) => {
+  const ok = (s) => typeof s?.key === 'string' && /^[a-z][a-z0-9_]{0,39}$/i.test(s.key) && !known.has(s.key);
+  return meta.columns.filter(ok).map((s) => {
     const w = clamp(s.width, 1, 20, 9), p = clamp(s.decimals, 0, 10, 2);
     const text = (v, dflt) => (typeof v === 'string' ? v.slice(0, 200) : dflt);
     return {

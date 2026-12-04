@@ -49,3 +49,9 @@ test('unpin takes commas like pin; watch refuses intervals under 10 s; backend c
   assert.equal(run(v0, 'sort g', extra).view.sort, 'g');
   assert.deepEqual(run(v0, 'help g', extra).out, ['γ: gamma', '  from the backend']);
 });
+
+test('the command line of a backend-column sort runs back to the same view', () => {
+  const extra = [{ id: 'g', sort: 'g', head: ['γ', '_'], title: 'gamma', formula: '' }];
+  const v = run(v0, 'sort g --asc', extra).view;
+  assert.deepEqual(run(v0, command(v), extra).view, v);
+});

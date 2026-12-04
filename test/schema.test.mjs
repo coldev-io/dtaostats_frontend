@@ -163,3 +163,12 @@ test('load() reports a file it cannot parse and dates CSV-only data by Last-Modi
     globalThis.fetch = real;
   }
 });
+
+test('column entries without a string key are ignored; forecasts of 100 h or more stay blank', () => {
+  const data = fixtureData();
+  data.meta.columns = [{}, 5, 'x', { header: 'Gamma' }, null];
+  data.rows.find((r) => r.sn === 93).dereg_eta_hours = 150;
+  const html = screen(data, DEFAULT_VIEW);
+  assert.ok(!html.includes('undefined') && !html.includes('Gamma'));
+  assert.ok(!html.includes('150H'));
+});

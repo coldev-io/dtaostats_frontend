@@ -2,7 +2,7 @@
 import { BY_SORT } from './columns.js';
 import { MIN_WATCH, run } from './commands.js';
 import { load } from './data.js';
-import { esc } from './format.js';
+import { esc, isNum } from './format.js';
 import { DEFAULT_VIEW, extraColumns, PROMPT, screen, strip, table } from './render.js';
 import { queryOf, urlOf, viewFromUrl } from './view.js';
 
@@ -12,7 +12,7 @@ const STALE_S = 600;                                    // 50 blocks without a n
 const params = new URLSearchParams(location.search);
 
 let view = viewFromUrl(location, phone);
-const watch = Number(params.get('watch') ?? 60);
+const watch = params.get('watch') === 'off' ? 0 : Number(params.get('watch') ?? 60);
 let every = watch === 0 ? 0 : Math.max(MIN_WATCH, watch || 60);
 let data = null, error = null, loadedAt = 0, loads = 0;
 const log = [], history = [];
@@ -21,7 +21,7 @@ let recall = 0, keys = true;
 const age = (s) => (s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
 
 function status() {
-  const t = data?.meta.time ?? data?.modified;
+  const t = isNum(data?.meta.time) ? data.meta.time : data?.modified;
   const old = Number.isFinite(t) ? Math.max(0, Math.round(Date.now() / 1000 - t)) : null;
   const stale = old !== null && old > STALE_S;
   const parts = [`block #${data?.meta.block ?? '-'}`, old === null ? 'data age -' : `data ${age(old)} old`,
@@ -30,8 +30,8 @@ function status() {
   if (error) parts.push(`error: ${error}`);
   $('status').className = stale || error ? 'problem' : '';
   $('status').textContent = `# ${parts.join(' · ')}`;
-  // Screen readers hear changes of block, source, staleness or error, not the ticking age.
-  const say = [parts[0], parts[2], stale ? 'stale' : '', error ? `error: ${error}` : ''].filter(Boolean).join(', ');
+  // Screen readers hear changes of source, staleness or error, not each new block or the age.
+  const say = [parts[2], stale ? 'stale' : '', error ? `error: ${error}` : ''].filter(Boolean).join(', ');
   if ($('announce').textContent !== say) $('announce').textContent = say;
 }
 
@@ -50,8 +50,12 @@ function a11y() {
   };
   const rows = t.lines.map((l) => `<tr>${cols.map((c) => cell(l, c)).join('')}</tr>`);
   const caption = `Subnets at block ${t.block ?? 'unknown'}, sorted by ${view.sort}`;
+  // Rebuilding drops focus: put it back on the link in the same place (a sort keeps its header).
+  const links = () => [...$('a11y').querySelectorAll('a')];
+  const focused = links().indexOf(document.activeElement);
   $('a11y').innerHTML = `<caption>${esc(caption)}</caption>` +
     `<thead><tr>${th}</tr></thead><tbody>${rows.join('')}</tbody>`;
+  if (focused >= 0) links()[focused]?.focus();
 }
 
 /** A sort the data does not have (old link, removed backend column) falls back to the default. */
@@ -74,7 +78,8 @@ function draw() {
       error = `render: ${e.message}`;
     }
   }
-  $('log').innerHTML = log.join('');
+  const out = log.join('');
+  if ($('log').innerHTML !== out) $('log').innerHTML = out;   // a live region: write only news
   status();
 }
 
@@ -83,7 +88,8 @@ async function refresh() {
   const seq = ++loads;                                  // a slow load must not overwrite a newer one
   try {
     // nginx already falls back to the sample; a plain static server (bare metal) may not.
-    const next = await load('.').catch(() => load('./sample').then((d) => ({ ...d, source: 'sample' })));
+    const next = await load('.').catch((e) => load('./sample')
+      .then((d) => ({ ...d, source: 'sample', problems: [...d.problems, e.message] })));
     if (seq !== loads) return;
     data = next;
     error = next.problems.join('; ') || null;

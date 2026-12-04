@@ -34,12 +34,12 @@ function togglePins(view, args) {
 }
 
 /** `python tokenomics.py ...`: the command line shown on the page, edited and run again. */
-function fromFlags(args) {
+function fromFlags(args, cols) {
   const view = { ...DEFAULT_VIEW, pins: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--sort') {
-      const col = BY_SORT.get(args[++i]);
+      const col = cols.get(args[++i]);
       const flag = args[i + 1];
       const asc = flag === '--asc' ? true : flag === '--desc' ? false : ascending(col, 'd');
       if (col) Object.assign(view, { sort: col.sort, dir: dirFor(col, asc) });
@@ -78,7 +78,7 @@ export function run(view, line, extra = []) {
     case 'refresh': case 'r': return { view, refresh: true };
     case 'clear': return { view, clear: true };
     case 'keys': return { view, keys: args[0] !== 'off' };
-    case 'python': case 'python3': return { view: fromFlags(args) };
+    case 'python': case 'python3': return { view: fromFlags(args, cols) };
     case 'help': case '?': case '--help': {
       if (!args[0]) return { view, out: HELP };
       const col = [...COLUMNS, ...extra].find((c) => c.id === args[0] || c.sort === args[0] || c.head[0] === args[0]);

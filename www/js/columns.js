@@ -11,7 +11,8 @@ const u = (title, body) => `<u title="${esc(title)}">${body}</u>`;
 // Live page: "40H" beside a subnet whose falling moving price will make it the dereg candidate.
 // The forecast needs EMAPriceHalvingBlocks and SubnetMovingAlpha (stake_utils.rs::update_moving_price),
 // which the data files lack: a backend exports it as dereg_eta_hours.
-const eta = (h) => (isNum(h) && h >= 0 && h < 999.5 ? `${fix(h, 0, 0)}H`.padStart(3) : '   ');
+// It has 3 characters, so 100 h and more (never seen live) print nothing rather than shift the row.
+const eta = (h) => (isNum(h) && h >= 0 && h < 99.5 ? `${fix(h, 0, 0)}H`.padStart(3) : '   ');
 
 function burnTitle(r) {
   return `${fix(r.alpha_out, 0, 0)} α out - ${fix(r.alpha_held, 0, 0)} α held = ${fix(r.alpha_burned, 0, 0)} α burned`;
