@@ -1,0 +1,151 @@
+/* The look of dtaostats.io: its font, colours, row stripes and hover. Like the
+   original, the page is preformatted text with one <i> per subnet. */
+
+html {
+  background: black;
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  font-family: Courier, monospace;
+  font-size: 9.5pt;
+  white-space: pre;
+  color: #0d0;
+  background: black;
+  padding: 1em;
+  margin: 0;
+}
+
+.prompt {
+  color: #ddd;
+}
+
+.comment {
+  color: #777;
+}
+
+.problem {
+  color: red !important;
+}
+
+#grep {
+  font: inherit;
+  color: #0f0;
+  background: transparent;
+  border: none;
+  outline: none;
+  caret-color: #0f0;
+  width: 34ch;
+  padding: 0;
+  margin: 0;
+}
+
+#grep::placeholder {
+  color: #555;
+}
+
+#grep::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* links with a tooltip: the header's sort links and each subnet's price */
+a[title] {
+  text-decoration: underline;
+  color: #0f0;
+  font-weight: bold;
+}
+
+/* The sort arrow stands in for one blank of the header. Its glyph comes from a
+   fallback font, so it gets exactly one character cell and no line height of
+   its own; otherwise the header line would grow taller than the original's. */
+.arrow {
+  display: inline-block;
+  width: 1ch;
+  line-height: 0;
+  text-align: center;
+}
+
+u {
+  text-decoration: none;
+}
+
+/* One subnet per line, 1.2em high, the stripe as wide as the line's text. The
+   original gets this from inline-blocks in quirks mode, where the font's own
+   line height does not stretch such a line; blocks give the same in standards mode. */
+i {
+  font-style: normal;
+  display: block;
+  width: max-content;
+  line-height: 1em;
+  padding: 0.1em 0;
+  cursor: crosshair;
+}
+
+i:nth-child(10n+1),
+i:nth-child(10n+2),
+i:nth-child(10n+3),
+i:nth-child(10n+4),
+i:nth-child(10n+5) {
+  background: #333;
+}
+
+i.highlight {
+  background: #444 !important;
+}
+
+i > a {
+  color: #0f0;
+  text-decoration: none;
+}
+
+i:hover,
+i:hover *,
+i.target,
+i.target > a {
+  color: black;
+  background: #0f0 !important;
+}
+
+/* footer */
+#disclaimer {
+  margin: 0;
+  padding: 0.1em 0;
+  line-height: 1em;
+  white-space: pre-line;
+}
+
+#disclaimer a {
+  color: #0f0;
+  text-decoration: none;
+}
+
+.cursor {
+  background: #0d0;
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
+  }
+}
+
+/* phones: the table scrolls sideways with the page; the prompts and comments wrap so the filter stays in reach */
+@media (max-width: 700px) {
+  body {
+    font-size: 8pt;
+    padding: 0.5em;
+  }
+
+  .prompt,
+  .comment {
+    white-space: pre-wrap;
+  }
+}

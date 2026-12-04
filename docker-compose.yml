@@ -1,0 +1,21 @@
+services:
+  frontend:
+    image: nginx:1.27-alpine
+    ports:
+      - "${PORT:-8080}:80"
+    environment:
+      # Where /data/dtaostats.json and /data/dtaostats.csv come from when ./data does not have them.
+      DATA_UPSTREAM: ${DATA_UPSTREAM:-https://dtaostats.io}
+      DATA_CACHE_SECONDS: ${DATA_CACHE_SECONDS:-60}
+      # Only nginx's own lines (timestamp and level) in the log, not the image's start-up script chatter.
+      NGINX_ENTRYPOINT_QUIET_LOGS: "1"
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./data:/srv/data:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
