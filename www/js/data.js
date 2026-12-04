@@ -1,7 +1,8 @@
 // Load dtaostats.json and/or dtaostats.csv and merge them into one row per subnet.
 //
 // Each canonical field names where it is found in the old files. A derivation is used only
-// when the field is missing and the formula is unambiguous; it is documented in README.md.
+// when the field is missing, all its inputs (`from`) are numbers and the formula is unambiguous;
+// each is documented in README.md.
 
 // The old script's miner share of emission: the old JSON `burnpct` is miner_burn/100 × 0.41.
 const OLD_MINER_SHARE = 0.41;
@@ -11,20 +12,20 @@ export const FIELDS = {
   price: { json: ['price', 'trading_price'], csv: 'price' },
   moving_price: {},
   low_price: {},
-  low_pct: { csv: 'low_price/price%', derive: (r) => (r.low_price / r.price) * 100 },
-  eq_price: { derive: (r) => (r.tao_in * r.alpha_in) / ((r.alpha_in + r.alpha_held) / 2) ** 2 },
+  low_pct: { csv: 'low_price/price%', from: ['low_price', 'price'], derive: (r) => (r.low_price / r.price) * 100 },
+  eq_price: { from: ['tao_in', 'alpha_in', 'alpha_held'], derive: (r) => (r.tao_in * r.alpha_in) / ((r.alpha_in + r.alpha_held) / 2) ** 2 },
   tao_in: {},
   alpha_in: {},
   alpha_out: {},
   alpha_held: {},
   alpha_protocol: {},
   alpha_burned: {},
-  burned_pct: { csv: 'alpha_burned%', derive: (r) => (r.alpha_burned / r.alpha_out) * 100 },
-  alpha_ratio: { csv: 'alpha_in/alpha_held', derive: (r) => r.alpha_in / r.alpha_held },
+  burned_pct: { csv: 'alpha_burned%', from: ['alpha_burned', 'alpha_out'], derive: (r) => (r.alpha_burned / r.alpha_out) * 100 },
+  alpha_ratio: { csv: 'alpha_in/alpha_held', from: ['alpha_in', 'alpha_held'], derive: (r) => r.alpha_in / r.alpha_held },
   tao_locked: {},
   tao_dereg_excess: {},
-  liq_price: { derive: (r) => r.tao_in / r.alpha_held },
-  liq_pct: { csv: 'liq_price/price%', derive: (r) => (r.liq_price / r.price) * 100 },
+  liq_price: { from: ['tao_in', 'alpha_held'], derive: (r) => r.tao_in / r.alpha_held },
+  liq_pct: { csv: 'liq_price/price%', from: ['liq_price', 'price'], derive: (r) => (r.liq_price / r.price) * 100 },
   root_prop: {},
   yield_1d: { csv: 'yield_per_day%' },
   yield_7d: { csv: 'yield_per_week%' },
@@ -34,7 +35,7 @@ export const FIELDS = {
   drop_7d: { csv: 'price_drop_one_week%' },
   drop_28d: { csv: 'price_drop_four_weeks%' },
   net_yield_28d: { csv: 'net_yield_per_4week%' },
-  miner_burn: { derive: (r) => (Number.isFinite(r.burnpct) ? (r.burnpct / OLD_MINER_SHARE) * 100 : null) },
+  miner_burn: { from: ['burnpct'], derive: (r) => (r.burnpct / OLD_MINER_SHARE) * 100 },
   est_yield_28d: { json: ['est_yield_28d', 'yield_4wpct'], csv: 'est_yield_per_4week%' },
 };
 
@@ -95,7 +96,7 @@ export function merge(json, csvRows) {
       row[name] = v ?? null;
     }
     for (const [name, src] of Object.entries(FIELDS)) {
-      if (row[name] === null && src.derive) {
+      if (row[name] === null && src.derive && src.from.every((f) => Number.isFinite(row[f]))) {
         const v = src.derive(row);
         row[name] = Number.isFinite(v) ? v : null;
       }

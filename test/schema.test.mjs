@@ -1,0 +1,81 @@
+// Schema tolerance: either file alone, nulls, unknown fields, backend additions.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { merge, parseCsv } from '../www/js/data.js';
+import { DEFAULT_VIEW, screen, strip } from '../www/js/render.js';
+import { fixtureData, read } from './helpers.mjs';
+
+const rowsOf = (html) => html.split('\n').filter((l) => l.startsWith('<i id="sn'));
+const row = (html, sn) => strip(rowsOf(html).find((l) => l.startsWith(`<i id="sn${sn}"`)));
+
+test('old JSON alone renders every subnet; CSV-only values show "-"', () => {
+  const data = fixtureData({ csv: false });
+  const html = screen(data, DEFAULT_VIEW);
+  assert.equal(rowsOf(html).length, 131);
+  const r93 = row(html, 93);
+  assert.match(r93, /^ 93  13\.511 mτ\/α/);
+  assert.match(r93, /1\.00:1\.95/);                        // alpha_ratio from JSON
+  assert.match(r93, /  - +-  +-  +-  /);                    // yields are CSV-only
+  assert.match(r93, /100\.0%  11\.3%$/);                    // miner_burn from burnpct, 4w est from yield_4wpct
+});
+
+test('JSON-derived values agree with the CSV', () => {
+  const both = new Map(fixtureData().rows.map((r) => [r.sn, r]));
+  for (const r of fixtureData({ csv: false }).rows) {
+    const c = both.get(r.sn);
+    assert.ok(Math.abs(r.miner_burn - c.miner_burn) < 1e-3, `miner_burn sn${r.sn}`);   // CSV has 4 decimals
+    assert.ok(Math.abs(r.est_yield_28d - c.est_yield_28d) < 1e-4, `est sn${r.sn}`);
+    assert.ok(Math.abs(r.eq_price / c.eq_price - 1) < 1e-9, `eq_price sn${r.sn}`);
+    assert.ok(Math.abs(r.liq_pct - c.liq_pct) < 1e-3, `liq% sn${r.sn}`);
+  }
+});
+
+test('CSV alone renders, without block-dependent markers', () => {
+  const html = screen(fixtureData({ json: false }), DEFAULT_VIEW);
+  assert.equal(rowsOf(html).length, 131);
+  assert.ok(!html.includes('💀'));
+  assert.match(html, /block #-: τ in pools: 1882271\.4 total/);
+});
+
+test('nulls, NaN, unknown fields and new top-level keys do not break rendering', () => {
+  const json = JSON.parse(read('dtaostats.json'));
+  json.sn93.price = null;
+  delete json.sn93.trading_price;
+  json.sn93.tao_in = 'NaN';
+  json.sn93.something_new = { nested: [1, 2] };
+  json.sn999 = { price: 0.001 };                            // a subnet with almost nothing
+  json.notes = 'hello';
+  json.sn7 = null;
+  const html = screen(merge(json, null), DEFAULT_VIEW);
+  assert.equal(rowsOf(html).length, 131);                   // sn7 dropped, sn999 added
+  assert.match(row(html, 93), /^ 93  -      /);
+  assert.match(row(html, 93), /=   - +- +-  1578\.2/);     // low%, eqpr and τ in missing, not 0
+  assert.match(row(html, 999), /^999  1\.000 mτ\/α/);
+});
+
+test('CSV parser handles quotes, CRLF, Python booleans and None', () => {
+  const rows = parseCsv('sn,name,underwater,x\r\n1,"a, ""b""",True,None\r\n2,c,False,1.5\r\n');
+  assert.deepEqual(rows, [
+    { sn: 1, name: 'a, "b"', underwater: true, x: null },
+    { sn: 2, name: 'c', underwater: false, x: 1.5 },
+  ]);
+});
+
+test('backend additions: extra columns, horizons, settings, spec_version, moving price', () => {
+  const data = fixtureData();
+  Object.assign(data.meta, {
+    columns: [{ key: 'gamma_minted', header: 'γmint', title: 'gamma minted per day', width: 8, decimals: 1 }],
+    horizons: [{ days: 1, from_block: 9645500, run_s: 41.2 }, { days: 28, from_block: 9645300, run_s: 612 }],
+    settings: { oracle: 'refeed', weights: 'reset' },
+    spec_version: 498,
+  });
+  for (const r of data.rows) { r.gamma_minted = r.sn * 10; r.moving_price = r.price; }
+  const html = screen(data, DEFAULT_VIEW);
+  assert.match(html, /title="gamma minted per day">γmint<\/a>/);
+  assert.match(row(html, 93), /11\.3% {4}930\.0$/);
+  assert.match(html, /# forecast: 1d from block #9645500 \(15 min old\), 41\.2 s run; 28d from block #9645300 \(55 min old\), 612\.0 s run/);
+  assert.match(html, /# settings: oracle=refeed weights=reset/);
+  assert.match(html, /# runtime spec_version 498/);
+  assert.equal((html.match(/ now /g) ?? []).length, 1);    // one dereg candidate once moving prices exist
+  assert.equal(rowsOf(screen(data, { ...DEFAULT_VIEW, sort: 'gamma_minted', dir: 'u' }))[0].slice(0, 15), '<i id="sn132" c');
+});

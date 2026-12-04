@@ -154,6 +154,30 @@ export function command(view) {
   return ['python tokenomics.py --step 20', ...flags].join(' ');
 }
 
+/**
+ * Shell comments under the command line, for backends that say where the forecast comes from:
+ * `horizons` (array or object of {days|label, from_block, run_s}), `settings`, `block_time`.
+ */
+export function comments(meta) {
+  const out = [];
+  const c = chainOf(meta);
+  const list = Array.isArray(meta.horizons) ? meta.horizons
+    : meta.horizons && typeof meta.horizons === 'object' ? Object.entries(meta.horizons).map(([label, h]) => ({ label, ...h })) : [];
+  const parts = list.filter((h) => h && typeof h === 'object').map((h) => {
+    const name = h.label ?? (isNum(h.days) ? `${h.days}d` : '?');
+    if (!isNum(h.from_block)) return name;
+    const age = isNum(meta.block) ? ` (${fix(((meta.block - h.from_block) * c.blockTime) / 60, 0, 0)} min old)` : '';
+    return `${name} from block #${h.from_block}${age}${isNum(h.run_s) ? `, ${fix(h.run_s, 0, 1)} s run` : ''}`;
+  });
+  if (parts.length) out.push(`# forecast: ${parts.join('; ')}`);
+  if (meta.settings && typeof meta.settings === 'object') {
+    out.push(`# settings: ${Object.entries(meta.settings).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' ')}`);
+  }
+  if (isNum(meta.block_time) && meta.block_time !== CHAIN.blockTime) out.push(`# block time: ${meta.block_time} s`);
+  if (meta.spec_version !== undefined) out.push(`# runtime spec_version ${meta.spec_version}`);
+  return out.map((l) => `<span>${esc(l)}</span>`);
+}
+
 /** The whole screen above the interactive prompt. */
 export function screen(data, view, { query = '', sticky = false } = {}) {
   const t = table(data, view);
@@ -166,6 +190,7 @@ export function screen(data, view, { query = '', sticky = false } = {}) {
     `<span>${PROMPT}date --utc</span>`,
     `<b>${isNum(time) ? dateUtc(time) : '-'}</b>`,
     `<span>${PROMPT}${esc(command(view))}</span>`,
+    ...comments(data.meta),
     sticky ? `<div class="head">${header(t, view, query)}</div>${rows.shift() ?? ''}` : header(t, view, query),
     ...rows,
     `<b>${footer(t, data.rows)}</b>`,
