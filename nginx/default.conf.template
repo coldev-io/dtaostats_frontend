@@ -33,9 +33,9 @@ server {
     }
 
     # Bookmarks of the old pre-sorted pages (/priced.html, /est_yieldd.html, ...)
-    # land on the same sort order here.
+    # land on the same order here: without dir, the page sorts as that page did.
     location ~ "^/([a-z_]+)d\.html$" {
-        return 302 /?sort=$1&dir=desc;
+        return 302 /?sort=$1;
     }
 
     location /js/ {

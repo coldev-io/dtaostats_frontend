@@ -4,7 +4,7 @@
 import { HEADER, rowParts } from './columns.js';
 import { combine, derive, parseCSV, totals } from './data.js';
 import { age, fixed, utcDate } from './format.js';
-import { DEFAULT_SORT, SORT_VALUES, sortRows } from './sort.js';
+import { nextSort, requestedSort, sortRows } from './sort.js';
 
 const params = new URLSearchParams(window.location.search);
 
@@ -21,10 +21,7 @@ const CONFIG = {
 const log = (...args) => console.info('[dtaostats]', ...args);
 
 const state = {
-  sort: {
-    key: SORT_VALUES[params.get('sort')] ? params.get('sort') : DEFAULT_SORT.key,
-    dir: params.get('dir') === 'asc' ? 'asc' : 'desc',
-  },
+  sort: requestedSort(params),
   grep: params.get('grep') ?? '',
   rows: [],
   meta: {},
@@ -125,21 +122,20 @@ function part(p) {
   return p.title ? el('u', { title: p.title }, [p.text]) : p.text;
 }
 
-function sortHref(key, dir) {
+function sortHref({ key, dir }) {
   const q = new URLSearchParams(window.location.search);
   q.set('sort', key);
   q.set('dir', dir);
   return `?${q}`;
 }
 
-/** A header link; clicking the current sort key reverses the order. */
+/** A header link: the first click gives the original's order for that column, the next one reverses it. */
 function headLink(h) {
-  const active = state.sort.key === h.key;
   return el('a', {
-    href: sortHref(h.key, active && state.sort.dir === 'desc' ? 'asc' : 'desc'),
+    href: sortHref(nextSort(state.sort, h.key)),
     title: h.title,
     'data-sort': h.key,
-    'aria-current': active ? 'true' : undefined,
+    'aria-current': state.sort.key === h.key ? 'true' : undefined,
   }, [h.text]);
 }
 
@@ -264,8 +260,7 @@ function setup() {
     const a = event.target.closest('a[data-sort]');
     if (!a) return;
     event.preventDefault();
-    const key = a.dataset.sort;
-    state.sort = { key, dir: state.sort.key === key && state.sort.dir === 'desc' ? 'asc' : 'desc' };
+    state.sort = nextSort(state.sort, a.dataset.sort);
     updateUrl();
     renderHead();
     renderRows();

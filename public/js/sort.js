@@ -1,53 +1,68 @@
-// Sorting. The keys deliberately match the names of the original's pre-sorted
-// pages: /priced.html is sorted by "price", /est_yieldd.html by "est_yield", ...
-// (see the nginx redirect).
+// Sorting. Each key is named after one of dtaostats.io's pre-sorted pages
+// (/priced.html -> "price", /est_yieldd.html -> "est_yield"; see the nginx
+// redirect) and starts in that page's order. Despite the "d" in the names,
+// most of those pages list the smallest value first and three the largest.
 
 import { isNum } from './format.js';
 
-/** Numeric value used for sorting, per sort key. Missing values sort last. */
-export const SORT_VALUES = {
-  sn: (r) => r.sn,
-  price: (r) => r.price,
-  mprice: (r) => r.mprice,
-  dereg: (r) => r.dereg_rank, // ?sort=dereg&dir=asc: next in line for deregistration first
-  low_price: (r) => r.low_price,
-  low_ratio: (r) => r.low_ratio,
-  eqprice: (r) => r.eq_price,
-  tao_in: (r) => r.tao_in,
-  alpha_in: (r) => r.alpha_in,
-  alpha_held: (r) => r.alpha_held,
-  alpha_burned: (r) => r.alpha_burned,
-  bratio: (r) => r.bratio,
-  ratio: (r) => r.alpha_ratio,
-  tao_locked: (r) => r.tao_locked,
-  dereg_excess: (r) => r.dereg_excess,
-  liq_price: (r) => r.liq_price,
-  liq_ratio: (r) => r.liq_ratio,
-  root_prop: (r) => r.root_prop,
-  dpy: (r) => r.dpy,
-  wpy: (r) => r.wpy,
-  fpy: (r) => r.fpy,
-  apy: (r) => r.apy,
-  drop_1d: (r) => r.drop_1d,
-  drop_1w: (r) => r.drop_1w,
-  price_drop: (r) => r.price_drop,
-  net_yield: (r) => r.net_yield,
-  miner_burn: (r) => r.miner_burn,
-  est_yield: (r) => r.est_yield,
+const asc = (value) => ({ value, first: 'asc' });
+const desc = (value) => ({ value, first: 'desc' });
+
+/** Sort key -> {value(row), first: the original page's direction, ties: optional tie-break}. */
+export const SORTS = {
+  sn: asc((r) => r.sn),
+  price: asc((r) => r.price),
+  mprice: asc((r) => r.mprice),
+  low_price: asc((r) => r.low_price),
+  low_ratio: asc((r) => r.low_ratio),
+  eqprice: asc((r) => r.eq_price),
+  tao_in: desc((r) => r.tao_in),
+  alpha_in: asc((r) => r.alpha_in),
+  alpha_held: asc((r) => r.alpha_held), // the original's alpha_heldd.html is a dead link
+  alpha_burned: asc((r) => r.alpha_burned),
+  bratio: asc((r) => r.bratio),
+  ratio: desc((r) => r.alpha_ratio),
+  tao_locked: asc((r) => r.tao_locked),
+  dereg_excess: asc((r) => r.dereg_excess),
+  liq_price: asc((r) => r.liq_price),
+  liq_ratio: desc((r) => r.liq_ratio),
+  root_prop: asc((r) => r.root_prop),
+  apy: asc((r) => r.apy),
+  price_drop: asc((r) => r.drop_1w), // "d/w/4w pricedrop" is ordered by the 1-week drop
+  net_yield: asc((r) => r.net_yield),
+  miner_burn: { ...asc((r) => r.miner_burn), ties: (a, b) => a.sn - b.sn },
+  est_yield: asc((r) => r.est_yield),
 };
 
+/** The original's index page: 4w est, best first. */
 export const DEFAULT_SORT = { key: 'est_yield', dir: 'desc' };
 
-/** Sort rows in place; missing values always go last. */
+/** The order a URL asks for: ?sort=<key>&dir=asc|desc; without dir, the original page's order. */
+export function requestedSort(params) {
+  const key = params.get('sort');
+  if (!Object.hasOwn(SORTS, key)) return DEFAULT_SORT;
+  const dir = params.get('dir');
+  return { key, dir: dir === 'asc' || dir === 'desc' ? dir : SORTS[key].first };
+}
+
+/** The order a click on a header gives: the original page's order, or the reverse of the current one. */
+export function nextSort(current, key) {
+  if (current.key !== key) return { key, dir: SORTS[key].first };
+  return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
+}
+
+/**
+ * The rows in the given order, as a new array. As on the original's pages, equal
+ * values stay in the order of the data (in dtaostats.io's files: price, lowest
+ * first). A missing value goes last in either direction.
+ */
 export function sortRows(rows, { key, dir }) {
-  const value = SORT_VALUES[key] ?? SORT_VALUES[DEFAULT_SORT.key];
+  const { value, ties } = SORTS[key] ?? SORTS[DEFAULT_SORT.key];
   const sign = dir === 'asc' ? 1 : -1;
-  return rows.sort((a, b) => {
+  return [...rows].sort((a, b) => {
     const va = value(a);
     const vb = value(b);
-    const ma = !isNum(va);
-    const mb = !isNum(vb);
-    if (ma || mb) return ma === mb ? a.sn - b.sn : (ma ? 1 : -1);
-    return va === vb ? a.sn - b.sn : sign * (va - vb);
+    if (!isNum(va) || !isNum(vb)) return isNum(vb) - isNum(va);
+    return sign * (va - vb) || (ties ? ties(a, b) : 0);
   });
 }
