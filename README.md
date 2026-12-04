@@ -19,8 +19,8 @@ line at the bottom says which (`source local|upstream|sample`). Offline, it star
 sample.
 
 The container runs as uid 101, read-only, with all capabilities dropped and `no-new-privileges`;
-the only writable path is a tmpfs at `/tmp` (rendered config, proxy cache). The image is pinned by
-digest. The log has one line per unit of work, an upstream fetch or a fallback to the sample
+the only writable paths are two tmpfs mounts, `/tmp` (pid, proxy cache) and `/etc/nginx/conf.d`
+(the rendered site config). The image is pinned by digest. The log has one line per unit of work, an upstream fetch or a fallback to the sample
 (`time status uri src=… cache=… seconds`); cache hits, local files and static files are silent.
 
 ### Bare metal
@@ -33,21 +33,22 @@ python3 -m http.server 8080 -d www        # copy dtaostats.json/.csv into www/ f
 ```
 
 For the full behaviour without Docker, use nginx (tested with 1.29) and do what the image's
-entrypoint does.
-The config expects the site in `/usr/share/nginx/html` (copy `www/` there), the data folder at
-`/data`, and writes its pid, temp files and cache under `/tmp`:
+entrypoint does. The config expects the site in `/usr/share/nginx/html` (copy `www/` there), the
+data folder at `/data`, and the CA bundle at `/etc/ssl/certs/ca-certificates.crt` (Debian and
+Alpine; on Fedora/RHEL edit `proxy_ssl_trusted_certificate`). It keeps its pid, temp files and
+cache under `/tmp`, so run it with a private `/tmp` (systemd `PrivateTmp=yes`):
 
 ```sh
 cp nginx/nginx.conf /etc/nginx/nginx.conf
 UPSTREAM=https://dtaostats.io NGINX_LOCAL_RESOLVERS=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf) \
-  envsubst '$UPSTREAM $NGINX_LOCAL_RESOLVERS' < nginx/templates/site.conf.template > /tmp/site.conf
+  envsubst '$UPSTREAM $NGINX_LOCAL_RESOLVERS' < nginx/templates/site.conf.template > /etc/nginx/conf.d/site.conf
 nginx
 ```
 
 ### Tests
 
 ```sh
-node --test test/*.test.mjs   # offline, Node ≥ 20, no install: 68 tests
+node --test test/*.test.mjs   # offline, Node ≥ 20, no install: 70 tests
 node test/live.mjs            # optional: render the live data and diff with the live page (3 requests)
 ```
 
@@ -76,7 +77,7 @@ same state, so any view is a link. Every header links to its sort page with a to
 price to its taostats chart with the market cap as tooltip, every SN to its own row.
 
 Screen readers get a table with real row and column headers (the visual screen is hidden from
-them) and hear the status only when block, source, staleness or an error changes. Keyboard users
+them) and hear the status only when the source, staleness or an error changes. Keyboard users
 tab from the prompt into that table, which appears on focus and holds the sort and chart links.
 
 ## Dependencies
@@ -106,7 +107,7 @@ liq ratio are always derived when their inputs are present, because the CSV roun
 | (markers) | block | – | `registered_at` | `NetworkRegisteredAt` | no `💀`, `+`, `now` |
 | tr.price | mτ/α | `trading_price`, `price` | `trading_price`, `price` | `swap/src/pallet/impls.rs::current_price` | – |
 | m.price | mτ/α | `moving_price` (new) | `moving_price` (new) | `staking/stake_utils.rs::get_moving_alpha_price` | `-`; no `now`, and `mprice*.html` lists the non-immune subnets by SN |
-| dereg forecast | hours | `dereg_eta_hours` (new) | `dereg_eta_hours` (new) | backend forecast, see below | blank |
+| dereg forecast | hours | `dereg_eta_hours` (new) | `dereg_eta_hours` (new) | backend forecast, see below | blank (also from 100 h, which does not fit the 3-character slot) |
 | low price, low% | mτ/α, % | `low_price` | `low_price`, `low_price/price%` | derived, see formulas | low% = low_price / price |
 | eqpr | mτ/α | – | `eq_price` | derived | tao_in · alpha_in / ((alpha_in + alpha_held)/2)² |
 | τ in | τ | `tao_in` | `tao_in` | `SubnetTAO` | – |
@@ -186,7 +187,7 @@ Ryzen 9 3900, Node 24, Docker 29.
 | Re-render on sort/grep | 8.0 ms median |
 | Page weight (gzip) | 19.8 kB HTML, CSS and JS; data 23.7 kB JSON + 44.0 kB CSV per refresh |
 | Container | 4.4 MiB RAM; image 92.6 MB (official nginx alpine, unchanged) |
-| Upstream load | 300 requests in 61 s → 1 upstream fetch per file; a missing upstream file (404) is also asked for once a minute |
+| Upstream load | 300 requests in 61 s → 1 upstream fetch per file. With nothing cached, an upstream 404 is cached too (1 fetch for 5 requests); with a good copy cached, a 404 or error keeps serving that copy |
 | Log volume | 2 lines a minute while upstream serves (one per file), none for local files |
 
 ## Changes from the old script
@@ -216,10 +217,11 @@ Ryzen 9 3900, Node 24, Docker 29.
 - **Page rules kept for parity.** The 180-day `💀` threshold, the constant-product liquidation
   tooltip and its 1 kα cut-off reproduce the page, not the chain. They are marked as such
   above, so a backend that wants chain rules can override them.
-- **Cold start with the upstream down.** With nothing cached, each data request waits the 3 s
-  connect timeout before the sample is served. Once a copy is cached, a failing upstream is
-  invisible: the cached copy is served at once (with its age in the status line) and retried in
-  the background.
+- **A failing upstream.** With nothing cached and the upstream unreachable, each data request
+  waits the 3 s connect timeout before the sample is served. With a good copy cached, readers
+  get that copy at once (its age shows in the status line), but every request then retries the
+  upstream until it answers again: nginx caches a fresh 404 or error only when no good copy
+  exists. We chose correct data for readers over a strict 1-per-minute limit during an outage.
 - **Layout fixed at load.** The phone layout is chosen when the page loads; resizing does not
   switch it (`cols full|narrow` does).
 - **Markers need both files' data.** They need `block` (JSON) and `registered_at` (CSV); with
@@ -234,4 +236,4 @@ Ryzen 9 3900, Node 24, Docker 29.
 - Re-run `test/live.mjs` after every change on the live site; a new column or marker there
   shows up as a failing line.
 
-Source size: 1,120 lines (www, nginx, compose); tests 435 lines.
+Source size: 1,135 lines (www, nginx, compose); tests 450 lines.

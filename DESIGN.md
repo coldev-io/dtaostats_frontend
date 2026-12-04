@@ -38,7 +38,7 @@ tests read these from the saved pages; nothing else is masked but the date and c
 ## Architecture
 
 ```
-compose.yaml        nginx:1.29-alpine@sha256, read-only, uid 101, tmpfs /tmp
+compose.yaml        nginx:1.29-alpine@sha256, read-only, uid 101, tmpfs /tmp and /etc/nginx/conf.d
 nginx/              nginx.conf + template: static files, old URLs, data lookup
 www/index.html      shell: the terminal screen, status, prompt and the screen-reader table
 www/js/columns.js   the column table (header, tooltip, formula, sort value, formatter)
