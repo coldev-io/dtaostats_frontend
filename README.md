@@ -136,4 +136,10 @@ match exactly.
 - The filter prompt, the staleness note and the error line (`bash: ...`) when data
   cannot be loaded.
 - Keyboard row navigation and visible focus indicators for the filter and links.
+- Columns line up in every row. The classic page prints prices of 10 mτ/α and more,
+  and protocol α of 100k and more, one character wider, and the 💀 is wider than
+  two characters, so its rows end ragged. Here those fields sit in fixed-width
+  boxes; the text itself is unchanged.
+- Missing values show as `-`, also in the totals, instead of 0. A filter that
+  matches nothing says so, and a failed CSV or JSON is fetched again on the next poll.
 - Columns without data are left out instead of being printed empty.

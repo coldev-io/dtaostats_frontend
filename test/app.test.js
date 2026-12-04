@@ -186,3 +186,34 @@ test('date formatting follows date --utc', () => {
   assert.equal(app.formatDate(1796348029.9260795), 'Fri Dec  4 01:33:49 AM UTC 2026');
   assert.equal(app.formatDate(0), 'Thu Jan  1 12:00:00 AM UTC 1970');
 });
+
+test('invalid subnet entries are skipped, the rest still renders', () => {
+  const model = app.buildModel({ block: 1, subnets: [null, 7, { netuid: 1, price: 0.001 }] }, [null, { sn: '2', price: '0.002' }]);
+  assert.deepEqual(model.subnets.map(s => s.sn).sort(), [1, 2]);
+});
+
+test('a subnet without a price is kept and shows a dash', () => {
+  const model = app.buildModel({ block: 1, subnets: [{ netuid: 1, tao_in: 3 }, { netuid: 2, price: 0.001, tao_in: 4 }] }, null);
+  assert.equal(model.subnets.length, 2);
+  const row = renderedRows(app.render(model, cfg)).rows.find(r => r.includes('id="sn1"'));
+  assert.equal(text(row), '  1  - mτ/α      3.0');
+});
+
+test('grouped columns appear with whichever of their values is present', () => {
+  const head = r => text(renderedRows(app.render(app.buildModel({ block: 1, subnets: [{ netuid: 1, price: 0.001, ...r }] }, null), cfg)).header);
+  assert.match(head({ alpha_burned_pct: 25 }), /kαbrnd burn%/);
+  assert.match(head({ liq_ratio: 50 }), /liq price {3}ratio/);
+  assert.match(head({ yield_day: 0.1 }), /DPY/);
+  const row = text(renderedRows(app.render(app.buildModel({ block: 1, subnets: [{ netuid: 1, price: 0.001, alpha_burned_pct: 25 }] }, null), cfg)).rows[0]);
+  assert.match(row, /-=25\.0%/);
+});
+
+test('totals the data does not have are shown as missing, not zero', () => {
+  const summary = text(renderedRows(app.render(app.buildModel({ block: 5, subnets: [{ netuid: 1, price: 0.001 }] }, null), cfg)).summary);
+  assert.equal(summary, 'block #5: τ in pools: - total, - locked (-%)');
+});
+
+test('a filter without matches says so', () => {
+  const out = text(app.render(fixtureModel(), cfg, { filter: app.parseFilter('999') }));
+  assert.match(out, /no subnet 999/);
+});

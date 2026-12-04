@@ -94,6 +94,7 @@
   function buildModel(json, csvRows) {
     const bySn = new Map();
     const add = (sn, record) => {
+      if (!record || typeof record !== 'object') return;
       sn = toNumber(String(sn));
       if (!Number.isInteger(sn)) return;
       const s = bySn.get(sn) || { sn };
@@ -106,7 +107,8 @@
       bySn.set(sn, s);
     };
 
-    for (const r of csvRows || []) add(r.sn ?? r.netuid, r);
+    const id = r => (r && typeof r === 'object' ? r.sn ?? r.netuid : undefined);
+    for (const r of csvRows || []) add(id(r), r);
 
     const model = { block: undefined, time: undefined, summary: {}, subnets: [] };
     if (json && typeof json === 'object') {
@@ -122,12 +124,12 @@
         if (m && value && typeof value === 'object') add(m[1], value);
       }
       const list = json.subnets;
-      if (Array.isArray(list)) for (const r of list) add(r.sn ?? r.netuid, r);
-      else if (list && typeof list === 'object') for (const [k, r] of Object.entries(list)) add(r.sn ?? r.netuid ?? k, r);
+      if (Array.isArray(list)) for (const r of list) add(id(r), r);
+      else if (list && typeof list === 'object') for (const [k, r] of Object.entries(list)) add(id(r) ?? k, r);
     }
 
     for (const s of bySn.values()) derive(s);
-    model.subnets = [...bySn.values()].filter(s => s.price !== undefined);
+    model.subnets = [...bySn.values()].filter(s => Object.keys(s).length > 1);
     return model;
   }
 
@@ -201,20 +203,20 @@
   const COLUMNS = [
     { id: 'sn', label: ' ' + th('sn', 'subnet number', 'SN') + nbsp(4),
       sort: { value: s => s.sn, asc: true },
-      cell: (s, c) => `<a href="#sn${s.sn}">${String(s.sn).padStart(3)}</a>` + marker(s, c) },
+      cell: (s, c) => `<a href="#sn${s.sn}">${String(s.sn).padStart(3)}</a><span class="w2">${marker(s, c)}</span>` },
     { id: 'price', need: ['price'], label: th('price', 'current price: alpha_sqrt', 'tr.price') + nbsp(4),
       sort: { value: s => s.price, asc: true },
       cell: (s, c) => {
-        const mcap = s.alpha_in !== undefined && s.alpha_held !== undefined ? `mcap: ${fx(s.price * (s.alpha_in + s.alpha_held) / 1e3, 1)}kτ` : '';
-        return `<a href="${esc(c.chartUrl.replace('{sn}', s.sn))}" title="${esc(mcap)}">${fx(mt(s.price), 3)} mτ/α</a>`;
+        const mcap = Number.isFinite(s.price) && s.alpha_in !== undefined && s.alpha_held !== undefined ? `mcap: ${fx(s.price * (s.alpha_in + s.alpha_held) / 1e3, 1)}kτ` : '';
+        return `<a class="w12" href="${esc(c.chartUrl.replace('{sn}', s.sn))}" title="${esc(mcap)}">${fx(mt(s.price), 3)} mτ/α</a>`;
       } },
     { id: 'mprice', need: ['moving_price'], label: th('mprice', 'moving average price used for dereg order', 'm.price') + nbsp(2) + 'dereg' + nbsp(2),
       sort: { value: s => s.moving_price, asc: true },
       cell: (s, c) => ` ${fx(mt(s.moving_price), 3, 6)} mτ/α${s.sn === c.deregCandidate ? ' now' : '    '}` },
-    { id: 'low_price', need: ['low_price'], label: th('low_price', 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', 'low price') + nbsp(1),
+    { id: 'low_price', need: ['low_price', 'low_ratio'], label: th('low_price', 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', 'low price') + nbsp(1),
       sort: { value: s => s.low_price, asc: true },
       cell: s => `${fx(mt(s.low_price), 1, 7)} mτ/α` },
-    { id: 'low_ratio', need: ['low_ratio'], label: th('low_ratio', 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held', 'low%') + nbsp(3),
+    { id: 'low_ratio', need: ['low_price', 'low_ratio'], label: th('low_ratio', 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held', 'low%') + nbsp(3),
       sort: { value: s => s.low_ratio, asc: true },
       cell: s => `=${fx(s.low_ratio, 1, 4)}%` },
     { id: 'eqprice', need: ['eq_price'], label: th('eqprice', 'price at equilibrium', 'eqpr') + nbsp(7),
@@ -228,12 +230,12 @@
       cell: s => fx(k(s.alpha_in), 1, 8) },
     { id: 'alpha_held', need: ['alpha_held'], label: th('alpha_held', 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha', 'kαheld') + '/prot' + nbsp(1),
       sort: { value: s => s.alpha_held, asc: true },
-      cell: s => fx(k(s.alpha_held), 1, 8) + (s.alpha_protocol > 0 ? '/' + fx(k(s.alpha_protocol), 1, 4) : ' '.repeat(5)) },
-    { id: 'alpha_burned', need: ['alpha_burned'], label: th('alpha_burned', 'the amount of α burned (SubnetAlphaOut minus sum(holdings))', 'kαbrnd') + nbsp(1),
+      cell: s => fx(k(s.alpha_held), 1, 8) + `<span class="w6">${s.alpha_protocol > 0 ? '/' + fx(k(s.alpha_protocol), 1, 4) : ' '.repeat(5)}</span>` },
+    { id: 'alpha_burned', need: ['alpha_burned', 'alpha_burned_pct'], label: th('alpha_burned', 'the amount of α burned (SubnetAlphaOut minus sum(holdings))', 'kαbrnd') + nbsp(1),
       sort: { value: s => s.alpha_burned, asc: true },
       cell: s => ' ' + u(`${int(s.alpha_out)} α out - ${int(s.alpha_held)} α held = ${int(s.alpha_burned)} α burned`,
         fx(k(s.alpha_burned), 1, 6) + '=' + fx(s.alpha_burned_pct, 1, 4) + '%') },
-    { id: 'bratio', need: ['alpha_burned_pct'], label: th('bratio', 'the amount of α burned as percentage of α out', 'burn%') + nbsp(1),
+    { id: 'bratio', need: ['alpha_burned', 'alpha_burned_pct'], label: th('bratio', 'the amount of α burned as percentage of α out', 'burn%') + nbsp(1),
       sort: { value: s => s.alpha_burned_pct, asc: true },
       cell: () => '' }, // shown together with kαbrnd
     { id: 'ratio', need: ['alpha_ratio'], label: th('ratio', 'the ratio between α in and α held', 'αin:αheld') + nbsp(3),
@@ -245,22 +247,22 @@
     { id: 'dereg_excess', need: ['tao_dereg_excess'], label: th('dereg_excess', 'dereg excess in τ', 'τde') + nbsp(2),
       sort: { value: s => s.tao_dereg_excess, asc: true },
       cell: s => fx(s.tao_dereg_excess, 1, 7) },
-    { id: 'liq_price', need: ['liq_price'], label: th('liq_price', 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved', 'liq price') + nbsp(3),
+    { id: 'liq_price', need: ['liq_price', 'liq_ratio'], label: th('liq_price', 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved', 'liq price') + nbsp(3),
       sort: { value: s => s.liq_price, asc: true },
       cell: s => ' ' + u(equilibriumTitle(s), `${fx(mt(s.liq_price), 2, 6)} mτ/α=${fx(s.liq_ratio, 1, 5)}%`) },
-    { id: 'liq_ratio', need: ['liq_ratio'], label: th('liq_ratio', 'liquidation price : current price', 'ratio') + nbsp(1),
+    { id: 'liq_ratio', need: ['liq_price', 'liq_ratio'], label: th('liq_ratio', 'liquidation price : current price', 'ratio') + nbsp(1),
       sort: { value: s => s.liq_ratio, asc: true },
       cell: () => '' }, // shown together with liq price
     { id: 'root_prop', need: ['root_prop'], label: th('root_prop', 'root proportion for this subnet', 'prop') + nbsp(2),
       sort: { value: s => s.root_prop, asc: true },
       cell: s => ' ' + fx(s.root_prop, 3, 5) },
-    { id: 'apy', need: ['yield_year'], label: th('apy', 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!', 'DPY  WPY   FPY  APY') + nbsp(3),
+    { id: 'apy', need: ['yield_day', 'yield_week', 'yield_4week', 'yield_year'], label: th('apy', 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!', 'DPY  WPY   FPY  APY') + nbsp(3),
       sort: { value: s => s.yield_year, asc: true },
       cell: s => ' ' + u('DPY; daily percentage yield of α', fx(s.yield_day, 1, 3) + '%') +
         u('WPY; weekly percentage yield of α', fx(s.yield_week, 1, 4) + '%') +
         u('FPY; 4-weekly percentage yield of α', fx(s.yield_4week, 1, 5) + '%') +
         u('APY; annual percentage yield of α', fx(s.yield_year, 1, 6) + '%') },
-    { id: 'price_drop', need: ['price_drop_week'], label: th('price_drop', 'simulated price drop due to root selling in 1, 7 and 28 days', 'd/w/4w pricedrop') + nbsp(2),
+    { id: 'price_drop', need: ['price_drop_day', 'price_drop_week', 'price_drop_4week'], label: th('price_drop', 'simulated price drop due to root selling in 1, 7 and 28 days', 'd/w/4w pricedrop') + nbsp(2),
       sort: { value: s => s.price_drop_week, asc: true },
       cell: s => `${fx(s.price_drop_day, 1, 5)}%${fx(s.price_drop_week, 1, 5)}%${fx(s.price_drop_4week, 1, 5)}%` },
     { id: 'net_yield', need: ['net_yield_4week'], label: th('net_yield', 'combined result of 4 week yield and price drop, excludes other sell pressure', '4w yld') + nbsp(2),
@@ -286,7 +288,7 @@
       const left = s.registered_at + c.networkImmunityPeriod - c.block;
       const immunity = c.block === undefined ? 'immunity unknown'
         : left > 0 ? `${fx(left / c.blocksPerDay, 1)} days of immunity left` : 'not immune';
-      return u(`UNFAVORABLE DEREG LOGIC - DO NOT TOUCH (${immunity})`, '💀');
+      return `<u class="skull" title="${esc(`UNFAVORABLE DEREG LOGIC - DO NOT TOUCH (${immunity})`)}">💀</u>`;
     }
     const age = c.block - s.registered_at;
     if (age < c.takeoverAge) return u(`${fx(age / c.blocksPerDay, 1)} days old, not ready for takeover`, '+') + nbsp(1);
@@ -355,15 +357,18 @@
     const rows = sortSubnets(model.subnets, sort)
       .filter(s => !filter || filter.has(s.sn))
       .map(s => `<i id="sn${s.sn}">${columns.map(c => c.cell(s, ctx)).join('')}</i>`);
+    if (!rows.length) rows.push(`<span class="problem">no subnet ${esc([...(filter || [])].join(' '))}</span>`);
 
     // The heading row is a block of its own so it can stick to the top.
     return `<div class="thead">${header}</div>${rows.join('\n')}\n${summaryLine(model)}`;
   }
 
   function summaryLine(model) {
-    const sum = key => model.subnets.reduce((t, s) => t + (Number.isFinite(s[key]) ? s[key] : 0), 0);
+    // Sum of a field over the subnets that have it; undefined when none has it.
+    const sum = key => model.subnets.reduce((t, s) => (Number.isFinite(s[key]) ? (t ?? 0) + s[key] : t), undefined);
     const total = sum('tao_in'), locked = sum('tao_locked');
-    const parts = [`τ in pools: ${fx(total, 1)} total, ${fx(locked, 1)} locked (${fx(total ? 100 * locked / total : NaN, 1)}%)`];
+    const pct = total && locked !== undefined ? 100 * locked / total : undefined;
+    const parts = [`τ in pools: ${fx(total, 1)} total, ${fx(locked, 1)} locked (${fx(pct, 1)}%)`];
     for (const [key, text] of SUMMARY) if (model.summary[key] !== undefined) parts.push(text.replace('%s', fx(model.summary[key], 3)));
     return `<b>block #${model.block ?? '?'}: ${parts.join(', ')}</b>`;
   }
@@ -403,16 +408,17 @@
     return { text: await r.text(), modified: r.headers.get('Last-Modified') };
   }
 
-  // Fetch the JSON; fetch the CSV only when the JSON changed (or there is none).
+  // Fetch the JSON; fetch the CSV only when the JSON changed or the last load
+  // had a problem. Returns null when nothing changed.
   async function load() {
     const errors = [];
-    let json = null, modified = null;
+    let json = null, jsonText = null, modified = null;
     if (cfg.json) {
       try {
         const r = await fetchText(cfg.json);
-        if (state.model && r.text === state.json) return null; // unchanged
+        if (state.model && !state.error && r.text === state.json) return null;
+        jsonText = r.text;
         json = JSON.parse(r.text);
-        state.json = r.text;
         modified = r.modified;
       } catch (e) { errors.push(e.message); }
     }
@@ -427,7 +433,12 @@
     const model = buildModel(json, rows);
     if (model.time === undefined && modified) model.time = Date.parse(modified) / 1000;
     if (!model.subnets.length) throw new Error(errors.join('; ') || 'no subnet data found');
-    return { model, warning: errors.join('; ') };
+    return { model, jsonText, warning: errors.join('; ') };
+  }
+
+  // Live regions: only touch them when the text changes, so it is announced once.
+  function setText(id, text) {
+    if ($(id).textContent !== text) $(id).textContent = text;
   }
 
   function showStatus() {
@@ -435,33 +446,51 @@
     if (m) {
       $('date').textContent = m.time !== undefined ? formatDate(m.time) : '?';
       const age = m.time !== undefined ? Date.now() / 1000 - m.time : 0;
-      $('stale').textContent = cfg.stale && age > cfg.stale ? `  # data is ${Math.round(age / 60)} minutes old` : '';
+      setText('stale', cfg.stale && age > cfg.stale ? `  # data is ${Math.round(age / 60)} minutes old` : '');
     }
-    $('error').textContent = state.error ? `bash: ${state.error}` : '';
+    setText('error', state.error ? `bash: ${state.error}` : '');
+  }
+
+  // Selector for the focused table link, to focus its replacement after a redraw.
+  function focused() {
+    const el = document.activeElement;
+    if (!el || el.tagName !== 'A' || !$('out').contains(el)) return null;
+    if (el.dataset.sort) {
+      const id = el.dataset.sort.slice(0, -1);
+      return `a[data-sort="${id}d"], a[data-sort="${id}u"]`;
+    }
+    return `a[href="${CSS.escape(el.getAttribute('href'))}"]`;
   }
 
   function show() {
     if (state.model) {
+      const focus = focused();
       $('out').innerHTML = render(state.model, cfg, { sort: currentSort(), filter: parseFilter($('grep').value) });
       if (state.selected) document.getElementById(state.selected)?.classList.add('selected');
+      if (focus) $('out').querySelector(focus)?.focus();
     }
     showStatus();
   }
 
+  // One refresh at a time, so a slow response cannot overwrite a newer one.
+  let refreshing = false;
   async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
     try {
       const result = await load();
       if (result) {
         state.model = result.model;
+        state.json = result.jsonText;
         state.error = result.warning || null;
         show();
-      } else if (state.error) {
-        state.error = null;
-        showStatus();
       }
     } catch (e) {
       state.error = e.message;
+      if (!state.model) $('out').textContent = ''; // not loading any more; the error line says why
       showStatus();
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -493,6 +522,7 @@
     }
   });
 
+  $('out').textContent = `loading ${cfg.json || cfg.csv} ...`;
   refresh().then(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   });

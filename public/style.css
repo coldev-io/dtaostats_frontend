@@ -52,9 +52,26 @@ main i.selected, main i.selected * {
 }
 
 /* Additions to the classic stylesheet. */
+/* The table is a block as wide as its widest row, so the sticky heading row
+   below always spans all columns, also when scrolled sideways. */
 main {
-	display: inline;
+	display: block;
+	width: max-content;
+	min-width: 100%;
 }
+/* Fixed-width boxes around the fields the classic page prints unpadded
+   (prices of 10 mτ/α and more, protocol α of 100k and more) and around the
+   💀, which is wider than two characters: rows stay aligned. */
+.w2, .w6, .w12 {
+	display: inline-block;
+	color: inherit;
+}
+/* min-width: an exceptional value widens its own row instead of covering the next column. */
+.w2 { min-width: 2ch; }
+.w6 { min-width: 6ch; }
+.w12 { min-width: 12ch; text-align: right; }
+/* Emoji are drawn wider than two characters in most fonts; this one fits. */
+.skull { font-size: 0.85em; }
 /* Column headings stay in view while scrolling through the subnets. */
 .thead {
 	position: sticky;
