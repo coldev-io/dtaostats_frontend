@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseCSV, parseValue } from '../public/js/data.js';
-import { age, kilo, mtao, pct, ratio, utcDate } from '../public/js/format.js';
+import { age, fixed, kilo, mtao, pct, ratio, utcDate } from '../public/js/format.js';
 
 test('dates print like `date --utc`', () => {
   assert.equal(utcDate(Date.UTC(2026, 11, 2, 2, 56, 13) / 1000), 'Wed Dec  2 02:56:13 AM UTC 2026');
@@ -18,8 +18,37 @@ test('number formats', () => {
   assert.equal(pct(-0.3074), '-0.3%');
   assert.equal(ratio(1546245, 3097084), '1.00:2.00');
   assert.equal(ratio(4170881, 1084844), '3.84:1.00');
-  assert.equal(ratio(0, 5), '');
-  assert.equal(mtao(null), '');
+});
+
+test('values are right-aligned in the width dtaostats.io gives them', () => {
+  assert.equal(fixed(7852.94, 1, 9), '   7852.9');
+  assert.equal(fixed(183774.61, 1, 8), '183774.6');
+  assert.equal(mtao(0.0018362, 1, 5), '  1.8 mτ/α');
+  assert.equal(kilo(8012.3, 4), ' 8.0');
+  assert.equal(pct(2.6, 5), '  2.6%');
+  assert.equal(pct(-11.3, 5), '-11.3%');
+});
+
+test('a missing value leaves blanks of the same width', () => {
+  assert.equal(fixed(undefined, 1, 9), ' '.repeat(9));
+  assert.equal(mtao(null, 3, 6), ' '.repeat(11));
+  assert.equal(kilo(NaN, 7), ' '.repeat(7));
+  assert.equal(pct(undefined, 5), ' '.repeat(6));
+  assert.equal(ratio(0, 5), ' '.repeat(9));
+});
+
+test('numbers round as Python rounds them: exact ties to the even digit, -0 keeps its sign', () => {
+  // the CSV's 4-decimal 0.2500 is exactly 1/4; Python prints dtaostats.io and says 0.2
+  assert.equal(fixed(0.25, 1), '0.2');
+  assert.equal(fixed(0.75, 1), '0.8');
+  assert.equal(fixed(-0.25, 1), '-0.2');
+  assert.equal(fixed(0.125, 2), '0.12');
+  assert.equal(fixed(2.5, 0), '2');
+  // not ties in binary: 0.45 is a little above, 0.35 a little below
+  assert.equal(fixed(0.45, 1), '0.5');
+  assert.equal(fixed(0.35, 1), '0.3');
+  assert.equal(fixed(-0, 1), '-0.0');
+  assert.equal(fixed(-0.04, 1), '-0.0');
 });
 
 test('ages', () => {

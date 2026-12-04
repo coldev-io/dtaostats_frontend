@@ -8,21 +8,14 @@
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/app.js"></script>
 </head>
+<!-- The body is preformatted text, like dtaostats.io: each newline below is a line break on
+     the page, starting with the blank line above the first prompt, and blocks (the rows, the
+     disclaimer) need none. app.js prints the header line, a line per subnet and the totals line. -->
 <body>
-<span class="cmd">(.venv) root@dtaostats.io:/var/www/html# date --utc</span>
-<span class="out"><b id="date">loading…</b> <span id="age" class="comment"></span></span>
-<label class="cmd" for="grep">(.venv) root@dtaostats.io:/var/www/html# python tokenomics.py --step 20 | grep <input id="grep" type="search" autocomplete="off" spellcheck="false" placeholder="72 93 1-10   (press / to filter)" aria-label="filter subnets by number, range or name"> <span id="count" class="comment"></span></label>
-<span id="error" class="problem" hidden></span>
-<div class="scroll">
-<table id="stats">
-  <thead id="stats-head"></thead>
-  <tbody id="stats-body"></tbody>
-</table>
-</div>
-<b id="summary" class="out"></b>
-<span class="cmd">(.venv) root@dtaostats.io:/var/www/html# echo "$DISCLAIMER"</span>
-<p class="disclaimer">The information presented here does not constitute financial advice, and may contain errors. Use at your own risk, do your own research. For detailed calculations please use the numbers in the CSV at <a class="data-csv" href="data/dtaostats.csv">dtaostats.csv</a> or the JSON at <a class="data-json" href="data/dtaostats.json">dtaostats.json</a>, as they have more decimals than those presented here.</p>
-<span class="cmd">(.venv) root@dtaostats.io:/var/www/html# <span class="cursor">&nbsp;</span></span>
-<noscript><p class="problem">This page needs JavaScript to render the table. The raw data is available as <a href="data/dtaostats.json">JSON</a> and <a href="data/dtaostats.csv">CSV</a>.</p></noscript>
+<span class="prompt">(.venv) root@dtaostats.io:/var/www/html# date --utc</span>
+<b id="date">loading…</b><span id="age" class="comment"></span>
+<label class="prompt" for="grep">(.venv) root@dtaostats.io:/var/www/html# python tokenomics.py --step 20<span class="comment"> | grep </span><input id="grep" type="search" autocomplete="off" spellcheck="false" placeholder="72 93 1-10   (press / to filter)" aria-label="filter subnets by number, range or name"><span id="count" class="comment"></span></label>
+<span id="error" class="problem" hidden></span><span id="head"></span><div id="rows"></div><b id="summary"></b><span class="prompt">(.venv) root@dtaostats.io:/var/www/html# echo "$DISCLAIMER"</span><p id="disclaimer">The information presented here does not constitute financial advice, and may contain errors. Use at your own risk, do your own research. For detailed calculations please use the numbers in the CSV at <a class="data-csv" href="data/dtaostats.csv">dtaostats.csv</a> or the JSON at <a class="data-json" href="data/dtaostats.json">dtaostats.json</a>, as they have more decimals than those presented here.</p><span class="prompt">(.venv) root@dtaostats.io:/var/www/html# <span class="cursor">&nbsp;</span></span>
+<noscript><p class="problem">This page needs JavaScript to print the table. The raw data is available as <a href="data/dtaostats.json">JSON</a> and <a href="data/dtaostats.csv">CSV</a>.</p></noscript>
 </body>
 </html>

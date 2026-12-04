@@ -1,4 +1,5 @@
-/* Colours, font, row striping and hover follow the original dtaostats.io page. */
+/* The look of dtaostats.io: its font, colours, row stripes and hover. Like the
+   original, the page is preformatted text with one <i> per subnet. */
 
 html {
   background: black;
@@ -9,22 +10,14 @@ html {
 body {
   font-family: Courier, monospace;
   font-size: 9.5pt;
+  white-space: pre;
   color: #0d0;
   background: black;
   padding: 1em;
   margin: 0;
 }
 
-/* terminal lines */
-.cmd,
-.out,
-#error:not([hidden]) {
-  display: block;
-  white-space: pre;
-  line-height: 1.25em;
-}
-
-.cmd {
+.prompt {
   color: #ddd;
 }
 
@@ -56,76 +49,10 @@ body {
   display: none;
 }
 
-/* the table */
-.scroll {
-  overflow-x: auto;
-}
-
-table {
-  border-collapse: collapse;
-  margin: 0.2em 0;
-}
-
-th {
-  font-weight: normal;
-  text-align: right;
-  white-space: pre;
-  padding: 0 0 0.25em 1ch;
-}
-
-th a,
+/* links with a tooltip: the header's sort links and each subnet's price */
 a[title] {
   text-decoration: underline;
   color: #0f0;
-  font-weight: bold;
-}
-
-td {
-  white-space: pre;
-  text-align: right;
-  line-height: 1em;
-  padding: 0.1em 0 0.1em 1ch;
-}
-
-th:first-child,
-td:first-child {
-  padding-left: 0;
-}
-
-/* subnet number + marker slot (💀 / +) read left to right, as on the original */
-th:first-child,
-td.c-sn {
-  text-align: left;
-}
-
-td.c-dereg {
-  text-align: center;
-}
-
-tbody tr {
-  cursor: crosshair;
-}
-
-tbody tr:nth-child(10n+1),
-tbody tr:nth-child(10n+2),
-tbody tr:nth-child(10n+3),
-tbody tr:nth-child(10n+4),
-tbody tr:nth-child(10n+5) {
-  background: #333;
-}
-
-tbody tr.highlight {
-  background: #444 !important;
-}
-
-/* like the original: plain links (SN) are not underlined, links with a tooltip (price) are */
-td a {
-  color: #0f0;
-  text-decoration: none;
-}
-
-td a[title] {
-  text-decoration: underline;
   font-weight: bold;
 }
 
@@ -133,25 +60,54 @@ u {
   text-decoration: none;
 }
 
-tbody tr:hover,
-tbody tr:hover *,
-tbody tr:target,
-tbody tr:target *,
-tbody tr.target,
-tbody tr.target * {
+/* One subnet per line, 1.2em high, the stripe as wide as the line's text. The
+   original gets this from inline-blocks in quirks mode, where the font's own
+   line height does not stretch such a line; blocks give the same in standards mode. */
+i {
+  font-style: normal;
+  display: block;
+  width: max-content;
+  line-height: 1em;
+  padding: 0.1em 0;
+  cursor: crosshair;
+}
+
+i:nth-child(10n+1),
+i:nth-child(10n+2),
+i:nth-child(10n+3),
+i:nth-child(10n+4),
+i:nth-child(10n+5) {
+  background: #333;
+}
+
+i.highlight {
+  background: #444 !important;
+}
+
+i > a {
+  color: #0f0;
+  text-decoration: none;
+}
+
+i:hover,
+i:hover *,
+i.target,
+i.target > a {
   color: black;
   background: #0f0 !important;
 }
 
 /* footer */
-.disclaimer {
-  white-space: normal;
-  max-width: 110ch;
+#disclaimer {
   margin: 0;
+  padding: 0.1em 0;
+  line-height: 1em;
+  white-space: pre-line;
 }
 
-.disclaimer a {
+#disclaimer a {
   color: #0f0;
+  text-decoration: none;
 }
 
 .cursor {
@@ -171,13 +127,14 @@ tbody tr.target * {
   }
 }
 
+/* phones: the table scrolls sideways with the page; the prompts wrap so the filter stays in reach */
 @media (max-width: 700px) {
   body {
     font-size: 8pt;
     padding: 0.5em;
   }
 
-  .cmd {
+  .prompt {
     white-space: pre-wrap;
   }
 }

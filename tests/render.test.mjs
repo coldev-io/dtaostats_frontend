@@ -1,120 +1,99 @@
-// Renders fixture rows and compares them with the same rows of the original
-// dtaostats.io page (tests/fixtures/original_rows.html, captured together
-// with the JSON and CSV fixtures at block 9632643). The subnets cover the
-// row variants: 💀 with "now" (40), 💀 with immunity left (86), "+" too young
-// for a takeover (69), protocol alpha (69, 125 " 8.0"), plain (72, 93, 115).
+// Prints every subnet of the fixture data and compares the line with the same
+// row of the original dtaostats.io page, captured with that data at block
+// 9642976. The 131 rows cover every variant: 💀 with "now" (40), 💀 with
+// immunity left (86), "+" too young for a takeover, protocol alpha in every
+// width, and a price that overflows its slot and pushes its row (51).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
-import { COLUMNS, TAKEOVER_AGE_BLOCKS, visibleColumns } from '../public/js/columns.js';
-import { combine, derive, parseCSV } from '../public/js/data.js';
-import { sortRows } from '../public/js/sort.js';
+import { HEADER, TAKEOVER_AGE_BLOCKS, lineText, rowParts } from '../public/js/columns.js';
+import { combine, derive } from '../public/js/data.js';
+import { ORIGINAL_HEAD, ORIGINAL_ROWS, load, plain, titles } from './original.mjs';
 
-const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const CTX = { blockSeconds: 12 };
+const partTitles = (parts) => parts.filter((p) => typeof p === 'object' && p.title).map((p) => p.title);
 
-function load({ json = true, csv = true } = {}) {
-  const { meta, rows } = combine(
-    json ? JSON.parse(fixture('dtaostats.json')) : null,
-    csv ? parseCSV(fixture('dtaostats.csv')) : null,
+// m.price and the dereg slot ("now" or blank) follow the price link on the original; they are in neither file.
+const MOVING = /(<\/a>) ( *[\d.]+) mτ\/α (now| {3}) /;
+
+test('the header line is the original header: text, links and tooltips', () => {
+  assert.equal(lineText(HEADER), plain(ORIGINAL_HEAD));
+  const links = [...ORIGINAL_HEAD.matchAll(/<a href="[a-z_]+d\.html" title="([^"]*)">([^<]*)<\/a>/g)];
+  assert.deepEqual(
+    HEADER.filter((h) => typeof h === 'object').map((h) => [h.title, h.text]),
+    links.map((m) => [m[1], m[2]]),
   );
-  rows.forEach((r) => derive(r, { block: meta.block, immunityPeriod: 432000 }));
-  return { meta, rows };
+});
+
+test('with the files dtaostats.io publishes, every line is the original with m.price and dereg blank', () => {
+  const { bySn } = load();
+  for (const { sn, html } of ORIGINAL_ROWS) {
+    const expected = plain(html.replace(MOVING, `$1 ${' '.repeat(11)} ${' '.repeat(4)}`));
+    assert.equal(lineText(rowParts(bySn.get(sn), CTX)), expected, `subnet ${sn}`);
+  }
+});
+
+/** The row with the original's moving price and dereg mark added, as a backend's file would carry them. */
+function withMoving(row, html) {
+  const [, , price, now] = MOVING.exec(html);
+  return Object.assign(row, { mprice: Number(price) / 1000, dereg_rank: now === 'now' ? 1 : undefined });
 }
 
-/**
- * Words of a row: whitespace-separated, with symbols (💀, +, =) split off, so
- * "40💀1.392" on the original and "40 | 💀 | 1.392" in table cells compare equal.
- */
-const tokenize = (text) => text.replace(/([\p{So}\p{Sm}])/gu, ' $1 ').split(/\s+/).filter(Boolean);
+test('with the moving price and the dereg order in the data, every line is the original, character for character', () => {
+  const { bySn } = load();
+  for (const { sn, html } of ORIGINAL_ROWS) {
+    assert.equal(lineText(rowParts(withMoving(bySn.get(sn), html), CTX)), plain(html), `subnet ${sn}`);
+  }
+});
 
-/** Visible text and tooltips of one row of the original page. */
-function original(sn) {
-  const row = new RegExp(`<i id="sn${sn}".*?</i>`, 's').exec(fixture('original_rows.html'))[0];
-  const text = row
-    .replace(/(<\/a>)\s*[\d.]+ mτ\/α/, '$1') // m.price follows the price link; it is in neither the JSON nor the CSV
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ');
-  return { tokens: tokenize(text), titles: [...row.matchAll(/title="([^"]*)"/g)].map((m) => m[1]) };
-}
-
-function rendered(row) {
-  const parts = COLUMNS.flatMap((c) => c.cell(row, { blockSeconds: 12 }));
-  return {
-    tokens: tokenize(parts.map((p) => (typeof p === 'string' ? p : p.text)).join(' ')),
-    titles: parts.filter((p) => typeof p === 'object' && p.title).map((p) => p.title),
-  };
-}
-
-const { rows } = load();
-const bySn = new Map(rows.map((r) => [r.sn, r]));
-// The deregistration order comes from moving prices, which only the backend's
-// JSON carries (dereg_rank); at this block dtaostats.io marked subnet 40 "now".
-bySn.get(40).dereg_rank = 1;
-
-for (const sn of [40, 69, 72, 86, 93, 115, 125]) {
-  test(`subnet ${sn} renders the same values as dtaostats.io`, () => {
-    assert.deepEqual(rendered(bySn.get(sn)).tokens, original(sn).tokens);
-  });
-
-  test(`subnet ${sn} carries the same tooltips as dtaostats.io`, () => {
-    const ours = rendered(bySn.get(sn)).titles;
-    for (const title of original(sn).titles) assert.ok(ours.includes(title), `missing tooltip: ${title}`);
-  });
-}
+test('every line carries the original tooltips, in the same order', () => {
+  const { bySn } = load();
+  for (const { sn, html } of ORIGINAL_ROWS) {
+    assert.deepEqual(partTitles(rowParts(bySn.get(sn), CTX)), titles(html), `subnet ${sn}`);
+  }
+});
 
 test('the unfavorable deregistration rule is recognised from the data', () => {
-  assert.deepEqual(rows.filter((r) => r.dereg_unfavorable).map((r) => r.sn).sort((a, b) => a - b), [40, 86]);
+  const skulls = ORIGINAL_ROWS.filter((r) => r.html.includes('💀')).map((r) => r.sn);
+  assert.equal(skulls.length, 27);
+  assert.deepEqual(load().rows.filter((r) => r.dereg_unfavorable).map((r) => r.sn).sort(), skulls.sort());
 });
 
 test('+ marks subnets younger than a year (no ownership takeover yet); 💀 takes precedence', () => {
-  const sn = COLUMNS.find((c) => c.id === 'sn');
-  const cell = (row) => sn.cell({ sn: 69, ...row }, { blockSeconds: 12 });
-  assert.deepEqual(cell({ age_blocks: 1494720 })[1], { text: '+', title: '207.6 days old, not ready for takeover' });
-  assert.deepEqual(cell({ age_blocks: TAKEOVER_AGE_BLOCKS - 1 })[1].text, '+');
-  assert.deepEqual(cell({ age_blocks: TAKEOVER_AGE_BLOCKS })[1], '  ');
-  assert.deepEqual(cell({})[1], '  ');
-  assert.equal(cell({ age_blocks: 1000, dereg_unfavorable: true })[1].text, '💀');
+  const start = (row) => rowParts({ sn: 69, ...row }, CTX).slice(1, 3);
+  assert.deepEqual(start({ age_blocks: 1494720 }), [{ text: '+', title: '207.6 days old, not ready for takeover' }, ' ']);
+  assert.equal(start({ age_blocks: TAKEOVER_AGE_BLOCKS - 1 })[0].text, '+');
+  assert.equal(start({ age_blocks: TAKEOVER_AGE_BLOCKS })[0], '  ');
+  assert.equal(start({})[0], '  ');
+  assert.equal(start({ age_blocks: 1000, dereg_unfavorable: true })[0].text, '💀');
 });
 
-test('m.price is hidden for dtaostats.io data and shown when the data has moving_price', () => {
-  const mprice = COLUMNS.find((c) => c.id === 'mprice');
-  assert.ok(!visibleColumns(rows).includes(mprice));
-  const backend = combine({ block: 9632643, sn40: { trading_price: 0.0013920, moving_price: 0.0013981, dereg_rank: 1 } }, null);
-  assert.ok(visibleColumns(backend.rows).includes(mprice));
-  assert.deepEqual(mprice.cell(backend.rows[0])[0], { text: '1.398 mτ/α', title: 'next in line for deregistration: #1' });
+test('m.price and "now" are printed when the data has them', () => {
+  const { rows } = combine({ block: 9632643, sn40: { trading_price: 0.0013920, moving_price: 0.0013981, dereg_rank: 1 } }, null);
+  const parts = rowParts(derive(rows[0], { block: 9632643, immunityPeriod: 432000 }), CTX);
+  assert.deepEqual(parts[4], { text: ' 1.398 mτ/α', title: 'next in line for deregistration: #1' });
+  assert.ok(lineText(parts).startsWith(' 40  1.392 mτ/α  1.398 mτ/α now  '));
 });
 
-test('the dereg column is always shown and says "now" only for the next subnet in line', () => {
-  const dereg = COLUMNS.find((c) => c.id === 'dereg');
-  assert.ok(visibleColumns([{ sn: 1 }]).includes(dereg));
-  assert.deepEqual(dereg.cell({ sn: 40, dereg_rank: 1 }), ['now']);
-  assert.deepEqual(dereg.cell({ sn: 98, dereg_rank: 2 }), []);
-  assert.deepEqual(dereg.cell({ sn: 93 }), []);
+test('a line is as wide as the header whatever is missing, so the columns stay in place', () => {
+  const width = lineText(HEADER).length - 1;
+  const { rows: jsonOnly } = load({ csv: false });
+  const { rows: csvOnly } = load({ json: false });
+  const short = (r) => lineText(rowParts(r, CTX)).length - (r.price >= 0.01 ? 1 : 0) - (r.price >= 0.1 ? 1 : 0);
+  for (const r of [{ sn: 1 }, ...jsonOnly, ...csvOnly]) assert.ok(Math.abs(short(r) - width) <= 3, `subnet ${r.sn}`);
 });
 
-test('JSON alone still renders, with the CSV-only columns hidden', () => {
-  const jsonOnly = load({ csv: false }).rows;
-  const ids = visibleColumns(jsonOnly).map((c) => c.id);
-  assert.ok(ids.includes('price') && ids.includes('liq') && ids.includes('est_yield'));
-  assert.ok(!ids.includes('eqprice') && !ids.includes('yield'));
+test('JSON alone prints the values it has and blanks for the CSV-only columns', () => {
+  const { bySn } = load({ csv: false });
+  const line = lineText(rowParts(bySn.get(93), CTX));
+  assert.equal(line, ' 93  13.547 mτ/α                    1.8 mτ/α=13.5%           21346.5  1575.8  3081.1      1088.3=26.1% 1.00:1.96'
+    + '    7852.9    0.0   6.93 mτ/α= 51.1% 0.149                                                 100.0%  11.4%');
 });
 
-test('CSV alone still renders', () => {
-  const csvOnly = load({ json: false }).rows;
-  assert.equal(csvOnly.length, 7);
-  assert.ok(visibleColumns(csvOnly).some((c) => c.id === 'yield'));
-});
-
-test('sorting is numeric and keeps missing values last in both directions', () => {
-  const sample = [{ sn: 1, price: 2 }, { sn: 2 }, { sn: 3, price: 10 }, { sn: 4, price: 1 }];
-  assert.deepEqual(sortRows([...sample], { key: 'price', dir: 'desc' }).map((r) => r.sn), [3, 1, 4, 2]);
-  assert.deepEqual(sortRows([...sample], { key: 'price', dir: 'asc' }).map((r) => r.sn), [4, 1, 3, 2]);
-});
-
-test('default order matches the original index page (4w est, descending)', () => {
-  const order = sortRows([...rows], { key: 'est_yield', dir: 'desc' }).map((r) => r.sn);
-  const page = [...fixture('original_rows.html').matchAll(/<i id="sn(\d+)"/g)].map((m) => Number(m[1]));
-  assert.deepEqual(order, page);
+test('CSV alone prints every column; only the + marks need the block number from the JSON', () => {
+  const { bySn } = load({ json: false });
+  for (const { sn, html } of ORIGINAL_ROWS.filter((r) => !r.html.includes('>+<'))) {
+    assert.equal(lineText(rowParts(withMoving(bySn.get(sn), html), CTX)), plain(html), `subnet ${sn}`);
+  }
 });

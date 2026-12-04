@@ -1,13 +1,50 @@
-// Column definitions. Each column has a header made of sort links (and plain
-// text) and a cell renderer returning text parts, so a cell can carry several
-// values with their own tooltips, exactly like the original page. The sort
-// keys of the header links are defined in sort.js.
+// The header line and a subnet's line, as lists of parts. A part is plain text
+// or {text, title, href, ...}; joined, the parts are the exact line dtaostats.io
+// prints. Every value has the original's fixed width (see format.js) and a
+// missing value leaves blanks of that width, so the columns line up under the
+// header the same way, and a value wider than its slot pushes the rest of its
+// row, as it does on the original.
 
-import { fixed, isNum, kilo, mtao, pad, pct, ratio } from './format.js';
+import { blank, fixed, isNum, kilo, mtao, pct, ratio } from './format.js';
 
 const TAOSTATS = (sn) => `https://taostats.io/subnets/${sn}/chart`;
 
+/** Header link: `key` is its sort key (sort.js), named after the original's pre-sorted page. */
 const link = (key, text, title) => ({ key, text, title });
+
+export const HEADER = [
+  ' ', link('sn', 'SN', 'subnet number'),
+  '    ', link('price', 'tr.price', 'current price: alpha_sqrt'),
+  '    ', link('mprice', 'm.price', 'moving average price used for dereg order'),
+  '  dereg  ', link('low_price', 'low price', 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α'),
+  ' ', link('low_ratio', 'low%', 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held'),
+  '   ', link('eqprice', 'eqpr', 'price at equilibrium'),
+  '       ', link('tao_in', 'τ in', 'τ in the LP'),
+  '    ', link('alpha_in', 'kαin', 'α in the LP, per 1000'),
+  '  ', link('alpha_held', 'kαheld', 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha'),
+  '/prot ', link('alpha_burned', 'kαbrnd', 'the amount of α burned (SubnetAlphaOut minus sum(holdings))'),
+  ' ', link('bratio', 'burn%', 'the amount of α burned as percentage of α out'),
+  ' ', link('ratio', 'αin:αheld', 'the ratio between α in and α held'),
+  '   ', link('tao_locked', 'τlocked', 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α'),
+  '    ', link('dereg_excess', 'τde', 'dereg excess in τ'),
+  '  ', link('liq_price', 'liq price', 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved'),
+  '   ', link('liq_ratio', 'ratio', 'liquidation price : current price'),
+  ' ', link('root_prop', 'prop', 'root proportion for this subnet'),
+  '  ', link('apy', 'DPY  WPY   FPY  APY', 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!'),
+  '   ', link('price_drop', 'd/w/4w pricedrop', 'simulated price drop due to root selling in 1, 7 and 28 days'),
+  '  ', link('net_yield', '4w yld', 'combined result of 4 week yield and price drop, excludes other sell pressure'),
+  '  ', link('miner_burn', 'burn%', 'miner burn %'),
+  ' ', link('est_yield', '4w est', 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)'),
+  ' ',
+];
+
+/** Text with a tooltip; plain text when there is nothing to explain. */
+const tip = (text, title) => (title && text.trim() ? { text, title } : text);
+
+/** "value=ratio%", e.g. "  1.8 mτ/α=13.6%"; blanks when the value is missing. */
+function pair(value, text, ratioPct, width) {
+  return isNum(value) ? `${text}=${pct(ratioPct, width)}` : blank(text.length + width + 2);
+}
 
 function deregTitle(r, blockSeconds) {
   let when = '';
@@ -19,16 +56,6 @@ function deregTitle(r, blockSeconds) {
   return `UNFAVORABLE DEREG LOGIC - DO NOT TOUCH${when}`;
 }
 
-function equilibriumTitle(r) {
-  const t = r.eq_trade;
-  if (!t) return undefined;
-  return `${t.sell ? 'selling' : 'buying'} ${(t.alpha / 1000).toFixed(1)} kα for ${t.tao.toFixed(1)} τ `
-    + `would lead to equilibrium between price and liquidation price at ${(r.eq_price * 1000).toFixed(2)} mτ/α`;
-}
-
-/** "value=ratio%" pair, ratio padded like the original fixed-width output. */
-const pair = (value, ratioPct, width) => (isNum(ratioPct) ? `${value}=${pad(pct(ratioPct, 1), width)}` : value);
-
 /**
  * Subnet ownership can pass to the lock-conviction leader only once the subnet is
  * this many blocks old (subtensor staking/lock.rs: ONE_YEAR = 7200 * 365 + 1800).
@@ -36,7 +63,7 @@ const pair = (value, ratioPct, width) => (isNum(ratioPct) ? `${value}=${pad(pct(
 export const TAKEOVER_AGE_BLOCKS = 7200 * 365 + 1800;
 
 /**
- * The two characters after the subnet number, as on dtaostats.io: 💀 for the
+ * The two character cells after the subnet number: 💀 (two cells wide) for the
  * unfavorable deregistration rule, else + while the subnet is too young for an
  * ownership takeover, else blank.
  */
@@ -49,180 +76,78 @@ function marker(r, ctx) {
   return ['  '];
 }
 
-export const COLUMNS = [
-  {
-    id: 'sn',
-    fields: ['sn'],
-    head: [' ', link('sn', 'SN', 'subnet number')],
-    cell: (r, ctx) => [{ text: String(r.sn).padStart(3), href: `#sn${r.sn}` }, ...marker(r, ctx)],
-  },
-  {
-    id: 'price',
-    fields: ['price'],
-    head: [link('price', 'tr.price', 'current price: alpha_sqrt')],
-    cell: (r) => [{
-      text: mtao(r.price, 3),
-      href: TAOSTATS(r.sn),
-      title: isNum(r.mcap) ? `mcap: ${(r.mcap / 1000).toFixed(1)}kτ` : undefined,
-      external: true,
-    }],
-  },
-  {
-    id: 'mprice',
-    fields: ['mprice'],
-    head: [link('mprice', 'm.price', 'moving average price used for dereg order')],
-    cell: (r) => [{
-      text: mtao(r.mprice, 3),
-      title: isNum(r.dereg_rank) ? `next in line for deregistration: #${r.dereg_rank}` : undefined,
-    }],
-  },
-  {
-    // Plain header and always shown, like the original; "now" marks the subnet
-    // next in line for deregistration when the data has the order (dereg_rank).
-    id: 'dereg',
-    fields: ['dereg_rank'],
-    always: true,
-    head: ['dereg'],
-    cell: (r) => (r.dereg_rank === 1 ? ['now'] : []),
-  },
-  {
-    id: 'low',
-    fields: ['low_price'],
-    head: [
-      link('low_price', 'low price', 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α'),
-      ' ',
-      link('low_ratio', 'low%', 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held'),
-    ],
-    cell: (r) => [pair(mtao(r.low_price, 1), r.low_ratio, 5)],
-  },
-  {
-    id: 'eqprice',
-    fields: ['eq_price'],
-    head: [link('eqprice', 'eqpr', 'price at equilibrium')],
-    cell: (r) => [isNum(r.eq_price) ? (r.eq_price * 1000).toFixed(4) : ''],
-  },
-  {
-    id: 'tao_in',
-    fields: ['tao_in'],
-    head: [link('tao_in', 'τ in', 'τ in the LP')],
-    cell: (r) => [fixed(r.tao_in, 1)],
-  },
-  {
-    id: 'alpha_in',
-    fields: ['alpha_in'],
-    head: [link('alpha_in', 'kαin', 'α in the LP, per 1000')],
-    cell: (r) => [kilo(r.alpha_in)],
-  },
-  {
-    id: 'alpha_held',
-    fields: ['alpha_held'],
-    head: [link('alpha_held', 'kαheld', 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha'), '/prot'],
-    // "held/prot" with prot right-aligned in 4 characters ("1046.9/ 8.0"), as the original
-    // prints it; without protocol alpha the 5-character slot stays blank so held values line up.
-    cell: (r) => [r.alpha_protocol > 0
-      ? `${kilo(r.alpha_held)}/${kilo(r.alpha_protocol).padStart(4)}`
-      : `${kilo(r.alpha_held)}     `],
-  },
-  {
-    id: 'burned',
-    fields: ['alpha_burned'],
-    head: [
-      link('alpha_burned', 'kαbrnd', 'the amount of α burned (SubnetAlphaOut minus sum(holdings))'),
-      ' ',
-      link('bratio', 'burn%', 'the amount of α burned as percentage of α out'),
-    ],
-    cell: (r) => [{
-      text: pair(kilo(r.alpha_burned), r.bratio, 5),
-      title: isNum(r.alpha_out) && isNum(r.alpha_held) && isNum(r.alpha_burned)
-        ? `${Math.round(r.alpha_out)} α out - ${Math.round(r.alpha_held)} α held = ${Math.round(r.alpha_burned)} α burned`
-        : undefined,
-    }],
-  },
-  {
-    id: 'ratio',
-    fields: ['alpha_ratio'],
-    head: [link('ratio', 'αin:αheld', 'the ratio between α in and α held')],
-    cell: (r) => [isNum(r.alpha_in) && isNum(r.alpha_held) ? ratio(r.alpha_in, r.alpha_held) : ratio(r.alpha_ratio, 1)],
-  },
-  {
-    id: 'tao_locked',
-    fields: ['tao_locked'],
-    head: [link('tao_locked', 'τlocked', 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α')],
-    cell: (r) => [fixed(r.tao_locked, 1)],
-  },
-  {
-    id: 'dereg_excess',
-    fields: ['dereg_excess'],
-    head: [link('dereg_excess', 'τde', 'dereg excess in τ')],
-    cell: (r) => [fixed(r.dereg_excess, 1)],
-  },
-  {
-    id: 'liq',
-    fields: ['liq_price'],
-    head: [
-      link('liq_price', 'liq price', 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved'),
-      ' ',
-      link('liq_ratio', 'ratio', 'liquidation price : current price'),
-    ],
-    cell: (r) => [{ text: pair(mtao(r.liq_price, 2), r.liq_ratio, 6), title: equilibriumTitle(r) }],
-  },
-  {
-    id: 'root_prop',
-    fields: ['root_prop'],
-    head: [link('root_prop', 'prop', 'root proportion for this subnet')],
-    cell: (r) => [fixed(r.root_prop, 3)],
-  },
-  {
-    id: 'yield',
-    fields: ['dpy', 'wpy', 'fpy', 'apy'],
-    head: [
-      link('dpy', 'DPY', 'DPY; daily percentage yield of α'), '  ',
-      link('wpy', 'WPY', 'WPY; weekly percentage yield of α'), '   ',
-      link('fpy', 'FPY', 'FPY; 4-weekly percentage yield of α'), '  ',
-      link('apy', 'APY', 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!'),
-    ],
-    cell: (r) => [
-      { text: pad(pct(r.dpy), 4), title: 'DPY; daily percentage yield of α' },
-      { text: pad(pct(r.wpy), 5), title: 'WPY; weekly percentage yield of α' },
-      { text: pad(pct(r.fpy), 6), title: 'FPY; 4-weekly percentage yield of α' },
-      { text: pad(pct(r.apy), 7), title: 'APY; annual percentage yield of α' },
-    ],
-  },
-  {
-    id: 'drop',
-    fields: ['drop_1d', 'drop_1w', 'price_drop'],
-    head: [
-      link('drop_1d', 'd', 'simulated price drop due to root selling in 1 day'), '/',
-      link('drop_1w', 'w', 'simulated price drop due to root selling in 7 days'), '/',
-      link('price_drop', '4w pricedrop', 'simulated price drop due to root selling in 1, 7 and 28 days'),
-    ],
-    cell: (r) => [
-      { text: pad(pct(r.drop_1d), 5), title: 'simulated price drop in 1 day' },
-      { text: pad(pct(r.drop_1w), 6), title: 'simulated price drop in 7 days' },
-      { text: pad(pct(r.price_drop), 6), title: 'simulated price drop in 28 days' },
-    ],
-  },
-  {
-    id: 'net_yield',
-    fields: ['net_yield'],
-    head: [link('net_yield', '4w yld', 'combined result of 4 week yield and price drop, excludes other sell pressure')],
-    cell: (r) => [pct(r.net_yield)],
-  },
-  {
-    id: 'miner_burn',
-    fields: ['miner_burn'],
-    head: [link('miner_burn', 'burn%', 'miner burn %')],
-    cell: (r) => [pct(r.miner_burn)],
-  },
-  {
-    id: 'est_yield',
-    fields: ['est_yield'],
-    head: [link('est_yield', '4w est', 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)')],
-    cell: (r) => [pct(r.est_yield)],
-  },
-];
-
-/** Columns that have at least one value in the data (and those always shown). */
-export function visibleColumns(rows) {
-  return COLUMNS.filter((c) => c.always || rows.some((r) => c.fields.some((f) => r[f] !== undefined && r[f] !== null)));
+/** tr.price links to the subnet's chart; the only value printed without padding. */
+function price(r) {
+  if (!isNum(r.price)) return blank(10);
+  return {
+    text: mtao(r.price, 3),
+    href: TAOSTATS(r.sn),
+    title: isNum(r.mcap) ? `mcap: ${(r.mcap / 1000).toFixed(1)}kτ` : undefined,
+    external: true,
+  };
 }
+
+/** m.price, and "now" in the dereg slot for the subnet next in line for deregistration. */
+function movingPrice(r) {
+  const title = isNum(r.dereg_rank) ? `next in line for deregistration: #${r.dereg_rank}` : undefined;
+  return [tip(mtao(r.mprice, 3, 6), title), ' ', (r.dereg_rank === 1 ? 'now' : '').padEnd(4)];
+}
+
+/** αin:αheld from the two amounts, or from the ready-made ratio when the data only has that. */
+const poolRatio = (r) => (isNum(r.alpha_in) && isNum(r.alpha_held) ? ratio(r.alpha_in, r.alpha_held) : ratio(r.alpha_ratio, 1));
+
+/** "held/prot": protocol alpha in 4 characters, its slot blank when there is none. */
+function held(r) {
+  return kilo(r.alpha_held, 7) + (r.alpha_protocol > 0 ? `/${kilo(r.alpha_protocol, 4)}` : blank(5));
+}
+
+function burned(r) {
+  const known = isNum(r.alpha_out) && isNum(r.alpha_held) && isNum(r.alpha_burned);
+  return tip(
+    pair(r.alpha_burned, kilo(r.alpha_burned, 6), r.bratio, 4),
+    known && `${Math.round(r.alpha_out)} α out - ${Math.round(r.alpha_held)} α held = ${Math.round(r.alpha_burned)} α burned`,
+  );
+}
+
+function liquidation(r) {
+  const t = r.eq_trade;
+  return tip(
+    pair(r.liq_price, mtao(r.liq_price, 2, 6), r.liq_ratio, 5),
+    t && `${t.sell ? 'selling' : 'buying'} ${(t.alpha / 1000).toFixed(1)} kα for ${t.tao.toFixed(1)} τ `
+      + `would lead to equilibrium between price and liquidation price at ${(r.eq_price * 1000).toFixed(2)} mτ/α`,
+  );
+}
+
+function yields(r) {
+  return [
+    tip(pct(r.dpy, 3), 'DPY; daily percentage yield of α'),
+    tip(pct(r.wpy, 4), 'WPY; weekly percentage yield of α'),
+    tip(pct(r.fpy, 5), 'FPY; 4-weekly percentage yield of α'),
+    tip(pct(r.apy, 6), 'APY; annual percentage yield of α'),
+  ];
+}
+
+/** One subnet's line. `ctx` = {blockSeconds}. */
+export function rowParts(r, ctx) {
+  return [
+    { text: String(r.sn).padStart(3), href: `#sn${r.sn}` }, ...marker(r, ctx), price(r),
+    ' ', ...movingPrice(r),
+    ' ', pair(r.low_price, mtao(r.low_price, 1, 5), r.low_ratio, 4),
+    ' ', fixed(isNum(r.eq_price) ? r.eq_price * 1000 : undefined, 4, 8),
+    ' ', fixed(r.tao_in, 1, 8),
+    ' ', kilo(r.alpha_in, 7),
+    ' ', held(r),
+    ' ', burned(r),
+    ' ', poolRatio(r),
+    ' ', fixed(r.tao_locked, 1, 9),
+    ' ', fixed(r.dereg_excess, 1, 6),
+    ' ', liquidation(r),
+    ' ', fixed(r.root_prop, 3, 5),
+    ' ', ...yields(r),
+    pct(r.drop_1d, 5), pct(r.drop_1w, 5), pct(r.price_drop, 5),
+    pct(r.net_yield, 6), pct(r.miner_burn, 6), pct(r.est_yield, 6),
+  ];
+}
+
+/** The text of a list of parts, as it reads on the page. */
+export const lineText = (parts) => parts.map((p) => (typeof p === 'string' ? p : p.text)).join('');

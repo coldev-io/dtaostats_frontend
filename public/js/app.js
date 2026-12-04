@@ -1,7 +1,7 @@
-// dtaostats frontend: fetch the stats, render the terminal-style table,
-// keep it sorted/filtered, and refresh it in the background.
+// dtaostats frontend: fetch the stats, print them as the terminal-style page,
+// keep the lines sorted and filtered, and refresh them in the background.
 
-import { COLUMNS, visibleColumns } from './columns.js';
+import { HEADER, rowParts } from './columns.js';
 import { combine, derive, parseCSV, totals } from './data.js';
 import { age, fixed, utcDate } from './format.js';
 import { DEFAULT_SORT, SORT_VALUES, sortRows } from './sort.js';
@@ -28,7 +28,6 @@ const state = {
   grep: params.get('grep') ?? '',
   rows: [],
   meta: {},
-  columns: [],
   block: null,
   scrolledToTarget: false,
   highlight: loadHighlight(),
@@ -112,7 +111,7 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-/** A cell part is plain text or {text, title, href, external}. */
+/** A part of a line is plain text or {text, title, href, external}. */
 function part(p) {
   if (typeof p === 'string') return p;
   if (p.href) {
@@ -133,27 +132,33 @@ function sortHref(key, dir) {
   return `?${q}`;
 }
 
+/** A header link; clicking the current sort key reverses the order. */
+function headLink(h) {
+  const active = state.sort.key === h.key;
+  return el('a', {
+    href: sortHref(h.key, active && state.sort.dir === 'desc' ? 'asc' : 'desc'),
+    title: h.title,
+    'data-sort': h.key,
+    'aria-current': active ? 'true' : undefined,
+  }, [h.text]);
+}
+
+/**
+ * The header line. The arrow of the current sort order takes the place of the
+ * first blank after its label ("kαheld/prot▾"), so the line keeps the original's width.
+ */
 function renderHead() {
-  const row = el('tr');
-  for (const column of state.columns) {
-    const parts = column.head.map((h) => {
-      if (typeof h === 'string') return h;
-      const active = state.sort.key === h.key;
-      const nextDir = active && state.sort.dir === 'desc' ? 'asc' : 'desc';
-      return el('a', {
-        href: sortHref(h.key, nextDir),
-        title: h.title,
-        'data-sort': h.key,
-        class: active ? 'sorted' : undefined,
-      }, [h.text + (active ? (state.sort.dir === 'desc' ? '▾' : '▴') : '')]);
-    });
-    const sorted = column.head.some((h) => typeof h !== 'string' && h.key === state.sort.key);
-    row.append(el('th', {
-      scope: 'col',
-      'aria-sort': sorted ? (state.sort.dir === 'desc' ? 'descending' : 'ascending') : undefined,
-    }, parts));
-  }
-  $('stats-head').replaceChildren(row);
+  let arrow = '';
+  const nodes = HEADER.map((h) => {
+    if (typeof h !== 'string') {
+      if (h.key === state.sort.key) arrow = state.sort.dir === 'desc' ? '▾' : '▴';
+      return headLink(h);
+    }
+    const text = arrow ? h.replace(' ', arrow) : h;
+    arrow = '';
+    return text;
+  });
+  $('head').replaceChildren(...nodes);
 }
 
 /** grep: subnet numbers, ranges (1-10) and/or text matched against names. */
@@ -170,26 +175,26 @@ function matcher(query) {
   return (r) => tests.some((test) => test(r));
 }
 
-function renderBody() {
+/** One subnet's line: an <i id="snN"> like the original's, so #snN links and user styles keep working. */
+function rowElement(r, ctx) {
+  const classes = [state.highlight.has(r.sn) && 'highlight', window.location.hash === `#sn${r.sn}` && 'target'];
+  return el('i', {
+    id: `sn${r.sn}`,
+    class: classes.filter(Boolean).join(' ') || undefined,
+    title: r.name ? `${r.sn}: ${r.name}` : undefined,
+  }, rowParts(r, ctx).map(part));
+}
+
+function renderRows() {
   const ctx = { blockSeconds: CONFIG.blockSeconds };
   const rows = sortRows(state.rows.filter(matcher(state.grep)), state.sort);
-  const body = document.createDocumentFragment();
-  for (const r of rows) {
-    const cells = state.columns.map((c) => el('td', { class: `c-${c.id}` }, c.cell(r, ctx).map(part)));
-    const classes = [state.highlight.has(r.sn) && 'highlight', window.location.hash === `#sn${r.sn}` && 'target'];
-    body.append(el('tr', {
-      id: `sn${r.sn}`,
-      class: classes.filter(Boolean).join(' ') || undefined,
-      title: r.name ? `${r.sn}: ${r.name}` : undefined,
-    }, cells));
-  }
-  $('stats-body').replaceChildren(body);
-  $('count').textContent = state.grep ? `${rows.length}/${state.rows.length}` : '';
+  $('rows').replaceChildren(...rows.map((r) => rowElement(r, ctx)));
+  $('count').textContent = state.grep ? ` # ${rows.length} of ${state.rows.length} subnets` : '';
 }
 
 /** :target does not apply to rows created after the page loaded, so mark it ourselves. */
 function markTarget() {
-  for (const tr of document.querySelectorAll('#stats-body tr.target')) tr.classList.remove('target');
+  for (const row of document.querySelectorAll('#rows > i.target')) row.classList.remove('target');
   document.getElementById(window.location.hash.slice(1))?.classList.add('target');
 }
 
@@ -208,7 +213,7 @@ function renderSummary() {
   if (s.root_selling_per_block > 0) parts.push(`root selling ${fixed(s.root_selling_per_block, 3)} τ/block`);
   add('burned_per_block', (v) => `${v} τ/block burned (as alpha)`);
   add('locked_increase_per_block', (v) => `${v} τ/block increase of locked τ`);
-  $('summary').textContent = parts.join(', ');
+  $('summary').textContent = `${parts.join(', ')}\n`;
 }
 
 const STALE_SECONDS = 900;
@@ -218,18 +223,14 @@ function renderAge() {
   const seconds = Date.now() / 1000 - time;
   $('date').textContent = utcDate(time) || 'no data';
   $('age').textContent = Number.isFinite(time)
-    ? `# block ${state.meta.block ?? '?'}, data ${age(seconds)} old${seconds > STALE_SECONDS ? ' (stale)' : ''}`
+    ? ` # block ${state.meta.block ?? '?'}, data ${age(seconds)} old${seconds > STALE_SECONDS ? ' (stale)' : ''}`
     : '';
   $('age').classList.toggle('problem', seconds > STALE_SECONDS);
 }
 
 function render() {
-  const columns = visibleColumns(state.rows);
-  const hidden = COLUMNS.filter((c) => !columns.includes(c)).map((c) => c.id);
-  if (hidden.length) log(`columns without data, hidden: ${hidden.join(', ')}`);
-  state.columns = columns;
   renderHead();
-  renderBody();
+  renderRows();
   renderSummary();
   renderAge();
   if (!state.scrolledToTarget && window.location.hash) {
@@ -238,9 +239,10 @@ function render() {
   }
 }
 
+/** A line of its own above the header, or nothing. */
 function showError(message) {
   const node = $('error');
-  node.textContent = message;
+  node.textContent = message && `${message}\n`;
   node.hidden = !message;
 }
 
@@ -258,7 +260,7 @@ function setup() {
   for (const a of document.querySelectorAll('a.data-json')) a.href = CONFIG.jsonUrl;
   for (const a of document.querySelectorAll('a.data-csv')) a.href = CONFIG.csvUrl;
 
-  $('stats-head').addEventListener('click', (event) => {
+  $('head').addEventListener('click', (event) => {
     const a = event.target.closest('a[data-sort]');
     if (!a) return;
     event.preventDefault();
@@ -266,16 +268,16 @@ function setup() {
     state.sort = { key, dir: state.sort.key === key && state.sort.dir === 'desc' ? 'asc' : 'desc' };
     updateUrl();
     renderHead();
-    renderBody();
+    renderRows();
   });
 
-  $('stats-body').addEventListener('click', (event) => {
+  $('rows').addEventListener('click', (event) => {
     if (event.target.closest('a')) return;
-    const tr = event.target.closest('tr');
-    if (!tr) return;
-    const sn = Number(tr.id.slice(2));
+    const row = event.target.closest('#rows > i');
+    if (!row) return;
+    const sn = Number(row.id.slice(2));
     if (state.highlight.has(sn)) state.highlight.delete(sn); else state.highlight.add(sn);
-    tr.classList.toggle('highlight');
+    row.classList.toggle('highlight');
     saveHighlight();
   });
 
@@ -284,7 +286,7 @@ function setup() {
   grep.addEventListener('input', () => {
     state.grep = grep.value.trim();
     updateUrl();
-    renderBody();
+    renderRows();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === '/' && document.activeElement !== grep) {
