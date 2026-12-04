@@ -195,86 +195,124 @@
     return `${verb} ${fx(Math.abs(da) / 1e3, 1)} kα for ${fx(Math.abs(dt), 1)} τ would lead to equilibrium between price and liquidation price at ${fx(mt(eq), 2)} mτ/α`;
   }
 
-  // Columns: header label (HTML, as on the classic page), cell renderer, optional
-  // sort key and the fields a column needs (columns nobody has data for are hidden).
-  // Sort `asc` gives the direction of the "d" variant (priced.html, ...).
-  function th(page, title, label) { return `<a href="?${page}" data-sort="${page}" title="${esc(title)}">${label}</a>`; }
+  // Column heading titles, by sort name (the classic page's tooltips).
+  const TITLES = {
+    sn: 'subnet number',
+    price: 'current price: alpha_sqrt',
+    mprice: 'moving average price used for dereg order',
+    low_price: 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α',
+    low_ratio: 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held',
+    eqprice: 'price at equilibrium',
+    tao_in: 'τ in the LP',
+    alpha_in: 'α in the LP, per 1000',
+    alpha_held: 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha',
+    alpha_burned: 'the amount of α burned (SubnetAlphaOut minus sum(holdings))',
+    bratio: 'the amount of α burned as percentage of α out',
+    ratio: 'the ratio between α in and α held',
+    tao_locked: 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α',
+    dereg_excess: 'dereg excess in τ',
+    liq_price: 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved',
+    liq_ratio: 'liquidation price : current price',
+    root_prop: 'root proportion for this subnet',
+    apy: 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!',
+    price_drop: 'simulated price drop due to root selling in 1, 7 and 28 days',
+    net_yield: 'combined result of 4 week yield and price drop, excludes other sell pressure',
+    miner_burn: 'miner burn %',
+    est_yield: 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)',
+  };
 
+  // Columns. `width` is the width of the cell text in characters, as the classic
+  // page prints it; `head` lists the heading's labels with their widths, adding up
+  // to the same width (a label with `sort` links to that sort). Cells and labels
+  // are drawn in boxes of their width, right-aligned like the numbers, so each
+  // heading sits exactly over its column. `need` lists the fields a column shows
+  // (columns nobody has data for are left out); `sort.asc` is the direction of the
+  // "d" variant (priced.html, ...). Width 0: sort only, shown by its neighbour.
+  const h = (text, w, sort, left) => ({ text, w, sort, left });
   const COLUMNS = [
-    { id: 'sn', label: ' ' + th('sn', 'subnet number', 'SN') + nbsp(4),
+    { id: 'sn', width: 5, head: [h('SN', 3, 'sn'), h('', 2)],
       sort: { value: s => s.sn, asc: true },
-      cell: (s, c) => `<a href="#sn${s.sn}">${String(s.sn).padStart(3)}</a><span class="w2">${marker(s, c)}</span>` },
-    { id: 'price', need: ['price'], label: th('price', 'current price: alpha_sqrt', 'tr.price') + nbsp(4),
+      cell: (s, c) => `<a href="#sn${s.sn}">${String(s.sn).padStart(3)}</a>${box(2, marker(s, c), true)}` },
+    { id: 'price', need: ['price'], width: 12, head: [h('tr.price', 12, 'price')],
       sort: { value: s => s.price, asc: true },
       cell: (s, c) => {
         const mcap = Number.isFinite(s.price) && s.alpha_in !== undefined && s.alpha_held !== undefined ? `mcap: ${fx(s.price * (s.alpha_in + s.alpha_held) / 1e3, 1)}kτ` : '';
-        return `<a class="w12" href="${esc(c.chartUrl.replace('{sn}', s.sn))}" title="${esc(mcap)}">${fx(mt(s.price), 3)} mτ/α</a>`;
+        return `<a href="${esc(c.chartUrl.replace('{sn}', s.sn))}" title="${esc(mcap)}">${fx(mt(s.price), 3)} mτ/α</a>`;
       } },
-    { id: 'mprice', need: ['moving_price'], label: th('mprice', 'moving average price used for dereg order', 'm.price') + nbsp(2) + 'dereg' + nbsp(2),
+    { id: 'mprice', need: ['moving_price'], width: 17, head: [h('m.price', 11, 'mprice'), h('dereg', 6)],
       sort: { value: s => s.moving_price, asc: true },
       cell: (s, c) => ` ${fx(mt(s.moving_price), 3, 6)} mτ/α${s.sn === c.deregCandidate ? ' now' : '    '}` },
-    { id: 'low_price', need: ['low_price', 'low_ratio'], label: th('low_price', 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α', 'low price') + nbsp(1),
+    { id: 'low_price', need: ['low_price', 'low_ratio'], width: 12, head: [h('low price', 12, 'low_price')],
       sort: { value: s => s.low_price, asc: true },
       cell: s => `${fx(mt(s.low_price), 1, 7)} mτ/α` },
-    { id: 'low_ratio', need: ['low_price', 'low_ratio'], label: th('low_ratio', 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held', 'low%') + nbsp(3),
+    { id: 'low_ratio', need: ['low_price', 'low_ratio'], width: 6, head: [h('low%', 6, 'low_ratio')],
       sort: { value: s => s.low_ratio, asc: true },
       cell: s => `=${fx(s.low_ratio, 1, 4)}%` },
-    { id: 'eqprice', need: ['eq_price'], label: th('eqprice', 'price at equilibrium', 'eqpr') + nbsp(7),
+    { id: 'eqprice', need: ['eq_price'], width: 9, head: [h('eqpr', 9, 'eqprice')],
       sort: { value: s => s.eq_price, asc: true },
       cell: s => fx(mt(s.eq_price), 4, 9) },
-    { id: 'tao_in', need: ['tao_in'], label: th('tao_in', 'τ in the LP', 'τ in') + nbsp(4),
+    { id: 'tao_in', need: ['tao_in'], width: 9, head: [h('τ in', 9, 'tao_in')],
       sort: { value: s => s.tao_in, asc: true },
       cell: s => fx(s.tao_in, 1, 9) },
-    { id: 'alpha_in', need: ['alpha_in'], label: th('alpha_in', 'α in the LP, per 1000', 'kαin') + nbsp(2),
+    { id: 'alpha_in', need: ['alpha_in'], width: 8, head: [h('kαin', 8, 'alpha_in')],
       sort: { value: s => s.alpha_in, asc: true },
       cell: s => fx(k(s.alpha_in), 1, 8) },
-    { id: 'alpha_held', need: ['alpha_held'], label: th('alpha_held', 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha', 'kαheld') + '/prot' + nbsp(1),
+    { id: 'alpha_held', need: ['alpha_held'], width: 14, head: [h('kαheld', 8, 'alpha_held'), h('/prot', 6, null, true)],
       sort: { value: s => s.alpha_held, asc: true },
-      cell: s => fx(k(s.alpha_held), 1, 8) + `<span class="w6">${s.alpha_protocol > 0 ? '/' + fx(k(s.alpha_protocol), 1, 4) : ' '.repeat(5)}</span>` },
-    { id: 'alpha_burned', need: ['alpha_burned', 'alpha_burned_pct'], label: th('alpha_burned', 'the amount of α burned (SubnetAlphaOut minus sum(holdings))', 'kαbrnd') + nbsp(1),
+      // The classic page prints protocol α unpadded ("/17.2", "/618.6"): a box keeps it 6 wide.
+      cell: s => fx(k(s.alpha_held), 1, 8) + box(6, s.alpha_protocol > 0 ? '/' + fx(k(s.alpha_protocol), 1, 4) : ' '.repeat(5), true) },
+    { id: 'alpha_burned', need: ['alpha_burned', 'alpha_burned_pct'], width: 13, head: [h('kαbrnd', 7, 'alpha_burned'), h('burn%', 6, 'bratio')],
       sort: { value: s => s.alpha_burned, asc: true },
       cell: s => ' ' + u(`${int(s.alpha_out)} α out - ${int(s.alpha_held)} α held = ${int(s.alpha_burned)} α burned`,
         fx(k(s.alpha_burned), 1, 6) + '=' + fx(s.alpha_burned_pct, 1, 4) + '%') },
-    { id: 'bratio', need: ['alpha_burned', 'alpha_burned_pct'], label: th('bratio', 'the amount of α burned as percentage of α out', 'burn%') + nbsp(1),
-      sort: { value: s => s.alpha_burned_pct, asc: true },
-      cell: () => '' }, // shown together with kαbrnd
-    { id: 'ratio', need: ['alpha_ratio'], label: th('ratio', 'the ratio between α in and α held', 'αin:αheld') + nbsp(3),
+    { id: 'bratio', width: 0, head: [],
+      sort: { value: s => s.alpha_burned_pct, asc: true } },
+    { id: 'ratio', need: ['alpha_ratio'], width: 10, head: [h('αin:αheld', 10, 'ratio')],
       sort: { value: s => s.alpha_ratio, asc: false },
       cell: s => ' ' + (!(s.alpha_ratio > 0) ? fx(s.alpha_ratio, 2, 9) : s.alpha_ratio >= 1 ? `${fx(s.alpha_ratio, 2, 4)}:1.00` : `1.00:${fx(1 / s.alpha_ratio, 2, 4)}`) },
-    { id: 'tao_locked', need: ['tao_locked'], label: th('tao_locked', 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α', 'τlocked') + nbsp(4),
+    { id: 'tao_locked', need: ['tao_locked'], width: 10, head: [h('τlocked', 10, 'tao_locked')],
       sort: { value: s => s.tao_locked, asc: true },
       cell: s => fx(s.tao_locked, 1, 10) },
-    { id: 'dereg_excess', need: ['tao_dereg_excess'], label: th('dereg_excess', 'dereg excess in τ', 'τde') + nbsp(2),
+    { id: 'dereg_excess', need: ['tao_dereg_excess'], width: 7, head: [h('τde', 7, 'dereg_excess')],
       sort: { value: s => s.tao_dereg_excess, asc: true },
       cell: s => fx(s.tao_dereg_excess, 1, 7) },
-    { id: 'liq_price', need: ['liq_price', 'liq_ratio'], label: th('liq_price', 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved', 'liq price') + nbsp(3),
+    { id: 'liq_price', need: ['liq_price', 'liq_ratio'], width: 19, head: [h('liq price', 12, 'liq_price'), h('ratio', 7, 'liq_ratio')],
       sort: { value: s => s.liq_price, asc: true },
       cell: s => ' ' + u(equilibriumTitle(s), `${fx(mt(s.liq_price), 2, 6)} mτ/α=${fx(s.liq_ratio, 1, 5)}%`) },
-    { id: 'liq_ratio', need: ['liq_price', 'liq_ratio'], label: th('liq_ratio', 'liquidation price : current price', 'ratio') + nbsp(1),
-      sort: { value: s => s.liq_ratio, asc: true },
-      cell: () => '' }, // shown together with liq price
-    { id: 'root_prop', need: ['root_prop'], label: th('root_prop', 'root proportion for this subnet', 'prop') + nbsp(2),
+    { id: 'liq_ratio', width: 0, head: [],
+      sort: { value: s => s.liq_ratio, asc: true } },
+    { id: 'root_prop', need: ['root_prop'], width: 6, head: [h('prop', 6, 'root_prop')],
       sort: { value: s => s.root_prop, asc: true },
       cell: s => ' ' + fx(s.root_prop, 3, 5) },
-    { id: 'apy', need: ['yield_day', 'yield_week', 'yield_4week', 'yield_year'], label: th('apy', 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!', 'DPY  WPY   FPY  APY') + nbsp(3),
+    { id: 'apy', need: ['yield_day', 'yield_week', 'yield_4week', 'yield_year'], width: 23,
+      head: [h('DPY', 5, 'apy'), h('WPY', 5, 'apy'), h('FPY', 6, 'apy'), h('APY', 7, 'apy')],
       sort: { value: s => s.yield_year, asc: true },
       cell: s => ' ' + u('DPY; daily percentage yield of α', fx(s.yield_day, 1, 3) + '%') +
         u('WPY; weekly percentage yield of α', fx(s.yield_week, 1, 4) + '%') +
         u('FPY; 4-weekly percentage yield of α', fx(s.yield_4week, 1, 5) + '%') +
         u('APY; annual percentage yield of α', fx(s.yield_year, 1, 6) + '%') },
-    { id: 'price_drop', need: ['price_drop_day', 'price_drop_week', 'price_drop_4week'], label: th('price_drop', 'simulated price drop due to root selling in 1, 7 and 28 days', 'd/w/4w pricedrop') + nbsp(2),
+    { id: 'price_drop', need: ['price_drop_day', 'price_drop_week', 'price_drop_4week'], width: 18, head: [h('d/w/4w pricedrop', 18, 'price_drop')],
       sort: { value: s => s.price_drop_week, asc: true },
       cell: s => `${fx(s.price_drop_day, 1, 5)}%${fx(s.price_drop_week, 1, 5)}%${fx(s.price_drop_4week, 1, 5)}%` },
-    { id: 'net_yield', need: ['net_yield_4week'], label: th('net_yield', 'combined result of 4 week yield and price drop, excludes other sell pressure', '4w yld') + nbsp(2),
+    { id: 'net_yield', need: ['net_yield_4week'], width: 7, head: [h('4w yld', 7, 'net_yield')],
       sort: { value: s => s.net_yield_4week, asc: true },
       cell: s => ` ${fx(s.net_yield_4week, 1, 5)}%` },
-    { id: 'miner_burn', need: ['miner_burn'], label: th('miner_burn', 'miner burn %', 'burn%') + nbsp(1),
+    { id: 'miner_burn', need: ['miner_burn'], width: 7, head: [h('burn%', 7, 'miner_burn')],
       sort: { value: s => s.miner_burn, asc: true },
       cell: s => ` ${fx(s.miner_burn, 1, 5)}%` },
-    { id: 'est_yield', need: ['est_yield_4week'], label: th('est_yield', 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)', '4w est') + nbsp(1),
+    { id: 'est_yield', need: ['est_yield_4week'], width: 7, head: [h('4w est', 7, 'est_yield')],
       sort: { value: s => s.est_yield_4week, asc: true },
       cell: s => ` ${fx(s.est_yield_4week, 1, 5)}%` },
   ];
+
+  // A box of `w` characters (class names: see boxStyles), right-aligned unless `left`.
+  const box = (w, html, left) => `<span class="b w${w}${left ? ' l' : ''}">${html}</span>`;
+  // CSS for the box widths the columns use.
+  function boxStyles() {
+    const widths = new Set(COLUMNS.flatMap(c => [c.width, ...c.head.map(l => l.w)]).concat(2, 6));
+    return [...widths].filter(Boolean).sort((a, b) => a - b).map(w => `.w${w}{min-width:${w}ch}`).join('\n');
+  }
+
   const DEFAULT_SORT = { id: 'est_yield', variant: 'u' };
 
   // Marker after the subnet number:
@@ -345,18 +383,25 @@
     ctx.deregCandidate = deregCandidate(model.subnets, ctx);
     const columns = COLUMNS.filter(c => !c.need || c.need.some(f => model.subnets.some(s => s[f] !== undefined)));
 
-    const header = columns.map(c => {
-      if (!c.sort) return c.label;
-      const active = c.id === sort.id;
+    // A heading label padded with spaces to its width (so the heading also reads
+    // right as plain text), linked to its sort.
+    const label = l => {
+      const pad = ' '.repeat(Math.max(0, l.w - l.text.length));
+      return l.left ? link(l) + pad : pad + link(l);
+    };
+    const link = l => {
+      if (!l.sort) return esc(l.text);
+      const active = l.sort === sort.id;
       const next = active && sort.variant === 'd' ? 'u' : 'd';
-      return c.label.replace(/href="\?[a-z_]+" data-sort="[a-z_]+"/,
-        `href="?${c.id}${next}" data-sort="${c.id}${next}"${active ? ' class="sorted"' : ''}`);
-    }).join('');
+      return `<a href="?${l.sort}${next}" data-sort="${l.sort}${next}"${active ? ' class="sorted"' : ''} title="${esc(TITLES[l.sort])}">${esc(l.text)}</a>`;
+    };
+    const visible = columns.filter(c => c.width);
+    const header = visible.map(c => box(c.width, c.head.map(l => box(l.w, label(l), l.left)).join(''))).join('');
 
     const filter = opts.filter || null;
     const rows = sortSubnets(model.subnets, sort)
       .filter(s => !filter || filter.has(s.sn))
-      .map(s => `<i id="sn${s.sn}">${columns.map(c => c.cell(s, ctx)).join('')}</i>`);
+      .map(s => `<i id="sn${s.sn}">${visible.map(c => box(c.width, c.cell(s, ctx))).join('')}</i>`);
     if (!rows.length) rows.push(`<span class="problem">no subnet ${esc([...(filter || [])].join(' '))}</span>`);
 
     // The heading row is a block of its own so it can stick to the top.
@@ -383,7 +428,7 @@
     return `${day} ${mon} ${String(d.getUTCDate()).padStart(2)} ${two(h % 12 || 12)}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())} ${h < 12 ? 'AM' : 'PM'} UTC ${d.getUTCFullYear()}`;
   }
 
-  const api = { parseCSV, buildModel, render, parseSort, parseFilter, sortSubnets, formatDate, fx, COLUMNS, FIELDS };
+  const api = { parseCSV, buildModel, render, parseSort, parseFilter, sortSubnets, formatDate, fx, boxStyles, COLUMNS, FIELDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
 
@@ -522,6 +567,9 @@
     }
   });
 
+  const style = document.createElement('style');
+  style.textContent = boxStyles();
+  document.head.append(style);
   $('out').textContent = `loading ${cfg.json || cfg.csv} ...`;
   refresh().then(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();

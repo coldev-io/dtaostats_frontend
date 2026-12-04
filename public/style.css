@@ -5,7 +5,8 @@ html {
 	margin: 0;
 }
 body {
-	font-family: Courier, monospace;
+	/* Courier New: same metrics, fills in glyphs (τ, α) some Courier fonts lack. */
+	font-family: Courier, "Courier New", monospace;
 	font-size: 9.5pt;
 	white-space: pre;
 	color: #0d0;
@@ -37,12 +38,12 @@ main i:nth-child(10n+4),
 main i:nth-child(10n+5),
 main i:nth-child(10n+6) {background:#333;}
 
-i>a {
+i a {
 	font-style: normal;
 	color: #0f0;
 	text-decoration: none;
 }
-main i:hover, main i:hover *, main i:target, main i:target>a,
+main i:hover, main i:hover *, main i:target, main i:target a,
 main i.selected, main i.selected * {
 	color: black;
 	background: #0f0 !important;
@@ -59,18 +60,21 @@ main {
 	width: max-content;
 	min-width: 100%;
 }
-/* Fixed-width boxes around the fields the classic page prints unpadded
-   (prices of 10 mτ/α and more, protocol α of 100k and more) and around the
-   💀, which is wider than two characters: rows stay aligned. */
-.w2, .w6, .w12 {
+/* Every cell and heading label is a box as wide as its column (in
+   characters; the .wN widths are generated from the columns in app.js),
+   right-aligned like the numbers. So headings sit exactly over their
+   columns, and the fields the classic page prints unpadded (prices of
+   10 mτ/α and more, protocol α, the 💀) no longer shift the rest of the row.
+   min-width: an exceptional value widens its own row instead of covering
+   the next column. */
+.b {
 	display: inline-block;
+	text-align: right;
 	color: inherit;
 }
-/* min-width: an exceptional value widens its own row instead of covering the next column. */
-.w2 { min-width: 2ch; }
-.w6 { min-width: 6ch; }
-.w12 { min-width: 12ch; text-align: right; }
-/* Emoji are drawn wider than two characters in most fonts; this one fits. */
+.b.l {
+	text-align: left;
+}
 .skull { font-size: 0.85em; }
 /* Column headings stay in view while scrolling through the subnets. */
 .thead {

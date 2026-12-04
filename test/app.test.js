@@ -80,11 +80,45 @@ test('tooltips match the classic page', () => {
   });
 });
 
-test('header matches the classic page', () => {
+test('header has the classic labels and titles', () => {
+  // Same labels and tooltips; the spacing differs on purpose: each label sits over its column.
   const page = classicPage('page.html');
   const out = renderedRows(app.render(fixtureModel(), cfg));
-  assert.equal(text(out.header), text(page.header));
-  assert.deepEqual(titles(out.header), titles(page.header));
+  const words = html => text(html).replace(/\s+/g, '');
+  assert.equal(words(out.header), words(page.header));
+  assert.deepEqual([...new Set(titles(out.header))], titles(page.header));
+});
+
+test('every heading is exactly as wide as its column', () => {
+  const model = fixtureModel();
+  const ctx = { ...cfg, block: model.block };
+  for (const c of app.COLUMNS) {
+    assert.equal(c.head.reduce((t, l) => t + l.w, 0), c.width, `${c.id}: heading width`);
+    for (const l of c.head) assert.ok(l.text.length <= l.w, `${c.id}: label ${l.text} fits`);
+    if (!c.width) continue;
+    for (const s of model.subnets) assert.ok(text(c.cell(s, ctx)).length <= c.width, `${c.id}: sn${s.sn} cell fits`);
+  }
+});
+
+test('heading labels end where their column ends (plain-text check)', () => {
+  // With every cell at full width (sn51: 109.398 mτ/α), the header text and the row
+  // line up character for character: each label ends on a character of its column.
+  const out = renderedRows(app.render(fixtureModel(), cfg));
+  const head = text(out.header);
+  const row = text(out.rows.find(r => r.includes('id="sn51"')));
+  assert.equal(head.length, row.length);
+  let x = 0;
+  for (const c of app.COLUMNS) {
+    for (const l of c.head) {
+      const end = l.left ? x + l.text.length - 1 : x + l.w - 1;
+      if (l.text && l.text !== 'dereg') { // dereg: blank in every row but the candidate's
+        assert.equal(head.slice(end - l.text.length + 1, end + 1), l.text, `label ${l.text} position`);
+        assert.notEqual(row[end], ' ', `label "${l.text}" ends over a blank`);
+      }
+      x += l.w;
+    }
+  }
+  assert.equal(x, head.length);
 });
 
 test('summary line totals match the classic page', () => {
@@ -202,7 +236,7 @@ test('a subnet without a price is kept and shows a dash', () => {
 test('grouped columns appear with whichever of their values is present', () => {
   const head = r => text(renderedRows(app.render(app.buildModel({ block: 1, subnets: [{ netuid: 1, price: 0.001, ...r }] }, null), cfg)).header);
   assert.match(head({ alpha_burned_pct: 25 }), /kαbrnd burn%/);
-  assert.match(head({ liq_ratio: 50 }), /liq price {3}ratio/);
+  assert.match(head({ liq_ratio: 50 }), /liq price +ratio/);
   assert.match(head({ yield_day: 0.1 }), /DPY/);
   const row = text(renderedRows(app.render(app.buildModel({ block: 1, subnets: [{ netuid: 1, price: 0.001, alpha_burned_pct: 25 }] }, null), cfg)).rows[0]);
   assert.match(row, /-=25\.0%/);
