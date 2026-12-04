@@ -50,7 +50,7 @@ function deregTitle(r, blockSeconds) {
   let when = '';
   if (isNum(r.immunity_left)) {
     when = r.immunity_left > 0
-      ? ` (${((r.immunity_left * blockSeconds) / 86400).toFixed(1)} days of immunity left)`
+      ? ` (${fixed((r.immunity_left * blockSeconds) / 86400, 1)} days of immunity left)`
       : ' (not immune)';
   }
   return `UNFAVORABLE DEREG LOGIC - DO NOT TOUCH${when}`;
@@ -71,7 +71,7 @@ function marker(r, ctx) {
   if (r.dereg_unfavorable) return [{ text: '💀', title: deregTitle(r, ctx.blockSeconds) }];
   if (isNum(r.age_blocks) && r.age_blocks >= 0 && r.age_blocks < TAKEOVER_AGE_BLOCKS) {
     const days = (r.age_blocks * ctx.blockSeconds) / 86400;
-    return [{ text: '+', title: `${days.toFixed(1)} days old, not ready for takeover` }, ' '];
+    return [{ text: '+', title: `${fixed(days, 1)} days old, not ready for takeover` }, ' '];
   }
   return ['  '];
 }
@@ -82,7 +82,7 @@ function price(r) {
   return {
     text: mtao(r.price, 3),
     href: TAOSTATS(r.sn),
-    title: isNum(r.mcap) ? `mcap: ${(r.mcap / 1000).toFixed(1)}kτ` : undefined,
+    title: isNum(r.mcap) ? `mcap: ${fixed(r.mcap / 1000, 1)}kτ` : undefined,
     external: true,
   };
 }
@@ -105,17 +105,22 @@ function burned(r) {
   const known = isNum(r.alpha_out) && isNum(r.alpha_held) && isNum(r.alpha_burned);
   return tip(
     pair(r.alpha_burned, kilo(r.alpha_burned, 6), r.bratio, 4),
-    known && `${Math.round(r.alpha_out)} α out - ${Math.round(r.alpha_held)} α held = ${Math.round(r.alpha_burned)} α burned`,
+    known && `${fixed(r.alpha_out, 0)} α out - ${fixed(r.alpha_held, 0)} α held = ${fixed(r.alpha_burned, 0)} α burned`,
   );
 }
 
+/** A trade to the equilibrium price below this much alpha is not named: the original then calls the prices equal. */
+const SMALL_TRADE_ALPHA = 1000;
+
+/** The liq price tooltip: the trade that would bring the price to the equilibrium price. */
+function tradeTitle(t, eqPrice) {
+  if (t.alpha < SMALL_TRADE_ALPHA) return 'price is (roughly) equal to liquidation price';
+  return `${t.sell ? 'selling' : 'buying'} ${fixed(t.alpha / 1000, 1)} kα for ${fixed(t.tao, 1)} τ `
+    + `would lead to equilibrium between price and liquidation price at ${fixed(eqPrice * 1000, 2)} mτ/α`;
+}
+
 function liquidation(r) {
-  const t = r.eq_trade;
-  return tip(
-    pair(r.liq_price, mtao(r.liq_price, 2, 6), r.liq_ratio, 5),
-    t && `${t.sell ? 'selling' : 'buying'} ${(t.alpha / 1000).toFixed(1)} kα for ${t.tao.toFixed(1)} τ `
-      + `would lead to equilibrium between price and liquidation price at ${(r.eq_price * 1000).toFixed(2)} mτ/α`,
-  );
+  return tip(pair(r.liq_price, mtao(r.liq_price, 2, 6), r.liq_ratio, 5), r.eq_trade && tradeTitle(r.eq_trade, r.eq_price));
 }
 
 function yields(r) {

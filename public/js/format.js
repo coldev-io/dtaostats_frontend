@@ -48,7 +48,7 @@ export function kilo(value, width = 0) {
 /** "a:b" normalised so the smaller side is 1.00, e.g. "1.00:2.00" or "3.84:1.00". */
 export function ratio(a, b) {
   if (!isNum(a) || !isNum(b) || a <= 0 || b <= 0) return blank(9);
-  return a >= b ? `${(a / b).toFixed(2)}:1.00` : `1.00:${(b / a).toFixed(2)}`;
+  return a >= b ? `${fixed(a / b, 2)}:1.00` : `1.00:${fixed(b / a, 2)}`;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

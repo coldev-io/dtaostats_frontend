@@ -112,3 +112,20 @@ test('the line under the rows starts like the original and ends like it once the
   assert.equal(totalsLine({ ...meta, summary }, rows), original);
   assert.equal(totalsLine({}, []), 'block #?: τ in pools: 0.0 total');
 });
+
+test('a trade to equilibrium under 1 kα is not named: the tooltip calls the prices equal, as the original does', () => {
+  const title = (record, eq) => {
+    const { rows } = combine({ block: 9645286, sn91: { ...record, price: record.trading_price, liq_price: eq } }, [{ sn: 91, eq_price: eq }]);
+    return rowParts(deriveAll(rows, { block: 9645286, immunityPeriod: 432000 })[0], CTX).find((p) => / mτ\/α=/.test(p.text)).title;
+  };
+  // subnet 91 at block 9645286: 0.87 kα
+  assert.equal(
+    title({ trading_price: 0.0027225107875341733, tao_in: 2518.133739582, alpha_in: 924930.848749258 }, 0.002717367953977014),
+    'price is (roughly) equal to liquidation price',
+  );
+  // subnet 129 at block 9632643: 1.3 kα
+  assert.equal(
+    title({ trading_price: 0.006708587903250354, tao_in: 200.79075395, alpha_in: 29930.40521283 }, 0.006151002945725077),
+    'selling 1.3 kα for 8.5 τ would lead to equilibrium between price and liquidation price at 6.15 mτ/α',
+  );
+});
