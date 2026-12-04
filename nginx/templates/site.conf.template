@@ -1,0 +1,25 @@
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+
+    location = /healthz {
+        return 200 "ok\n";
+    }
+
+    # Data files: the mounted ./data folder first, then the bundled sample.
+    location ~ ^/(dtaostats\.(?:json|csv))$ {
+        access_log /dev/stdout data;
+        root /data;
+        try_files /$1 @sample;
+        add_header X-Data-Source local always;
+        add_header Cache-Control no-cache always;
+    }
+
+    location @sample {
+        access_log /dev/stdout data;
+        root /usr/share/nginx/html/sample;
+        try_files $uri =404;
+        add_header X-Data-Source sample always;
+        add_header Cache-Control no-cache always;
+    }
+}

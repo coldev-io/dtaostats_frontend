@@ -146,7 +146,7 @@ export function command(view) {
 }
 
 /** The whole screen above the interactive prompt. */
-export function screen(data, view, { query = '' } = {}) {
+export function screen(data, view, { query = '', sticky = false } = {}) {
   const t = table(data, view);
   const time = data.meta.time;
   const rows = t.lines.map((l) => {
@@ -157,7 +157,7 @@ export function screen(data, view, { query = '' } = {}) {
     `<span>${PROMPT}date --utc</span>`,
     `<b>${isNum(time) ? dateUtc(time) : '-'}</b>`,
     `<span>${PROMPT}${esc(command(view))}</span>`,
-    header(t, view, query),
+    sticky ? `<div class="head">${header(t, view, query)}</div>${rows.shift() ?? ''}` : header(t, view, query),
     ...rows,
     `<b>${footer(t, data.rows)}</b>`,
     `<span>${PROMPT}echo "$DISCLAIMER"</span>`,
