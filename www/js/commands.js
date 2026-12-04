@@ -1,0 +1,78 @@
+// The prompt's commands. Pure: (view, line) → {view, out, ...}; app.js applies the result.
+import { ascending, BY_SORT, COLUMNS } from './columns.js';
+import { DEFAULT_VIEW } from './render.js';
+
+export const HELP = [
+  'sort <column> [--asc|--desc]   sort by a column (sort alone lists them); or click a header',
+  'grep <regex>                   show matching rows only (grep alone clears)',
+  'pin <sn>...                    keep subnets on top; again to unpin, unpin alone clears',
+  'cols full|narrow               all columns, or the phone set',
+  'watch <seconds>|off            auto-refresh interval (paused in background tabs)',
+  'refresh                        reload the data now',
+  'help <column>                  what a column means and how it is computed',
+  'python tokenomics.py --sort tao_in --desc --grep 9 --pin 1,64 --narrow   all at once',
+  'keys: / grep   : prompt   r refresh   p pin the selected row   ? help   Esc clear',
+];
+
+const dirFor = (col, asc) => (ascending(col, 'd') === asc ? 'd' : 'u');
+
+function sortBy(view, key, flag) {
+  const col = BY_SORT.get(key);
+  if (!col) return { view, out: [`sort: unknown column '${key}'; try: ${[...BY_SORT.keys()].join(' ')}`] };
+  const asc = flag === '--asc' ? true : flag === '--desc' ? false
+    : view.sort === key ? !ascending(col, view.dir) : ascending(col, 'd');
+  return { view: { ...view, sort: key, dir: dirFor(col, asc) } };
+}
+
+function togglePins(view, args) {
+  const sns = args.flatMap((a) => a.split(',')).map(Number).filter(Number.isInteger);
+  const pins = [...view.pins];
+  for (const sn of sns) pins.includes(sn) ? pins.splice(pins.indexOf(sn), 1) : pins.push(sn);
+  return pins;
+}
+
+/** `python tokenomics.py ...`: the command line shown on the page, edited and run again. */
+function fromFlags(args) {
+  const view = { ...DEFAULT_VIEW, pins: [] };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--sort') {
+      const col = BY_SORT.get(args[++i]);
+      if (col) Object.assign(view, { sort: col.sort, dir: dirFor(col, args[i + 1] === '--asc' ? true : args[i + 1] === '--desc' ? false : ascending(col, 'd')) });
+    } else if (a === '--grep') view.grep = (args[++i] ?? '').replace(/^'(.*)'$/, '$1');
+    else if (a === '--pin') view.pins = togglePins(view, [args[++i] ?? '']);
+    else if (a === '--narrow') view.narrow = true;
+  }
+  return view;
+}
+
+/** Split like a shell would, for the cases we need: spaces and single quotes. */
+const words = (line) => (line.match(/'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^'(.*)'$/, '$1'));
+
+export function run(view, line) {
+  const [cmd, ...args] = words(line.trim());
+  switch (cmd) {
+    case undefined: return { view };
+    case 'sort':
+      return args[0] ? sortBy(view, args[0], args[1]) : { view, out: [`columns: ${[...BY_SORT.keys()].join(' ')}`] };
+    case 'grep': return { view: { ...view, grep: args.join(' ') } };
+    case 'pin': return { view: { ...view, pins: togglePins(view, args) } };
+    case 'unpin': return { view: { ...view, pins: args.length ? view.pins.filter((p) => !args.map(Number).includes(p)) : [] } };
+    case 'cols':
+      if (args[0] === 'narrow' || args[0] === 'full') return { view: { ...view, narrow: args[0] === 'narrow' } };
+      return { view, out: ['usage: cols full|narrow'] };
+    case 'watch': {
+      const s = args[0] === 'off' ? 0 : Number(args[0]);
+      return Number.isFinite(s) && s >= 0 ? { view, watch: s } : { view, out: ['usage: watch <seconds>|off'] };
+    }
+    case 'refresh': case 'r': return { view, refresh: true };
+    case 'clear': return { view, clear: true };
+    case 'python': case 'python3': return { view: fromFlags(args) };
+    case 'help': case '?': case '--help': {
+      if (!args[0]) return { view, out: HELP };
+      const col = COLUMNS.find((c) => c.id === args[0] || c.sort === args[0] || c.head[0] === args[0]);
+      return { view, out: col ? [`${col.head[0]}: ${col.title}`, `  ${col.formula}`] : [`help: no column '${args[0]}'`] };
+    }
+    default: return { view, out: [`bash: ${cmd}: command not found (try help)`] };
+  }
+}
