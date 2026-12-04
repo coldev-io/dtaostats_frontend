@@ -16,7 +16,7 @@ const watch = Number(params.get('watch') ?? 60);
 let every = watch === 0 ? 0 : Math.max(MIN_WATCH, watch || 60);
 let data = null, error = null, loadedAt = 0, loads = 0;
 const log = [], history = [];
-let recall = 0;
+let recall = 0, keys = true;
 
 const age = (s) => (s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
 
@@ -30,17 +30,25 @@ function status() {
   if (error) parts.push(`error: ${error}`);
   $('status').className = stale || error ? 'problem' : '';
   $('status').textContent = `# ${parts.join(' · ')}`;
+  // Screen readers hear changes of block, source, staleness or error, not the ticking age.
+  const say = [parts[0], parts[2], stale ? 'stale' : '', error ? `error: ${error}` : ''].filter(Boolean).join(', ');
+  if ($('announce').textContent !== say) $('announce').textContent = say;
 }
 
-/** The same table for screen readers: real headers and cells, all columns. */
+/** The same table for screen readers and keyboards: real headers, sort and chart links, all columns. */
 function a11y() {
   const t = table(data, { ...view, narrow: false });
+  const dir = view.dir === 'd' ? 'u' : 'd', query = queryOf(view, phone);
   // burn% and the liquidation ratio print inside their neighbours' cells: skip their empty columns.
-  const keep = t.columns.map((_, i) => t.lines.some((l) => l.cells[i] !== ''));
-  const th = t.columns.filter((_, i) => keep[i])
-    .map((c) => `<th scope="col" title="${esc(c.title)}">${esc(c.head[0])}</th>`).join('');
-  const cell = (c, i) => (i ? `<td>${esc(strip(c).trim())}</td>` : `<th scope="row">${esc(strip(c).trim())}</th>`);
-  const rows = t.lines.map((l) => `<tr>${l.cells.filter((_, i) => keep[i]).map(cell).join('')}</tr>`);
+  const cols = t.columns.filter((_, i) => t.lines.some((l) => l.cells[i] !== ''));
+  const th = cols.map((c) => `<th scope="col" title="${esc(c.title)}">` +
+    `<a href="${c.sort}${dir}.html${query}">${esc(c.head[0])}</a></th>`).join('');
+  const cell = (l, c) => {
+    const text = esc(strip(l.cells[t.columns.indexOf(c)]).trim());
+    if (c.id === 'sn') return `<th scope="row">${text}</th>`;
+    return `<td>${c.id === 'price' ? `<a href="https://taostats.io/subnets/${l.sn}/chart">${text}</a>` : text}</td>`;
+  };
+  const rows = t.lines.map((l) => `<tr>${cols.map((c) => cell(l, c)).join('')}</tr>`);
   $('a11y').innerHTML = `<caption>Subnets at block ${esc(t.block ?? 'unknown')}, sorted by ${esc(view.sort)}</caption>` +
     `<thead><tr>${th}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
@@ -59,6 +67,7 @@ function draw() {
     }
     try {
       $('screen').innerHTML = screen(data, view, { sticky: true, query: queryOf(view, phone) });
+      for (const a of $('screen').querySelectorAll('a')) a.tabIndex = -1;   // keyboards use the table
       a11y();
     } catch (e) {
       error = `render: ${e.message}`;
@@ -97,6 +106,7 @@ function execute(line) {
   log.splice(0, Math.max(0, log.length - 12));
   if (res.clear) log.length = 0;
   if (res.watch !== undefined) every = res.watch;
+  if (res.keys !== undefined) keys = res.keys;
   if (res.refresh) refresh();
   if (res.view !== view) setView(res.view);
   else draw();
@@ -122,7 +132,7 @@ $('cmd').addEventListener('keydown', (e) => {
 
 // Keys outside the prompt.
 document.addEventListener('keydown', (e) => {
-  if (e.target === $('cmd') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!keys || e.target === $('cmd') || e.ctrlKey || e.metaKey || e.altKey) return;
   const focus = (text) => { $('cmd').value = text; $('cmd').focus(); e.preventDefault(); };
   if (e.key === '/') focus('grep ');
   else if (e.key === ':') focus('');

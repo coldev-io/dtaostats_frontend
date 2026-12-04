@@ -75,7 +75,8 @@ i.pinned>a:first-child::before {
 	width: 60ch;
 	caret-color: #0f0;
 }
-.sr-only {
+.prompt input:focus-visible { outline: 1px dotted #0f0; }
+.sr-only:not(:focus-within) {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -83,6 +84,9 @@ i.pinned>a:first-child::before {
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+/* The table appears when a keyboard user tabs into it (the screen's own links are mouse-only). */
+#a11y:focus-within { margin-top: 1em; border-collapse: collapse; }
+#a11y:focus-within th, #a11y:focus-within td { padding: 0 1ch; text-align: right; white-space: nowrap; }
 @media (max-width: 700px) {
 	body { font-size: 8pt; padding: 0.5em; }
 	.prompt input { width: 30ch; }

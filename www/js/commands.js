@@ -13,7 +13,7 @@ export const HELP = [
   'refresh                        reload the data now',
   'help <column>                  what a column means and how it is computed',
   'python tokenomics.py --sort tao_in --desc --grep 9 --pin 1,64 --narrow   all at once',
-  'keys: / grep   : prompt   r refresh   p pin the selected row   ? help   Esc clear',
+  'keys: / grep   : prompt   r refresh   p pin the selected row   ? help   Esc clear   (keys off|on)',
 ];
 
 const dirFor = (col, asc) => (ascending(col, 'd') === asc ? 'd' : 'u');
@@ -74,6 +74,7 @@ export function run(view, line, extra = []) {
     }
     case 'refresh': case 'r': return { view, refresh: true };
     case 'clear': return { view, clear: true };
+    case 'keys': return { view, keys: args[0] !== 'off' };
     case 'python': case 'python3': return { view: fromFlags(args) };
     case 'help': case '?': case '--help': {
       if (!args[0]) return { view, out: HELP };
