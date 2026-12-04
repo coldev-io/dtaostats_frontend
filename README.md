@@ -161,6 +161,7 @@ public/style.css             the dtaostats.io look
 public/js/app.js             loading, rendering, sorting, filtering, refresh
 public/js/columns.js         one entry per column: header, tooltip, cell
 public/js/sort.js            sort keys and row ordering
+public/js/filter.js          the grep filter
 public/js/data.js            JSON/CSV parsing, field aliases, derived values
 public/js/format.js          number and date formats
 tests/                       node:test suites and fixtures

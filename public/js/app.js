@@ -1,9 +1,10 @@
 // dtaostats frontend: fetch the stats, print them as the terminal-style page,
 // keep the lines sorted and filtered, and refresh them in the background.
 
-import { HEADER, rowParts } from './columns.js';
-import { combine, deriveAll, parseCSV, totals } from './data.js';
-import { age, fixed, utcDate } from './format.js';
+import { HEADER, lineText, rowParts, totalsLine } from './columns.js';
+import { combine, deriveAll, parseCSV } from './data.js';
+import { grepFilter } from './filter.js';
+import { age, utcDate } from './format.js';
 import { isMarked, nextSort, requestedSort, sortRows } from './sort.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -157,20 +158,6 @@ function renderHead() {
   $('head').replaceChildren(...nodes);
 }
 
-/** grep: subnet numbers, ranges (1-10) and/or text matched against names. */
-function matcher(query) {
-  const tokens = query.split(/[\s,|]+/).filter(Boolean);
-  if (tokens.length === 0) return () => true;
-  const tests = tokens.map((t) => {
-    const range = /^(\d+)-(\d+)$/.exec(t);
-    if (range) return (r) => r.sn >= Number(range[1]) && r.sn <= Number(range[2]);
-    if (/^\d+$/.test(t)) return (r) => r.sn === Number(t);
-    const text = t.toLowerCase();
-    return (r) => typeof r.name === 'string' && r.name.toLowerCase().includes(text);
-  });
-  return (r) => tests.some((test) => test(r));
-}
-
 /** One subnet's line: an <i id="snN"> like the original's, so #snN links and user styles keep working. */
 function rowElement(r, ctx) {
   const highlight = state.highlight.has(r.sn) || isMarked(r, state.sort.key);
@@ -184,7 +171,8 @@ function rowElement(r, ctx) {
 
 function renderRows() {
   const ctx = { blockSeconds: CONFIG.blockSeconds };
-  const rows = sortRows(state.rows.filter(matcher(state.grep)), state.sort);
+  const grep = grepFilter(state.grep, (r) => lineText(rowParts(r, ctx)));
+  const rows = sortRows(state.rows.filter(grep), state.sort);
   $('rows').replaceChildren(...rows.map((r) => rowElement(r, ctx)));
   // the grep filter and the m.price order (the deregistration queue) list fewer subnets than the data has
   $('count').textContent = rows.length < state.rows.length ? ` # ${rows.length} of ${state.rows.length} subnets` : '';
@@ -194,24 +182,6 @@ function renderRows() {
 function markTarget() {
   for (const row of document.querySelectorAll('#rows > i.target')) row.classList.remove('target');
   document.getElementById(window.location.hash.slice(1))?.classList.add('target');
-}
-
-function renderSummary() {
-  const { taoIn, taoLocked } = totals(state.rows);
-  const s = state.meta.summary ?? {};
-  const parts = [`block #${state.meta.block ?? '?'}: τ in pools: ${fixed(taoIn, 1)} total`];
-  if (taoIn > 0) parts[0] += `, ${fixed(taoLocked, 1)} locked (${fixed((100 * taoLocked) / taoIn, 1)}%)`;
-  // Per-block network totals, shown when the data has them.
-  const add = (key, text) => {
-    if (Number.isFinite(s[key])) parts.push(text(fixed(s[key], 3)));
-  };
-  add('emission_per_block', (v) => `emission ${v} τ/block`);
-  add('injected_per_block', (v) => `${v} τ/block injected`);
-  add('chain_buys_per_block', (v) => `${v} τ/block chain buys`);
-  if (s.root_selling_per_block > 0) parts.push(`root selling ${fixed(s.root_selling_per_block, 3)} τ/block`);
-  add('burned_per_block', (v) => `${v} τ/block burned (as alpha)`);
-  add('locked_increase_per_block', (v) => `${v} τ/block increase of locked τ`);
-  $('summary').textContent = `${parts.join(', ')}\n`;
 }
 
 const STALE_SECONDS = 900;
@@ -229,7 +199,7 @@ function renderAge() {
 function render() {
   renderHead();
   renderRows();
-  renderSummary();
+  $('summary').textContent = `${totalsLine(state.meta, state.rows)}\n`;
   renderAge();
   if (!state.scrolledToTarget && window.location.hash) {
     state.scrolledToTarget = true;

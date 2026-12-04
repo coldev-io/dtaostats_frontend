@@ -1,4 +1,4 @@
-// The header line and a subnet's line, as lists of parts. A part is plain text
+// The header line, a subnet's line (as lists of parts) and the totals line. A part is plain text
 // or {text, title, href, ...}; joined, the parts are the exact line dtaostats.io
 // prints. Every value has the original's fixed width (see format.js) and a
 // missing value leaves blanks of that width, so the columns line up under the
@@ -147,6 +147,26 @@ export function rowParts(r, ctx) {
     pct(r.drop_1d, 5), pct(r.drop_1w, 5), pct(r.price_drop, 5),
     pct(r.net_yield, 6), pct(r.miner_burn, 6), pct(r.est_yield, 6),
   ];
+}
+
+/** Per-block network totals a backend can add (`summary`), worded as on the original's line. */
+const PER_BLOCK = [
+  ['emission_per_block', (v) => `emission ${v} τ/block`],
+  ['injected_per_block', (v) => `${v} τ/block injected`],
+  ['chain_buys_per_block', (v) => `${v} τ/block chain buys`],
+  ['root_selling_per_block', (v) => `root selling ${v} τ/block`],
+  ['burned_per_block', (v) => `${v} τ/block burned (as alpha)`],
+  ['locked_increase_per_block', (v) => `${v} τ/block increase of locked τ`],
+];
+
+/** The line under the rows: the block, the τ in all pools and how much of it is locked, then the per-block totals. */
+export function totalsLine(meta, rows) {
+  const sum = (field) => rows.reduce((total, r) => total + (isNum(r[field]) ? r[field] : 0), 0);
+  const taoIn = sum('tao_in');
+  const locked = taoIn > 0 ? `, ${fixed(sum('tao_locked'), 1)} locked (${fixed((100 * sum('tao_locked')) / taoIn, 1)}%)` : '';
+  const summary = meta.summary ?? {};
+  const perBlock = PER_BLOCK.filter(([key]) => isNum(summary[key])).map(([key, text]) => text(fixed(summary[key], 3)));
+  return [`block #${meta.block ?? '?'}: τ in pools: ${fixed(taoIn, 1)} total${locked}`, ...perBlock].join(', ');
 }
 
 /** The text of a list of parts, as it reads on the page. */

@@ -253,14 +253,3 @@ export function deriveAll(rows, context) {
   markLiqRecords(rows);
   return rows;
 }
-
-/** Network-wide totals for the footer line. */
-export function totals(rows) {
-  let taoIn = 0;
-  let taoLocked = 0;
-  for (const r of rows) {
-    if (Number.isFinite(r.tao_in)) taoIn += r.tao_in;
-    if (Number.isFinite(r.tao_locked)) taoLocked += r.tao_locked;
-  }
-  return { taoIn, taoLocked };
-}

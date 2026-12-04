@@ -7,9 +7,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { HEADER, TAKEOVER_AGE_BLOCKS, lineText, rowParts } from '../public/js/columns.js';
+import { HEADER, TAKEOVER_AGE_BLOCKS, lineText, rowParts, totalsLine } from '../public/js/columns.js';
 import { combine, deriveAll } from '../public/js/data.js';
-import { MOVING, ORIGINAL_HEAD, ORIGINAL_ROWS, load, plain, titles } from './original.mjs';
+import { MOVING, ORIGINAL_HEAD, ORIGINAL_ROWS, fixture, load, plain, titles } from './original.mjs';
 
 const CTX = { blockSeconds: 12 };
 const partTitles = (parts) => parts.filter((p) => typeof p === 'object' && p.title).map((p) => p.title);
@@ -101,4 +101,14 @@ test('CSV alone prints every column; only the + marks and "now" need the block n
   for (const { sn, html } of ORIGINAL_ROWS.filter((r) => !/>\+<| now /.test(r.html))) {
     assert.equal(lineText(rowParts(bySn.get(sn), CTX)), plain(html), `subnet ${sn}`);
   }
+});
+
+test('the line under the rows starts like the original and ends like it once the data has the per-block totals', () => {
+  const original = plain(/<b>(block #.*)<\/b>/.exec(fixture('original.html'))[1]);
+  const { meta, rows } = load();
+  assert.equal(totalsLine(meta, rows), 'block #9642976: τ in pools: 1881878.6 total, 916353.6 locked (48.7%)');
+  assert.ok(original.startsWith(totalsLine(meta, rows)));
+  const summary = { emission_per_block: 0.5, root_selling_per_block: 0.13, burned_per_block: 0.087, locked_increase_per_block: 0.126 };
+  assert.equal(totalsLine({ ...meta, summary }, rows), original);
+  assert.equal(totalsLine({}, []), 'block #?: τ in pools: 0.0 total');
 });
