@@ -1,0 +1,20 @@
+# docker compose up -d   ->   http://localhost:8080
+services:
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    environment:
+      # Where the data files come from when ./data has none. Empty: local only.
+      DTAOSTATS_UPSTREAM: "${DTAOSTATS_UPSTREAM-https://dtaostats.io}"
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+    volumes:
+      - ./www:/usr/share/nginx/html:ro
+      - ./data:/data:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
