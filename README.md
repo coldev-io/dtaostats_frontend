@@ -178,4 +178,4 @@ Ryzen 9 3900, Node 24, Docker 29.
   cached copy is served at once (stale, with its age in the status line) and retried in the background.
 - Highlights, markers and `now` need `block`/`registered_at`; with only one file some are blank.
 
-Source size: 1,004 lines (www, nginx, compose); tests 394 lines.
+Source size: 1,007 lines (www, nginx, compose); tests 419 lines.
