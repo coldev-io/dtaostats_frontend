@@ -1,0 +1,91 @@
+/* The classic dtaostats look: a terminal someone left open. */
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+}
+body {
+	font-family: Courier, monospace;
+	font-size: 9.5pt;
+	white-space: pre;
+	color: #0d0;
+	padding: 1em;
+	margin: 0;
+}
+a[title] {
+	text-decoration: underline;
+	color: #0f0;
+	font-weight: bold;
+}
+span {
+	color: #ddd;
+}
+u {
+	text-decoration: none;
+}
+i {
+	font-style: normal;
+	display: inline-block;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+i:nth-child(10n+1 of i),
+i:nth-child(10n+2 of i),
+i:nth-child(10n+3 of i),
+i:nth-child(10n+4 of i),
+i:nth-child(10n+5 of i) {background:#333;}
+
+i>a {
+	font-style: normal;
+	color: #0f0;
+	text-decoration: none;
+}
+i:hover, i:hover *, i:target, i:target>a {
+	color: black;
+	background: #0f0 !important;
+}
+.problem {
+	color: red !important;
+}
+
+/* Additions to the classic stylesheet. */
+main {
+	display: inline;
+}
+/* Column headings stay in view while scrolling through the subnets. */
+.thead {
+	position: sticky;
+	top: 0;
+	background: black;
+	z-index: 1;
+}
+/* ... and do not cover the subnet a #snNN link jumps to. */
+i[id] {
+	scroll-margin-top: 1.5em;
+}
+.thead a.sorted {
+	color: black;
+	background: #0d0;
+}
+i.disclaimer {
+	width: 100%;
+	white-space: pre-line;
+	cursor: auto;
+	background: none !important;
+	color: #0d0 !important;
+}
+i.disclaimer a {
+	color: #0f0;
+	text-decoration: underline;
+}
+#grep {
+	font: inherit;
+	color: #0f0;
+	background: transparent;
+	border: 0;
+	outline: 0;
+	padding: 0;
+	width: 40ch;
+	caret-color: #0f0;
+}

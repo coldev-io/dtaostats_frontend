@@ -1,0 +1,14 @@
+services:
+  frontend:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    environment:
+      # Where to get dtaostats.json/.csv when they are not in DATA_DIR. Empty: local only.
+      DTAOSTATS_UPSTREAM: "${DTAOSTATS_UPSTREAM-https://dtaostats.io}"
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # Point DATA_DIR at the backend's output directory.
+      - ${DATA_DIR:-./data}:/data:ro
