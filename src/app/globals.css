@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* The palette, defined once. Dark is the default; light is a designed pair. */
+:root {
+  --bg: #0c0f14;
+  --panel: #131820;
+  --panel-2: #19202a;
+  --line: #232b37;
+  --ink: #e7ebf0;
+  --muted: #8d97a6;
+  --accent: #35d0a5;
+  --accent-ink: #062018;
+  --up: #3fcf8e;
+  --down: #f2647a;
+  --focus: #7cc7ff;
+  --radius: 10px;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --panel-2: #eef1f5;
+  --line: #dde2e9;
+  --ink: #111720;
+  --muted: #5a6474;
+  --accent: #0d8f6c;
+  --accent-ink: #ffffff;
+  --up: #0f8a56;
+  --down: #c2334b;
+  --focus: #1769c2;
+  color-scheme: light;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-bg font-sans text-[15px] leading-normal text-ink antialiased; }
+  a { @apply text-accent; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition: none !important; }
+  }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-page px-5; }
+  .uid {
+    @apply inline-grid h-6 min-w-[30px] place-items-center rounded-md border border-line bg-panel2 px-1.5 font-mono text-xs text-muted;
+  }
+  .icon-btn {
+    @apply inline-grid h-10 w-10 cursor-pointer place-items-center rounded-lg border border-line bg-panel text-ink transition-colors hover:border-muted hover:text-accent;
+  }
+  .card { @apply rounded border border-line bg-panel; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[.08em] text-accent; }
+}
+
+dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
