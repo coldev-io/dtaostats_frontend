@@ -24,10 +24,6 @@ export function fixUnit(v, w, p, unit) {
   return missing(v) ? '-'.padStart(w) + ' '.repeat(unit.length) : pyFixed(v, p).padStart(w) + unit;
 }
 
-export function int(v, w = 0) {
-  return (missing(v) ? '-' : String(v)).padStart(w);
-}
-
 export const isNum = (v) => !missing(v);
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };

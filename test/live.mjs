@@ -54,6 +54,7 @@ console.log(`block ${data.meta.block}: ${rows(ours).length} rows, ${ours.length 
 for (const i of diff.slice(0, 5)) {
   let k = 0;
   while (ours[i][k] === live[i][k]) k++;
-  console.log(`  line ${i}: ours …${ours[i].slice(Math.max(0, k - 60), k + 40)}…\n  ${' '.repeat(String(i).length + 5)} live …${live[i].slice(Math.max(0, k - 60), k + 40)}…`);
+  const at = (s) => `…${s.slice(Math.max(0, k - 60), k + 40)}…`;
+  console.log(`  line ${i}: ours ${at(ours[i])}\n  ${' '.repeat(String(i).length + 5)} live ${at(live[i])}`);
 }
 process.exit(diff.length ? 1 : 0);

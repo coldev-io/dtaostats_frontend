@@ -49,7 +49,8 @@ function a11y() {
     return `<td>${c.id === 'price' ? `<a href="https://taostats.io/subnets/${l.sn}/chart">${text}</a>` : text}</td>`;
   };
   const rows = t.lines.map((l) => `<tr>${cols.map((c) => cell(l, c)).join('')}</tr>`);
-  $('a11y').innerHTML = `<caption>Subnets at block ${esc(t.block ?? 'unknown')}, sorted by ${esc(view.sort)}</caption>` +
+  const caption = `Subnets at block ${t.block ?? 'unknown'}, sorted by ${view.sort}`;
+  $('a11y').innerHTML = `<caption>${esc(caption)}</caption>` +
     `<thead><tr>${th}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
 

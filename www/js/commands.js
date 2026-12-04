@@ -40,7 +40,9 @@ function fromFlags(args) {
     const a = args[i];
     if (a === '--sort') {
       const col = BY_SORT.get(args[++i]);
-      if (col) Object.assign(view, { sort: col.sort, dir: dirFor(col, args[i + 1] === '--asc' ? true : args[i + 1] === '--desc' ? false : ascending(col, 'd')) });
+      const flag = args[i + 1];
+      const asc = flag === '--asc' ? true : flag === '--desc' ? false : ascending(col, 'd');
+      if (col) Object.assign(view, { sort: col.sort, dir: dirFor(col, asc) });
     } else if (a === '--grep') view.grep = (args[++i] ?? '').replace(/^'(.*)'$/, '$1');
     else if (a === '--pin') view.pins = togglePins(view, [args[++i] ?? '']);
     else if (a === '--narrow') view.narrow = true;
@@ -70,7 +72,8 @@ export function run(view, line, extra = []) {
       return { view, out: ['usage: cols full|narrow'] };
     case 'watch': {
       const s = args[0] === 'off' ? 0 : Number(args[0]);
-      return s === 0 || s >= MIN_WATCH ? { view, watch: s } : { view, out: [`usage: watch <seconds ≥ ${MIN_WATCH}>|off`] };
+      if (s === 0 || s >= MIN_WATCH) return { view, watch: s };
+      return { view, out: [`usage: watch <seconds ≥ ${MIN_WATCH}>|off`] };
     }
     case 'refresh': case 'r': return { view, refresh: true };
     case 'clear': return { view, clear: true };
@@ -79,7 +82,8 @@ export function run(view, line, extra = []) {
     case 'help': case '?': case '--help': {
       if (!args[0]) return { view, out: HELP };
       const col = [...COLUMNS, ...extra].find((c) => c.id === args[0] || c.sort === args[0] || c.head[0] === args[0]);
-      return { view, out: col ? [`${col.head[0]}: ${col.title}`, `  ${col.formula}`] : [`help: no column '${args[0]}'`] };
+      if (!col) return { view, out: [`help: no column '${args[0]}'`] };
+      return { view, out: [`${col.head[0]}: ${col.title}`, `  ${col.formula}`] };
     }
     default: return { view, out: [`bash: ${cmd}: command not found (try help)`] };
   }

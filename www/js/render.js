@@ -18,7 +18,7 @@ const DISCLAIMER = 'The information presented here does not constitute financial
   'decimals than those presented here.';
 
 const nbsp = (s) => s.replace(/_/g, '&nbsp;');
-const strip = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<')
+export const strip = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<')
   .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 function chainOf(meta) {
@@ -119,8 +119,12 @@ export function table(data, view) {
     return { sn: r.sn, r, highlight: lit.has(r.sn), cells, html: cells.join('') };
   });
   if (view.grep) {
-    let re;
-    try { re = new RegExp(view.grep, 'i'); } catch { re = { test: (s) => s.toLowerCase().includes(view.grep.toLowerCase()) }; }
+    let re;                                               // an invalid regex greps as plain text
+    try {
+      re = new RegExp(view.grep, 'i');
+    } catch {
+      re = { test: (s) => s.toLowerCase().includes(view.grep.toLowerCase()) };
+    }
     lines.splice(0, lines.length, ...lines.filter((l) => view.pins.includes(l.sn) || re.test(strip(l.html))));
   }
   const pinned = view.pins.map((sn) => lines.find((l) => l.sn === sn)).filter(Boolean);
@@ -130,15 +134,13 @@ export function table(data, view) {
 
 function header(t, view, query) {
   const dir = view.dir === 'd' ? 'u' : 'd';
-  if (!view.narrow) {
-    return ' ' + t.columns.map((col) =>
-      `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${esc(col.head[0])}</a>${nbsp(col.head[1])}`).join('');
-  }
+  const link = (col, label) => `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${label}</a>`;
+  if (!view.narrow) return ' ' + t.columns.map((col) => link(col, esc(col.head[0])) + nbsp(col.head[1])).join('');
   // Phone layout: each label right-aligned over its column (SN left-aligned).
   return t.columns.map((col, i) => {
     const width = Math.max(1, ...t.lines.map((l) => strip(l.cells[i]).length));
     const label = i === 0 ? ` ${col.head[0]}`.padEnd(width) : col.head[0].padStart(width);
-    return `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${esc(label).replace(/ /g, '&nbsp;')}</a>`;
+    return link(col, esc(label).replace(/ /g, '&nbsp;'));
   }).join('');
 }
 
@@ -171,8 +173,9 @@ export function command(view) {
 export function comments(meta) {
   const out = [];
   const c = chainOf(meta);
-  const list = Array.isArray(meta.horizons) ? meta.horizons
-    : meta.horizons && typeof meta.horizons === 'object' ? Object.entries(meta.horizons).map(([label, h]) => ({ label, ...h })) : [];
+  const h0 = meta.horizons;
+  const list = Array.isArray(h0) ? h0
+    : h0 && typeof h0 === 'object' ? Object.entries(h0).map(([label, h]) => ({ label, ...h })) : [];
   const parts = list.filter((h) => h && typeof h === 'object').map((h) => {
     const name = h.label ?? (isNum(h.days) ? `${h.days}d` : '?');
     if (!isNum(h.from_block)) return name;
@@ -181,7 +184,8 @@ export function comments(meta) {
   });
   if (parts.length) out.push(`# forecast: ${parts.join('; ')}`);
   if (meta.settings && typeof meta.settings === 'object') {
-    out.push(`# settings: ${Object.entries(meta.settings).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' ')}`);
+    const pairs = Object.entries(meta.settings).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`);
+    out.push(`# settings: ${pairs.join(' ')}`);
   }
   if (isNum(meta.block_time) && meta.block_time !== CHAIN.blockTime) out.push(`# block time: ${meta.block_time} s`);
   if (meta.spec_version !== undefined) out.push(`# runtime spec_version ${meta.spec_version}`);
@@ -209,4 +213,3 @@ export function screen(data, view, { query = '', sticky = false } = {}) {
   ].join('\n') + '\n';
 }
 
-export { strip };
