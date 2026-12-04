@@ -1,8 +1,9 @@
 // The page: view from the URL, data on a timer, the prompt and keys. Rendering is in render.js.
-import { run } from './commands.js';
+import { BY_SORT } from './columns.js';
+import { MIN_WATCH, run } from './commands.js';
 import { load } from './data.js';
 import { esc } from './format.js';
-import { PROMPT, screen, strip, table } from './render.js';
+import { DEFAULT_VIEW, extraColumns, PROMPT, screen, strip, table } from './render.js';
 import { queryOf, urlOf, viewFromUrl } from './view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,15 +12,16 @@ const STALE_S = 600;                                    // 50 blocks without a n
 const params = new URLSearchParams(location.search);
 
 let view = viewFromUrl(location, phone);
-let every = params.has('watch') ? Number(params.get('watch')) || 0 : 60;
-let data = null, error = null, loadedAt = 0;
+const watch = Number(params.get('watch') ?? 60);
+let every = watch === 0 ? 0 : Math.max(MIN_WATCH, watch || 60);
+let data = null, error = null, loadedAt = 0, loads = 0;
 const log = [], history = [];
 let recall = 0;
 
 const age = (s) => (s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
 
 function status() {
-  const t = data?.meta.time ?? data?.fetched;
+  const t = data?.meta.time ?? data?.modified;
   const old = Number.isFinite(t) ? Math.max(0, Math.round(Date.now() / 1000 - t)) : null;
   const stale = old !== null && old > STALE_S;
   const parts = [`block #${data?.meta.block ?? '-'}`, old === null ? 'data age -' : `data ${age(old)} old`,
@@ -43,10 +45,24 @@ function a11y() {
     `<thead><tr>${th}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
 
+/** A sort the data does not have (old link, removed backend column) falls back to the default. */
+function known(v) {
+  const keys = new Set([...BY_SORT.keys(), ...extraColumns(data.meta).map((c) => c.sort)]);
+  return keys.has(v.sort) ? v : { ...v, sort: DEFAULT_VIEW.sort, dir: DEFAULT_VIEW.dir };
+}
+
 function draw() {
   if (data) {
-    $('screen').innerHTML = screen(data, view, { sticky: true, query: queryOf(view, phone) });
-    a11y();
+    if (known(view) !== view) {
+      view = known(view);
+      window.history.replaceState(null, '', urlOf(view, phone));
+    }
+    try {
+      $('screen').innerHTML = screen(data, view, { sticky: true, query: queryOf(view, phone) });
+      a11y();
+    } catch (e) {
+      error = `render: ${e.message}`;
+    }
   }
   $('log').innerHTML = log.join('');
   status();
@@ -54,11 +70,15 @@ function draw() {
 
 async function refresh() {
   loadedAt = Date.now();
+  const seq = ++loads;                                  // a slow load must not overwrite a newer one
   try {
     // nginx already falls back to the sample; a plain static server (bare metal) may not.
-    data = await load('.').catch(() => load('./sample').then((d) => ({ ...d, source: 'sample' })));
-    error = null;
+    const next = await load('.').catch(() => load('./sample').then((d) => ({ ...d, source: 'sample' })));
+    if (seq !== loads) return;
+    data = next;
+    error = next.problems.join('; ') || null;
   } catch (e) {
+    if (seq !== loads) return;
     error = e.message;
   }
   draw();
@@ -72,7 +92,7 @@ function setView(next, push = true) {
 }
 
 function execute(line) {
-  const res = run(view, line);
+  const res = run(view, line, data ? extraColumns(data.meta) : []);
   log.push(`<span>${PROMPT}</span>${esc(line)}\n`, ...(res.out ?? []).map((o) => `${esc(o)}\n`));
   log.splice(0, Math.max(0, log.length - 12));
   if (res.clear) log.length = 0;

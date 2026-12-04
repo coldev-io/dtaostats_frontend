@@ -5,9 +5,10 @@ import { DEFAULT_VIEW } from './render.js';
 export function viewFromUrl(loc, phone = false) {
   const q = new URLSearchParams(loc.search);
   const page = /\/([a-z_0-9]+)([du])\.html$/.exec(loc.pathname);
+  const dir = q.get('dir') ?? page?.[2];
   return {
-    sort: q.get('sort') ?? page?.[1] ?? DEFAULT_VIEW.sort,
-    dir: q.get('dir') ?? page?.[2] ?? DEFAULT_VIEW.dir,
+    sort: q.get('sort') ?? page?.[1] ?? DEFAULT_VIEW.sort,          // app.js resets unknown keys
+    dir: dir === 'd' || dir === 'u' ? dir : DEFAULT_VIEW.dir,
     grep: q.get('grep') ?? '',
     pins: (q.get('pin') ?? '').split(',').filter(Boolean).map(Number).filter(Number.isInteger),
     narrow: q.has('narrow') ? q.get('narrow') !== '0' : phone,

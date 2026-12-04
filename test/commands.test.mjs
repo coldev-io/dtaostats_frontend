@@ -39,3 +39,13 @@ test('watch, refresh, help and unknown commands', () => {
   assert.match(run(v0, 'help eqprice').out[1], /alpha_in \+ alpha_held/);
   assert.match(run(v0, 'ls').out[0], /bash: ls: command not found/);
 });
+
+test('unpin takes commas like pin; watch refuses intervals under 10 s; backend columns sort', () => {
+  const pinned = run(v0, 'pin 1,64,3').view;
+  assert.deepEqual(run(pinned, 'unpin 1,64').view.pins, [3]);
+  assert.equal(run(v0, 'watch 0.01').watch, undefined);
+  assert.equal(run(v0, 'watch 10').watch, 10);
+  const extra = [{ id: 'g', sort: 'g', head: ['γ', '_'], title: 'gamma', formula: 'from the backend' }];
+  assert.equal(run(v0, 'sort g', extra).view.sort, 'g');
+  assert.deepEqual(run(v0, 'help g', extra).out, ['γ: gamma', '  from the backend']);
+});

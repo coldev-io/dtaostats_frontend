@@ -145,3 +145,21 @@ test('out-of-range column metadata and settings do not break rendering', () => {
   assert.match(row(html, 93), / 1\.5000000000 +2 +3\.00$/);
   assert.equal((html.match(/days of immunity left/g) ?? []).length, 19);   // string setting ignored
 });
+
+test('load() reports a file it cannot parse and dates CSV-only data by Last-Modified', async () => {
+  const { load } = await import('../www/js/data.js');
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => (url.endsWith('.json')
+    ? new Response('{"block": 1, trunc', { headers: { 'X-Data-Source': 'local' } })
+    : new Response(read('dtaostats.csv'), {
+      headers: { 'X-Data-Source': 'local', 'Last-Modified': 'Fri, 04 Dec 2026 02:25:00 GMT' },
+    }));
+  try {
+    const d = await load('.');
+    assert.equal(d.rows.length, 131);
+    assert.match(d.problems[0], /^dtaostats\.json: /);
+    assert.equal(d.modified, Date.UTC(2026, 11, 4, 2, 25) / 1000);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

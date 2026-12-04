@@ -108,21 +108,40 @@ export function merge(json, csvRows) {
   return { meta, rows };
 }
 
-/** Fetch both files; either may be missing. Returns {meta, rows, source, fetched}. */
+/**
+ * Fetch both files; either may be missing. Returns {meta, rows, source, modified, problems}:
+ * `modified` is the file's Last-Modified (the data age when there is no JSON `time`), `problems`
+ * lists files that arrived but could not be read.
+ */
 export async function load(base = '.') {
   const get = async (name, parse) => {
+    let res;
     try {
-      const res = await fetch(`${base}/${name}`, { cache: 'no-cache' });
-      if (!res.ok) return null;
-      return { body: parse(await res.text()), source: res.headers.get('X-Data-Source') };
+      res = await fetch(`${base}/${name}`, { cache: 'no-cache' });
     } catch {
       return null;
     }
+    if (!res.ok) return null;
+    try {
+      return {
+        body: parse(await res.text()), source: res.headers.get('X-Data-Source'),
+        modified: Date.parse(res.headers.get('Last-Modified') ?? '') / 1000,
+      };
+    } catch (e) {
+      return { problem: `${name}: ${e.message}` };
+    }
   };
   let [j, c] = await Promise.all([get('dtaostats.json', JSON.parse), get('dtaostats.csv', parseCsv)]);
-  if (!j && !c) throw new Error('no dtaostats.json or dtaostats.csv');
+  const problems = [j, c].filter((f) => f?.problem).map((f) => f.problem);
+  if (j?.problem) j = null;
+  if (c?.problem) c = null;
+  if (!j && !c) throw new Error(problems.join('; ') || 'no dtaostats.json or dtaostats.csv');
   // Never mix sources (a local JSON with an upstream or sample CSV): keep the better one only.
-  const rank = (f) => ['local', 'upstream', 'sample'].indexOf(f?.source) >>> 0;
-  if (j && c && rank(j) !== rank(c)) rank(j) < rank(c) ? (c = null) : (j = null);
-  return { ...merge(j?.body, c?.body), source: j?.source ?? c?.source ?? null, fetched: Date.now() / 1000 };
+  const rank = (f) => { const i = ['local', 'upstream', 'sample'].indexOf(f.source); return i < 0 ? 3 : i; };
+  if (j && c && rank(j) !== rank(c)) {
+    if (rank(j) < rank(c)) c = null;
+    else j = null;
+  }
+  const kept = j ?? c;
+  return { ...merge(j?.body, c?.body), source: kept.source, modified: kept.modified, problems };
 }

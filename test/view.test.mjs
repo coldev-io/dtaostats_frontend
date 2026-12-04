@@ -23,5 +23,5 @@ test('query flags round-trip through the permalink', () => {
 test('garbage in the URL does not break the view', () => {
   const v = at('/?pin=x,,7&dir=zz');
   assert.deepEqual(v.pins, [7]);
-  assert.equal(v.dir, 'zz');                                // order() treats it as descending
+  assert.equal(v.dir, 'u');                                 // unknown direction: the default
 });

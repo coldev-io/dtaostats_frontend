@@ -2,6 +2,8 @@
 import { ascending, BY_SORT, COLUMNS } from './columns.js';
 import { DEFAULT_VIEW } from './render.js';
 
+export const MIN_WATCH = 10;                                // seconds; the data changes every 12 s block
+
 export const HELP = [
   'sort <column> [--asc|--desc]   sort by a column (sort alone lists them); or click a header',
   'grep <regex>                   show matching rows only (grep alone clears)',
@@ -16,9 +18,9 @@ export const HELP = [
 
 const dirFor = (col, asc) => (ascending(col, 'd') === asc ? 'd' : 'u');
 
-function sortBy(view, key, flag) {
-  const col = BY_SORT.get(key);
-  if (!col) return { view, out: [`sort: unknown column '${key}'; try: ${[...BY_SORT.keys()].join(' ')}`] };
+function sortBy(view, key, flag, cols) {
+  const col = cols.get(key);
+  if (!col) return { view, out: [`sort: unknown column '${key}'; try: ${[...cols.keys()].join(' ')}`] };
   const asc = flag === '--asc' ? true : flag === '--desc' ? false
     : view.sort === key ? !ascending(col, view.dir) : ascending(col, 'd');
   return { view: { ...view, sort: key, dir: dirFor(col, asc) } };
@@ -49,28 +51,33 @@ function fromFlags(args) {
 /** Split like a shell would, for the cases we need: spaces and single quotes. */
 const words = (line) => (line.match(/'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^'(.*)'$/, '$1'));
 
-export function run(view, line) {
+/** Run one prompt line. `extra` are the backend's columns (render.js extraColumns). */
+export function run(view, line, extra = []) {
   const [cmd, ...args] = words(line.trim());
+  const cols = new Map([...BY_SORT, ...extra.map((c) => [c.sort, c])]);
   switch (cmd) {
     case undefined: return { view };
     case 'sort':
-      return args[0] ? sortBy(view, args[0], args[1]) : { view, out: [`columns: ${[...BY_SORT.keys()].join(' ')}`] };
+      return args[0] ? sortBy(view, args[0], args[1], cols) : { view, out: [`columns: ${[...cols.keys()].join(' ')}`] };
     case 'grep': return { view: { ...view, grep: args.join(' ') } };
     case 'pin': return { view: { ...view, pins: togglePins(view, args) } };
-    case 'unpin': return { view: { ...view, pins: args.length ? view.pins.filter((p) => !args.map(Number).includes(p)) : [] } };
+    case 'unpin': {
+      const drop = args.flatMap((a) => a.split(',')).map(Number);
+      return { view: { ...view, pins: args.length ? view.pins.filter((p) => !drop.includes(p)) : [] } };
+    }
     case 'cols':
       if (args[0] === 'narrow' || args[0] === 'full') return { view: { ...view, narrow: args[0] === 'narrow' } };
       return { view, out: ['usage: cols full|narrow'] };
     case 'watch': {
       const s = args[0] === 'off' ? 0 : Number(args[0]);
-      return Number.isFinite(s) && s >= 0 ? { view, watch: s } : { view, out: ['usage: watch <seconds>|off'] };
+      return s === 0 || s >= MIN_WATCH ? { view, watch: s } : { view, out: [`usage: watch <seconds ≥ ${MIN_WATCH}>|off`] };
     }
     case 'refresh': case 'r': return { view, refresh: true };
     case 'clear': return { view, clear: true };
     case 'python': case 'python3': return { view: fromFlags(args) };
     case 'help': case '?': case '--help': {
       if (!args[0]) return { view, out: HELP };
-      const col = COLUMNS.find((c) => c.id === args[0] || c.sort === args[0] || c.head[0] === args[0]);
+      const col = [...COLUMNS, ...extra].find((c) => c.id === args[0] || c.sort === args[0] || c.head[0] === args[0]);
       return { view, out: col ? [`${col.head[0]}: ${col.title}`, `  ${col.formula}`] : [`help: no column '${args[0]}'`] };
     }
     default: return { view, out: [`bash: ${cmd}: command not found (try help)`] };
