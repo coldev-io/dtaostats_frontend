@@ -37,7 +37,7 @@ server {
         }
         proxy_pass $upstream$uri;
         proxy_ssl_server_name on;
-        proxy_connect_timeout 5s;
+        proxy_connect_timeout 3s;            # cold start with upstream down: the sample after 3 s
         proxy_read_timeout 10s;
         proxy_cache data;
         proxy_cache_key $uri;

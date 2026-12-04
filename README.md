@@ -38,7 +38,7 @@ the nginx image's entrypoint does.
 ### Tests
 
 ```sh
-node --test test/*.test.mjs   # offline, Node ≥ 20, no install: 66 tests
+node --test test/*.test.mjs   # offline, Node ≥ 20, no install: 67 tests
 node test/live.mjs            # optional: render the live data and diff with the live page (3 requests)
 ```
 
@@ -67,6 +67,8 @@ price to its taostats chart with the market cap as tooltip, every SN to its own 
 ## Data contract
 
 The page reads both files and merges them per subnet; the JSON wins where both have a value.
+Files from different sources are never mixed: if `./data` has only the JSON, the upstream or
+sample CSV is ignored and CSV-only columns show `-`.
 Unknown keys pass through; `null`, `None`, `NaN` or a missing key prints `-` in the column's
 width. A value is derived only when it is missing and every input is present.
 
@@ -171,6 +173,9 @@ Ryzen 9 3900, Node 24, Docker 29.
 - The 180-day `💀` threshold and the 1 kα tooltip cut-off are reproduced from the page, not from
   the chain (see the table above).
 - A plain static server has no proxy and no old-URL routing; use the nginx config for both.
+- With the upstream unreachable and nothing cached yet, each data request waits the 3 s connect
+  timeout before the sample is served. Once a copy is cached, a failing upstream is invisible: the
+  cached copy is served at once (stale, with its age in the status line) and retried in the background.
 - Highlights, markers and `now` need `block`/`registered_at`; with only one file some are blank.
 
 Source size: 1,004 lines (www, nginx, compose); tests 394 lines.
