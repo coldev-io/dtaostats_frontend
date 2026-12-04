@@ -1,0 +1,93 @@
+/* Palette, font and row banding as on dtaostats.io (test/fixtures/style.css). */
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+}
+body {
+	font-family: Courier, monospace;
+	font-size: 9.5pt;
+	white-space: pre;
+	color: #0d0;
+	padding: 1em;
+	margin: 0;
+}
+a[title] {
+	text-decoration: underline;
+	color: #0f0;
+	font-weight: bold;
+}
+span {
+	color: #ddd;
+}
+u {
+	text-decoration: none;
+}
+i {
+	font-style: normal;
+	display: inline-block;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+i:nth-child(10n+1 of i),
+i:nth-child(10n+2 of i),
+i:nth-child(10n+3 of i),
+i:nth-child(10n+4 of i),
+i:nth-child(10n+5 of i) {background:#333;}
+
+i.highlight {
+	background: #444 !important;
+}
+i>a {
+	font-style: normal;
+	color: #0f0;
+	text-decoration: none;
+}
+i:hover, i:hover *, i:target, i:target>a {
+	color: black;
+	background: #0f0 !important;
+}
+.problem {
+	color:red !important;
+}
+
+/* Additions: sticky header line, pinned rows, the prompt, screen-reader table, phones. */
+.head {
+	display: block;
+	position: sticky;
+	top: 0;
+	background: black;
+	z-index: 1;
+}
+i.pinned>a:first-child::before {
+	content: "*";
+	position: absolute;
+	margin-left: -1ch;
+}
+.prompt input {
+	font: inherit;
+	color: #0d0;
+	background: transparent;
+	border: 0;
+	outline: 0;
+	padding: 0;
+	width: 60ch;
+	caret-color: #0f0;
+}
+.prompt input:focus-visible { outline: 1px dotted #0f0; }
+.sr-only:not(:focus-within) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+/* The table appears when a keyboard user tabs into it (the screen's own links are mouse-only). */
+#a11y:focus-within { margin-top: 1em; border-collapse: collapse; }
+#a11y:focus-within th, #a11y:focus-within td { padding: 0 1ch; text-align: right; white-space: nowrap; }
+@media (max-width: 700px) {
+	body { font-size: 8pt; padding: 0.5em; }
+	.prompt input { width: 30ch; }
+}

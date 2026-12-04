@@ -1,0 +1,77 @@
+# Upstream host resolved per request (not at start), so nginx starts even when offline.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=300s ipv6=off;
+resolver_timeout 5s;
+
+# Upstream copies are cached for 60 s; the lock and stale-while-updating mean upstream sees
+# at most one request per file per minute, however many readers there are.
+proxy_cache_path /tmp/cache levels=1 keys_zone=data:1m max_size=16m inactive=1d use_temp_path=off;
+
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+
+    # The page builds HTML from data files: only our own scripts may run, whatever the data holds.
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Cache-Control no-cache always;    # revalidate (ETag) so an update reaches every browser
+
+    location = /healthz {
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Old sort page URLs (priced.html, est_yieldu.html, ...): same page, the sort comes from the path.
+    location ~ ^/[a-z_0-9]+[du]\.html$ {
+        try_files /index.html =404;
+    }
+
+    # Data files: the mounted ./data folder, then UPSTREAM, then the bundled sample.
+    location ~ ^/(dtaostats\.(?:json|csv))$ {
+        access_log /dev/stdout data if=$log_data;
+        root /data;
+        try_files /$1 @upstream;
+        add_header X-Data-Source local always;
+        add_header Cache-Control no-cache always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location @upstream {
+        access_log /dev/stdout data if=$log_data;
+        error_log /dev/stderr crit;          # a failed upstream shows as src=sample in the access line
+        set $upstream "${UPSTREAM}";
+        if ($upstream = "") {
+            return 404;
+        }
+        proxy_pass $upstream$uri;
+        proxy_set_header Accept-Encoding "";      # cache plain bodies; gzip happens on the way out
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 3;                # leaf, intermediate, root
+        proxy_connect_timeout 3s;            # cold start with upstream down: the sample after 3 s
+        proxy_read_timeout 10s;
+        proxy_cache data;
+        proxy_cache_key $uri;
+        proxy_cache_valid 200 404 60s;           # a missing file is asked for once a minute; a stale good copy wins
+        proxy_cache_lock on;
+        proxy_cache_lock_timeout 10s;
+        proxy_cache_use_stale error timeout updating http_404 http_500 http_502 http_503 http_504;
+        proxy_cache_background_update on;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;
+        proxy_hide_header Set-Cookie;
+        proxy_intercept_errors on;
+        error_page 404 500 502 503 504 = @sample;
+        add_header X-Data-Source upstream always;
+        add_header Cache-Control no-cache always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location @sample {
+        access_log /dev/stdout data if=$log_data;
+        root /usr/share/nginx/html/sample;
+        try_files $uri =404;
+        add_header X-Data-Source sample always;
+        add_header Cache-Control no-cache always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+}

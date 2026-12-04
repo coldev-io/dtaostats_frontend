@@ -1,0 +1,3 @@
+# Files the backend writes into the mounted data folder.
+/data/*
+!/data/.gitkeep
