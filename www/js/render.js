@@ -124,11 +124,11 @@ function header(t, view, query) {
     return ' ' + t.columns.map((col) =>
       `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${col.head[0]}</a>${nbsp(col.head[1])}`).join('');
   }
-  // Phone layout: pad each label to its column's width.
+  // Phone layout: each label right-aligned over its column (SN left-aligned).
   return t.columns.map((col, i) => {
     const width = Math.max(1, ...t.lines.map((l) => strip(l.cells[i]).length));
-    const label = col.head[0].length >= width ? col.head[0] : ' '.repeat(width - col.head[0].length - 1) + col.head[0] + ' ';
-    return `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${nbsp(label.replace(/ /g, '_'))}</a>`;
+    const label = i === 0 ? ` ${col.head[0]}`.padEnd(width) : col.head[0].padStart(width);
+    return `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${label.replace(/ /g, '&nbsp;')}</a>`;
   }).join('');
 }
 

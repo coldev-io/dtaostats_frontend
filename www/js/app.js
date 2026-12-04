@@ -2,7 +2,7 @@
 import { run } from './commands.js';
 import { load } from './data.js';
 import { esc } from './format.js';
-import { PROMPT, screen } from './render.js';
+import { PROMPT, screen, strip, table } from './render.js';
 import { queryOf, urlOf, viewFromUrl } from './view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,8 +30,24 @@ function status() {
   $('status').textContent = `# ${parts.join(' · ')}`;
 }
 
+/** The same table for screen readers: real headers and cells, all columns. */
+function a11y() {
+  const t = table(data, { ...view, narrow: false });
+  // burn% and the liquidation ratio print inside their neighbours' cells: skip their empty columns.
+  const keep = t.columns.map((_, i) => t.lines.some((l) => l.cells[i] !== ''));
+  const th = t.columns.filter((_, i) => keep[i])
+    .map((c) => `<th scope="col" title="${esc(c.title)}">${esc(c.head[0])}</th>`).join('');
+  const cell = (c, i) => (i ? `<td>${esc(strip(c).trim())}</td>` : `<th scope="row">${esc(strip(c).trim())}</th>`);
+  const rows = t.lines.map((l) => `<tr>${l.cells.filter((_, i) => keep[i]).map(cell).join('')}</tr>`);
+  $('a11y').innerHTML = `<caption>Subnets at block ${t.block ?? 'unknown'}, sorted by ${esc(view.sort)}</caption>` +
+    `<thead><tr>${th}</tr></thead><tbody>${rows.join('')}</tbody>`;
+}
+
 function draw() {
-  if (data) $('screen').innerHTML = screen(data, view, { sticky: true, query: queryOf(view, phone) });
+  if (data) {
+    $('screen').innerHTML = screen(data, view, { sticky: true, query: queryOf(view, phone) });
+    a11y();
+  }
   $('log').innerHTML = log.join('');
   status();
 }
