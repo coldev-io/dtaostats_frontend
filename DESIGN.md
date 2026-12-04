@@ -20,7 +20,8 @@ pages are from block 9,645,648).
 | Highlight (price pages only) | a row whose `alpha_in/alpha_held` is higher than every row above it | exact match on `priced.html` and `priceu.html` |
 | `mcap` tooltip | `price × (alpha_in + alpha_held)`, `%.1fkτ` | 131/131 rows |
 | Burn tooltip | `round(alpha_out) α out - round(alpha_held) α held = round(alpha_burned) α burned` | all rows |
-| Liquidation tooltip | constant-product move from `(tao_in, alpha_in)` to `eq_price`: `selling/buying |a'−alpha_in| kα for |tao_in−t'| τ`, with `a' = √(k/eq)`, `t' = √(k·eq)`, `k = tao_in·alpha_in` | matches to 0.1 |
+| Liquidation tooltip | from the trading price `tp` to `eq_price` along the pool curve: `Δα = alpha_in·\|√(tp/eq) − 1\|`, `Δτ = tao_in·\|1 − √(eq/tp)\|`, `selling` if `tp > eq`; under 1 kα: `price is (roughly) equal to liquidation price` (cut-off assumed between the observed 356 α and 1000.1 α) | 390/390 tooltips in three live snapshots |
+| `tao_locked`, `low_price` | `tao_in·alpha_in / (alpha_in + alpha_held − alpha_protocol)`; `low_price = tao_locked /` the same | exact, 131 rows |
 | Footer totals | `Σ tao_in`, `Σ tao_locked`, their ratio | exact |
 | JSON keys | `yield_4wpct` = CSV `est_yield_per_4week%`; `burnpct` = `miner_burn/100 × 0.41`; `alpha_ratio` = `alpha_in/alpha_held` | max diff ≤ 5e-5 over 131 rows |
 
@@ -41,7 +42,8 @@ www/js/data.js      fetch + parse JSON/CSV, merge into one row per subnet
 www/js/render.js    pure functions: rows, markers, footer, as HTML strings
 www/js/app.js       state, flags, keys, prompt, refresh
 www/sample/         bundled sample (the fixture data)
-test/*.test.mjs     node --test: golden render, sort pages, markers, schema tolerance
+test/*.test.mjs     node --test: golden render, sort pages, markers, schema tolerance, formatting
+test/live.mjs       optional diff of the rendered live data against the live page
 ```
 
 - **Data lookup in nginx:** `/dtaostats.{json,csv}` is served from `/data` (the mounted folder
