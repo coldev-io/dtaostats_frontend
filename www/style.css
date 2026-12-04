@@ -1,0 +1,68 @@
+html {
+	background: black;
+	padding: 0;
+	margin: 0;
+}
+body {
+	font-family: Courier, monospace;
+	font-size: 9.5pt;
+	white-space: pre;
+	color: #0d0;
+	padding: 1em;
+	margin: 0;
+}
+
+body.readme {
+    font-family: Tahoma, sans-serif;
+    font-size: 11pt;
+    white-space: normal;
+}
+
+pre {
+	margin: 1em;
+	padding: 1em;
+	background:#444;
+	border: 1px solid white;
+	white-space: pre-line;
+}
+
+a[title] {
+	text-decoration: underline;
+	color: #0f0;
+	font-weight: bold;
+}
+span {
+	color: #ddd;
+}
+u {
+	text-decoration: none;
+}
+i {
+	font-style: normal;
+	display: inline-block;
+	line-height: 1em;
+	padding: 0.1em 0;
+	cursor: crosshair;
+}
+i:nth-child(10n+1 of i),
+i:nth-child(10n+2 of i),
+i:nth-child(10n+3 of i),
+i:nth-child(10n+4 of i),
+i:nth-child(10n+5 of i) {background:#333;}
+
+i.highlight {
+	background: #444 !important;
+}
+i>a {
+	font-style: normal;
+	color: #0f0;
+	text-decoration: none;
+}
+i:hover, i:hover *, i:target, i:target>a {
+	color: black;
+	background: #0f0 !important;
+}
+.problem {
+	color:red !important;
+}
+
