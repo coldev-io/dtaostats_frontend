@@ -1,0 +1,157 @@
+// The column table. Each entry renders its exact text segment (separator included), so the
+// full row is the concatenation and the phone layout is a subset. Header labels, gaps and
+// tooltips are copied from the live page; `formula` is shown by `help <column>`.
+import { esc, fix, fixUnit, isNum } from './format.js';
+
+const m = (v) => (isNum(v) ? v * 1000 : null);            // τ/α → mτ/α
+const k = (v) => (isNum(v) ? v / 1000 : null);            // α → kα
+const u = (title, body) => `<u title="${esc(title)}">${body}</u>`;
+
+function burnTitle(r) {
+  return `${fix(r.alpha_out, 0, 0)} α out - ${fix(r.alpha_held, 0, 0)} α held = ${fix(r.alpha_burned, 0, 0)} α burned`;
+}
+
+// Constant-product move from (tao_in, alpha_in) to eq_price: a' = √(k/eq), t' = √(k·eq).
+function liqTitle(r) {
+  if (![r.tao_in, r.alpha_in, r.eq_price].every(isNum) || r.eq_price <= 0) return null;
+  const kk = r.tao_in * r.alpha_in;
+  const a = Math.sqrt(kk / r.eq_price), t = Math.sqrt(kk * r.eq_price);
+  // The live page switches wording somewhere between 76 α and 1005 α; 100 α is our assumption.
+  if (Math.abs(a - r.alpha_in) < 100) return 'price is (roughly) equal to liquidation price';
+  const verb = a > r.alpha_in ? 'selling' : 'buying';
+  return `${verb} ${fix(Math.abs(a - r.alpha_in) / 1000, 0, 1)} kα for ${fix(Math.abs(r.tao_in - t), 0, 1)} τ ` +
+    `would lead to equilibrium between price and liquidation price at ${fix(m(r.eq_price), 0, 2)} mτ/α`;
+}
+
+function ratio(v) {
+  if (!isNum(v) || v <= 0) return '-'.padStart(9);
+  return v >= 1 ? `${fix(v, 4, 2)}:1.00` : `1.00:${fix(1 / v, 4, 2)}`;
+}
+
+export const COLUMNS = [
+  {
+    id: 'sn', sort: 'sn', head: ['SN', '____'], title: 'subnet number', narrow: true,
+    value: (r) => r.sn, formula: 'netuid',
+    cell: (r, x) => `<a href="#sn${r.sn}">${String(r.sn).padStart(3)}</a>${x.marker}`,
+  },
+  {
+    id: 'price', sort: 'price', head: ['tr.price', '____'], title: 'current price: alpha_sqrt', narrow: true,
+    value: (r) => r.price, formula: 'price = tao_in / alpha_in (pool spot price), mτ/α',
+    cell: (r, x) => `<a href="https://taostats.io/subnets/${r.sn}/chart" class="" title="mcap: ${x.mcap}">` +
+      `${fixUnit(m(r.price), 0, 3, ' mτ/α')}</a>`,
+  },
+  {
+    id: 'mprice', sort: 'mprice', head: ['m.price', '__dereg__'], title: 'moving average price used for dereg order',
+    value: (r) => r.moving_price, formula: 'moving_price = SubnetMovingPrice; dereg: lowest among non-immune subnets',
+    cell: (r, x) => ` ${fixUnit(m(r.moving_price), 6, 3, ' mτ/α')} ${x.dereg ? 'now' : '   '}`,
+  },
+  {
+    id: 'low_price', sort: 'low_price', head: ['low price', '_'],
+    title: 'lowest price: τ_locked/(α_in+α_held) - the price when all holders dump their α',
+    value: (r) => r.low_price, formula: 'low_price = tao_locked / (alpha_in + alpha_held)',
+    cell: (r) => fixUnit(m(r.low_price), 7, 1, ' mτ/α'),
+  },
+  {
+    id: 'low_ratio', sort: 'low_ratio', head: ['low%', '___'],
+    title: 'lowest price as percentage of current price: τ_locked/(α_in+α_held)/τ_in*α_in - the maximum price drop on full dump of α held',
+    value: (r) => r.low_pct, formula: 'low% = low_price / price × 100',
+    cell: (r) => `=${fixUnit(r.low_pct, 4, 1, '%')}`,
+  },
+  {
+    id: 'eqprice', sort: 'eqprice', head: ['eqpr', '_______'], title: 'price at equilibrium',
+    value: (r) => r.eq_price, formula: 'eq_price = tao_in × alpha_in / ((alpha_in + alpha_held) / 2)²',
+    cell: (r) => fix(m(r.eq_price), 9, 4),
+  },
+  {
+    id: 'tao_in', sort: 'tao_in', head: ['τ in', '____'], title: 'τ in the LP', narrow: true,
+    value: (r) => r.tao_in, formula: 'tao_in = SubnetTAO, τ', cell: (r) => fix(r.tao_in, 9, 1),
+  },
+  {
+    id: 'alpha_in', sort: 'alpha_in', head: ['kαin', '__'], title: 'α in the LP, per 1000',
+    value: (r) => r.alpha_in, formula: 'alpha_in = SubnetAlphaIn, kα', cell: (r) => fix(k(r.alpha_in), 8, 1),
+  },
+  {
+    id: 'alpha_held', sort: 'alpha_held', head: ['kαheld', '/prot_'],
+    title: 'α held by holders, per 1000; equal to α_out-α_burned, INCLUDES protocol alpha',
+    value: (r) => r.alpha_held, formula: 'alpha_held = alpha_out - alpha_burned; prot = SubnetProtocolAlpha, kα',
+    cell: (r) => fix(k(r.alpha_held), 8, 1) + (r.alpha_protocol > 0 ? `/${fix(k(r.alpha_protocol), 4, 1)}` : '     '),
+  },
+  {
+    id: 'alpha_burned', sort: 'alpha_burned', head: ['kαbrnd', '_'],
+    title: 'the amount of α burned (SubnetAlphaOut minus sum(holdings))',
+    value: (r) => r.alpha_burned, formula: 'alpha_burned = SubnetAlphaOut - Σ holdings, kα',
+    cell: (r) => ` ${u(burnTitle(r), `${fix(k(r.alpha_burned), 6, 1)}=${fixUnit(r.burned_pct, 4, 1, '%')}`)}`,
+  },
+  {
+    id: 'bratio', sort: 'bratio', head: ['burn%', '_'], title: 'the amount of α burned as percentage of α out',
+    value: (r) => r.burned_pct, formula: 'burn% = alpha_burned / alpha_out × 100', cell: () => '',
+  },
+  {
+    id: 'ratio', sort: 'ratio', head: ['αin:αheld', '___'], title: 'the ratio between α in and α held',
+    value: (r) => r.alpha_ratio, formula: 'alpha_in / alpha_held', cell: (r) => ` ${ratio(r.alpha_ratio)}`,
+  },
+  {
+    id: 'tao_locked', sort: 'tao_locked', head: ['τlocked', '____'],
+    title: 'the amount of τ locked in the pool; what remains in the LP if all holders sell their α',
+    value: (r) => r.tao_locked, formula: 'tao_locked = τ left in the pool after all held α is sold, τ',
+    cell: (r) => fix(r.tao_locked, 10, 1),
+  },
+  {
+    id: 'dereg_excess', sort: 'dereg_excess', head: ['τde', '__'], title: 'dereg excess in τ',
+    value: (r) => r.tao_dereg_excess, formula: 'tao_dereg_excess, τ', cell: (r) => fix(r.tao_dereg_excess, 7, 1),
+  },
+  {
+    id: 'liq_price', sort: 'liq_price', head: ['liq price', '___'],
+    title: 'liquidation price; τ in the pool divided by α held, the price holders get if the subnet would be dissolved',
+    value: (r) => r.liq_price, formula: 'liq_price = tao_in / alpha_held',
+    cell: (r) => {
+      const body = `${fixUnit(m(r.liq_price), 6, 2, ' mτ/α')}=${fixUnit(r.liq_pct, 5, 1, '%')}`;
+      const t = liqTitle(r);
+      return ` ${t ? u(t, body) : body}`;
+    },
+  },
+  {
+    id: 'liq_ratio', sort: 'liq_ratio', head: ['ratio', '_'], title: 'liquidation price : current price',
+    value: (r) => r.liq_pct, formula: 'liq_price / price × 100', cell: () => '',
+  },
+  {
+    id: 'root_prop', sort: 'root_prop', head: ['prop', '__'], title: 'root proportion for this subnet', narrow: true,
+    value: (r) => r.root_prop, formula: 'root_proportion = tao_weight / (tao_weight + alpha_issuance)',
+    cell: (r) => ` ${fix(r.root_prop, 5, 3)}`,
+  },
+  {
+    id: 'apy', sort: 'apy', head: ['DPY  WPY   FPY  APY', '___'],
+    title: 'APY in α (day, week, 4-week, year); ignores α depreciation due to root sell pressure!',
+    value: (r) => r.yield_365d, formula: 'α yield over 1, 7, 28 and 365 days, %',
+    cell: (r) => ' ' +
+      u('DPY; daily percentage yield of α', fixUnit(r.yield_1d, 3, 1, '%')) +
+      u('WPY; weekly percentage yield of α', fixUnit(r.yield_7d, 4, 1, '%')) +
+      u('FPY; 4-weekly percentage yield of α', fixUnit(r.yield_28d, 5, 1, '%')) +
+      u('APY; annual percentage yield of α', fixUnit(r.yield_365d, 6, 1, '%')),
+  },
+  {
+    id: 'price_drop', sort: 'price_drop', head: ['d/w/4w pricedrop', '__'],
+    title: 'simulated price drop due to root selling in 1, 7 and 28 days', narrow: true,
+    value: (r) => r.drop_28d, formula: 'simulated price change after 1, 7 and 28 days, %',
+    cell: (r) => [r.drop_1d, r.drop_7d, r.drop_28d].map((v) => fixUnit(v, 5, 1, '%')).join(''),
+  },
+  {
+    id: 'net_yield', sort: 'net_yield', head: ['4w yld', '__'],
+    title: 'combined result of 4 week yield and price drop, excludes other sell pressure',
+    value: (r) => r.net_yield_28d, formula: '4-week yield combined with the 4-week price drop, %',
+    cell: (r) => fixUnit(r.net_yield_28d, 6, 1, '%'),
+  },
+  {
+    id: 'miner_burn', sort: 'miner_burn', head: ['burn%', '_'], title: 'miner burn %',
+    value: (r) => r.miner_burn, formula: 'share of miner emission burned or recycled, %',
+    cell: (r) => fixUnit(r.miner_burn, 6, 1, '%'),
+  },
+  {
+    id: 'est_yield', sort: 'est_yield', head: ['4w est', '_'],
+    title: 'combined result of 4 week yield, price drop, including miner sell pressure (assuming miners sell all their earnings)',
+    narrow: true, value: (r) => r.est_yield_28d, formula: '4w yld including miner sell pressure, %',
+    cell: (r) => fixUnit(r.est_yield_28d, 6, 1, '%'),
+  },
+];
+
+export const BY_SORT = new Map(COLUMNS.map((c) => [c.sort, c]));

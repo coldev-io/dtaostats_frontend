@@ -1,0 +1,168 @@
+// Pure rendering: rows + view → the terminal screen as an HTML string (no DOM needed).
+import { COLUMNS, BY_SORT } from './columns.js';
+import { dateUtc, esc, fix, fixUnit, isNum } from './format.js';
+
+// Chain constants, used when the backend does not export them (see README "Row markers").
+export const CHAIN = {
+  immunity: 432_000,             // NetworkImmunityPeriod on finney, block 9,645,574 (coinbase/root.rs)
+  oneYear: 7200 * 365 + 1800,    // staking/lock.rs::ONE_YEAR, minimum age for an ownership takeover
+  skullAge: 1_296_000,           // 180 days, as on the live page (= SubtensorInitialNetworkImmunity)
+  blockTime: 12,
+};
+export const PROMPT = '(.venv) root@dtaostats.io:/var/www/html# ';
+export const DEFAULT_VIEW = { sort: 'est_yield', dir: 'u', grep: '', pins: [], narrow: false };
+const DISCLAIMER = 'The information presented here does not constitute financial advice, and may contain errors. ' +
+  'Use at your own risk, do your own research. For detailed calculations please use the numbers in the CSV at ' +
+  '<a href="https://dtaostats.io/dtaostats.csv">https://dtaostats.io/dtaostats.csv</a> or the JSON at ' +
+  '<a href="https://dtaostats.io/dtaostats.json">https://dtaostats.io/dtaostats.json</a>, as they have more ' +
+  'decimals than those presented here.';
+
+const nbsp = (s) => s.replace(/_/g, '&nbsp;');
+const strip = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
+function chainOf(meta) {
+  return {
+    immunity: meta.network_immunity_period ?? CHAIN.immunity,
+    blockTime: meta.block_time ?? CHAIN.blockTime,
+  };
+}
+
+const isImmune = (r, block, c) => isNum(block) && isNum(r.registered_at) && block < r.registered_at + c.immunity;
+
+/** Row marker: 💀 younger than 180 days, + younger than ONE_YEAR (README "Row markers"). */
+export function marker(r, block, c) {
+  if (!isNum(block) || !isNum(r.registered_at)) return '&nbsp;&nbsp;';
+  const age = block - r.registered_at;
+  const days = (blocks) => fix((blocks * c.blockTime) / 86400, 0, 1);
+  if (age < CHAIN.skullAge) {
+    const left = r.registered_at + c.immunity - block;
+    const why = left > 0 ? `${days(left)} days of immunity left` : 'not immune';
+    return `<u title="UNFAVORABLE DEREG LOGIC - DO NOT TOUCH (${why})">💀</u>`;
+  }
+  if (age < CHAIN.oneYear) return `<u title="${days(age)} days old, not ready for takeover">+</u>&nbsp;`;
+  return '&nbsp;&nbsp;';
+}
+
+/** coinbase/root.rs::get_network_to_prune: lowest moving price among non-immune, ties to oldest. */
+export function pruneCandidate(rows, block, c) {
+  let best = null;
+  for (const r of rows) {
+    if (!isNum(r.moving_price) || !isNum(block) || isImmune(r, block, c)) continue;
+    if (!best || r.moving_price < best.moving_price ||
+      (r.moving_price === best.moving_price && r.registered_at < best.registered_at)) best = r;
+  }
+  return best?.sn ?? null;
+}
+
+/** Order rows for a view: `d` ascending, `u` descending, missing values last. */
+export function order(rows, view, block, c) {
+  const col = BY_SORT.get(view.sort) ?? BY_SORT.get(DEFAULT_VIEW.sort);
+  const sign = (view.dir ?? 'u') === 'd' ? 1 : -1;
+  let list = rows;
+  if (col.sort === 'mprice') list = rows.filter((r) => !isImmune(r, block, c));   // dereg order
+  return [...list].sort((a, b) => {
+    const x = col.value(a), y = col.value(b);
+    if (!isNum(x) || !isNum(y)) return isNum(x) ? -1 : isNum(y) ? 1 : a.sn - b.sn;
+    return sign * (x - y) || a.sn - b.sn;
+  });
+}
+
+function extraColumns(meta) {
+  if (!Array.isArray(meta.columns)) return [];
+  const known = new Set(COLUMNS.map((c) => c.id));
+  return meta.columns.filter((s) => s && s.key && !known.has(s.key)).map((s) => {
+    const w = Number(s.width) || 9, p = Number.isInteger(s.decimals) ? s.decimals : 2;
+    return {
+      id: s.key, sort: s.key, head: [esc(s.header ?? s.key), '_'], title: s.title ?? s.key,
+      value: (r) => r[s.key], formula: s.formula ?? 'from the backend',
+      cell: (r) => ' ' + fixUnit(typeof r[s.key] === 'number' ? r[s.key] : null, w, p, esc(s.unit ?? '')),
+    };
+  });
+}
+
+/** Everything the screen needs, derived once per data load and view. */
+export function table(data, view) {
+  const { meta, rows } = data;
+  const c = chainOf(meta);
+  const block = meta.block;
+  const prune = pruneCandidate(rows, block, c);
+  let list = order(rows, view, block, c);
+  const columns = [...COLUMNS, ...extraColumns(meta)].filter((col) => !view.narrow || col.narrow);
+  let best = -Infinity;
+  const lines = list.map((r) => {
+    let highlight = false;
+    if (view.sort === 'price' && isNum(r.alpha_ratio) && r.alpha_ratio > best) { best = r.alpha_ratio; highlight = true; }
+    const mcap = isNum(r.price) && isNum(r.alpha_in) && isNum(r.alpha_held)
+      ? `${fix((r.price * (r.alpha_in + r.alpha_held)) / 1000, 0, 1)}kτ` : '-';
+    const x = { marker: marker(r, block, c), dereg: r.sn === prune, mcap };
+    const cells = columns.map((col) => col.cell(r, x));
+    return { sn: r.sn, r, highlight, cells, html: cells.join('') };
+  });
+  if (view.grep) {
+    let re;
+    try { re = new RegExp(view.grep, 'i'); } catch { re = { test: (s) => s.toLowerCase().includes(view.grep.toLowerCase()) }; }
+    lines.splice(0, lines.length, ...lines.filter((l) => view.pins.includes(l.sn) || re.test(strip(l.html))));
+  }
+  const pinned = view.pins.map((sn) => lines.find((l) => l.sn === sn)).filter(Boolean);
+  list = [...pinned, ...lines.filter((l) => !view.pins.includes(l.sn))];
+  return { meta, block, columns, lines: list, pinned: new Set(pinned.map((l) => l.sn)) };
+}
+
+function header(t, view, query) {
+  const dir = view.dir === 'd' ? 'u' : 'd';
+  if (!view.narrow) {
+    return ' ' + t.columns.map((col) =>
+      `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${col.head[0]}</a>${nbsp(col.head[1])}`).join('');
+  }
+  // Phone layout: pad each label to its column's width.
+  return t.columns.map((col, i) => {
+    const width = Math.max(1, ...t.lines.map((l) => strip(l.cells[i]).length));
+    const label = col.head[0].length >= width ? col.head[0] : ' '.repeat(width - col.head[0].length - 1) + col.head[0] + ' ';
+    return `<a href="${col.sort}${dir}.html${query}" title="${esc(col.title)}">${nbsp(label.replace(/ /g, '_'))}</a>`;
+  }).join('');
+}
+
+function footer(t, rows) {
+  const sum = (k) => rows.reduce((s, r) => s + (isNum(r[k]) ? r[k] : 0), 0);
+  const total = sum('tao_in'), locked = sum('tao_locked'), m = t.meta;
+  const f3 = (v) => fix(isNum(v) ? v : null, 0, 3);
+  return `block #${isNum(t.block) ? t.block : '-'}: τ in pools: ${fix(total, 0, 1)} total, ${fix(locked, 0, 1)} locked ` +
+    `(${fix(total ? (locked / total) * 100 : null, 0, 1)}%), emission ${f3(m.emission)} τ/block, ` +
+    `root selling ${f3(m.root_sell)} τ/block, ${f3(m.burn_as_alpha)} τ/block burned (as alpha), ` +
+    `${f3(m.locked_increase)} τ/block increase of locked τ`;
+}
+
+/** The command line, carrying the current flags: it doubles as the permalink. */
+export function command(view) {
+  const flags = [];
+  if (view.sort !== DEFAULT_VIEW.sort || view.dir !== DEFAULT_VIEW.dir) {
+    flags.push(`--sort ${view.sort}`, view.dir === 'd' ? '--asc' : '--desc');
+  }
+  if (view.grep) flags.push(`--grep '${view.grep}'`);
+  if (view.pins.length) flags.push(`--pin ${view.pins.join(',')}`);
+  if (view.narrow) flags.push('--narrow');
+  return ['python tokenomics.py --step 20', ...flags].join(' ');
+}
+
+/** The whole screen above the interactive prompt. */
+export function screen(data, view, { query = '' } = {}) {
+  const t = table(data, view);
+  const time = data.meta.time;
+  const rows = t.lines.map((l) => {
+    const cls = [l.highlight ? 'highlight' : '', t.pinned.has(l.sn) ? 'pinned' : ''].filter(Boolean).join(' ');
+    return `<i id="sn${l.sn}" class="${cls}">${l.html}</i>`;
+  });
+  return [
+    `<span>${PROMPT}date --utc</span>`,
+    `<b>${isNum(time) ? dateUtc(time) : '-'}</b>`,
+    `<span>${PROMPT}${esc(command(view))}</span>`,
+    header(t, view, query),
+    ...rows,
+    `<b>${footer(t, data.rows)}</b>`,
+    `<span>${PROMPT}echo "$DISCLAIMER"</span>`,
+    `<i style="width:100%;white-space:pre-line;">${DISCLAIMER}</i>`,
+  ].join('\n') + '\n';
+}
+
+export { strip };
