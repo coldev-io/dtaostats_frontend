@@ -1,14 +1,15 @@
 // Number formatting that reproduces Python's '%W.Pf', which tokenomics.py uses for every cell.
 
-// Python rounds an exact binary tie half-to-even; Number.toFixed rounds it away from zero.
-// A tie at precision p is only possible when x has at most p+1 decimals, so detect that case.
+// Both round the exact binary value of x. They differ only on an exact tie (e.g. 0.125, but not
+// 0.65, whose double is 0.6500000000000000222…): Python rounds it half-to-even, toFixed away
+// from zero. toFixed(100) gives the exact expansion for the magnitudes we print.
 function pyFixed(x, p) {
   const s = x.toFixed(p);
-  const longer = x.toFixed(p + 1);
-  if (!longer.endsWith('5') || Number(longer) !== x) return s;
-  const down = Number(longer.slice(0, -1));                 // truncated toward zero
-  const lastDigit = Number(down.toFixed(p).slice(-1));
-  return lastDigit % 2 === 0 ? down.toFixed(p) : s;
+  const exact = x.toFixed(100);
+  const i = exact.indexOf('.') + p + 1;                     // first digit beyond precision p
+  if (exact[i] !== '5' || /[1-9]/.test(exact.slice(i + 1))) return s;
+  const truncated = exact.slice(0, p ? i : i - 1);          // toward zero
+  return Number(truncated.at(-1)) % 2 === 0 ? truncated : s;
 }
 
 const missing = (v) => v === null || v === undefined || !Number.isFinite(v);
