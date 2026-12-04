@@ -127,14 +127,15 @@ i.target > a {
   }
 }
 
-/* phones: the table scrolls sideways with the page; the prompts wrap so the filter stays in reach */
+/* phones: the table scrolls sideways with the page; the prompts and comments wrap so the filter stays in reach */
 @media (max-width: 700px) {
   body {
     font-size: 8pt;
     padding: 0.5em;
   }
 
-  .prompt {
+  .prompt,
+  .comment {
     white-space: pre-wrap;
   }
 }

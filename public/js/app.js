@@ -51,29 +51,26 @@ function saveHighlight() {
 
 // ---------------------------------------------------------------- loading
 
-async function fetchText(url) {
+/** Fetch and parse one data file: {data, modified (unix seconds)}; null when that source is switched off. */
+async function fetchData(url, parse) {
+  if (!url) return null;
   const response = await fetch(url, { cache: 'no-cache' });
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.text();
+  return { data: parse(await response.text()), modified: Date.parse(response.headers.get('last-modified')) / 1000 };
 }
 
 async function load() {
   const started = performance.now();
-  const [json, csv] = await Promise.allSettled([
-    CONFIG.jsonUrl ? fetchText(CONFIG.jsonUrl).then(JSON.parse) : Promise.resolve(null),
-    CONFIG.csvUrl ? fetchText(CONFIG.csvUrl).then(parseCSV) : Promise.resolve(null),
-  ]);
+  const [json, csv] = await Promise.allSettled([fetchData(CONFIG.jsonUrl, JSON.parse), fetchData(CONFIG.csvUrl, parseCSV)]);
   const failures = [json, csv].filter((r) => r.status === 'rejected').map((r) => r.reason.message);
-  if (json.status === 'rejected' && csv.status === 'rejected') throw new Error(failures.join('; '));
+  if (failures.length === 2) throw new Error(failures.join('; '));
   failures.forEach((f) => console.warn('[dtaostats] partial data:', f));
 
-  const { meta, rows } = combine(json.value, csv.value);
+  const { meta, rows } = combine(json.value?.data, csv.value?.data);
   if (rows.length === 0) throw new Error(failures.join('; ') || 'no subnets in the data');
-  const context = {
-    block: meta.block,
-    immunityPeriod: meta.network_immunity_period ?? CONFIG.immunityPeriod,
-  };
-  deriveAll(rows, context);
+  // Only the JSON says when the data was computed; without it the CSV file's own date stands in.
+  meta.time ??= csv.value?.modified;
+  deriveAll(rows, { block: meta.block, immunityPeriod: meta.network_immunity_period ?? CONFIG.immunityPeriod });
   log(`loaded block ${meta.block ?? '?'}: ${rows.length} subnets in ${Math.round(performance.now() - started)} ms`
     + (failures.length ? ` (missing: ${failures.join('; ')})` : ''));
   return { meta, rows, failures };
@@ -186,14 +183,16 @@ function markTarget() {
 
 const STALE_SECONDS = 900;
 
+/** The date line: when the data was computed, then its block and age as a shell comment. */
 function renderAge() {
-  const time = state.meta.time;
+  const { time, block } = state.meta;
   const seconds = Date.now() / 1000 - time;
-  $('date').textContent = utcDate(time) || 'no data';
+  const stale = seconds > STALE_SECONDS;
+  $('date').textContent = utcDate(time) || (state.rows.length ? 'time of the data unknown' : 'no data');
   $('age').textContent = Number.isFinite(time)
-    ? ` # block ${state.meta.block ?? '?'}, data ${age(seconds)} old${seconds > STALE_SECONDS ? ' (stale)' : ''}`
+    ? ` # ${block === undefined ? '' : `block ${block}, `}data ${age(seconds)} old${stale ? ' (stale)' : ''}`
     : '';
-  $('age').classList.toggle('problem', seconds > STALE_SECONDS);
+  $('age').classList.toggle('problem', stale);
 }
 
 function render() {
@@ -224,9 +223,18 @@ function updateUrl() {
   window.history.replaceState(null, '', `?${q}${window.location.hash}`);
 }
 
+/** The disclaimer names the data files by their full address, as the original does. */
+function linkDataFiles() {
+  for (const [selector, url] of [['a.data-json', CONFIG.jsonUrl], ['a.data-csv', CONFIG.csvUrl]]) {
+    const a = document.querySelector(selector);
+    if (!url) continue;
+    a.href = url;
+    a.textContent = a.href;
+  }
+}
+
 function setup() {
-  for (const a of document.querySelectorAll('a.data-json')) a.href = CONFIG.jsonUrl;
-  for (const a of document.querySelectorAll('a.data-csv')) a.href = CONFIG.csvUrl;
+  linkDataFiles();
 
   $('head').addEventListener('click', (event) => {
     const a = event.target.closest('a[data-sort]');
