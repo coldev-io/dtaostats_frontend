@@ -14,7 +14,7 @@ export const ALIASES = {
   price: ['trading_price', 'price'], // tr.price; the CSV only has the spot price, see deriveTradingPrice
   trading_price: ['trading_price'],
   spot_price: ['price'], // tao_in / alpha_in
-  w2: ['w2'], // alpha weight of the pool (CSV)
+  w2: ['w2'], // the TAO side's weight in the pool (CSV; the chain's SwapBalancer value)
   mprice: ['moving_price', 'mprice', 'm_price'],
   registered_at: ['registered_at'],
   low_price: ['low_price'],
@@ -124,8 +124,9 @@ export function combine(json, csvRows) {
 const close = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-6 * Math.abs(b);
 
 /**
- * tr.price is the pool's trading price, (w1 / w2) * tao_in / alpha_in. The JSON
- * has it; the CSV has the spot price and the alpha weight w2 instead.
+ * tr.price is the pool's trading price, (w1 / w2) * tao_in / alpha_in, with w2
+ * the weight of the TAO side and w1 = 1 - w2. The JSON has the price itself;
+ * the CSV has the spot price tao_in / alpha_in and w2 instead.
  */
 function deriveTradingPrice(r) {
   if (r.trading_price === undefined && r.spot_price > 0 && r.w2 > 0 && r.w2 < 1) {

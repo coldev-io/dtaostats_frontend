@@ -61,14 +61,14 @@ export function nextSort(current, key) {
   return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
 }
 
+/** Does the page of this sort key highlight the row? */
+export const isMarked = (row, key) => Boolean(SORTS[key]?.marks?.(row));
+
 /**
  * The rows a sort order lists, in that order, as a new array. As on the original's
  * pages, equal values stay in the order of the data (in dtaostats.io's files:
  * price, lowest first). A missing value goes last in either direction.
  */
-/** Does the page of this sort key highlight the row? */
-export const isMarked = (row, key) => Boolean(SORTS[key]?.marks?.(row));
-
 export function sortRows(rows, { key, dir }) {
   const { value, ties, only } = SORTS[key] ?? SORTS[DEFAULT_SORT.key];
   const sign = dir === 'asc' ? 1 : -1;
