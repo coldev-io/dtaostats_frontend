@@ -61,32 +61,28 @@ export function parseValue(raw) {
   return s;
 }
 
-/** Minimal RFC 4180 parser: quoted fields, escaped quotes, CRLF. */
-export function parseCSV(text) {
+// One CSV field and what ends it: quoted (with "" for a quote) or bare, then a comma, a line break or the end.
+const FIELD = /(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r\n|\n|\r|$)/g;
+
+/** The records of a CSV text as arrays of strings (RFC 4180: quoted fields, escaped quotes, CRLF); empty lines are skipped. */
+function csvRecords(text) {
   const records = [];
   let record = [];
-  let field = '';
-  let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i += 1; }
-      else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ',') { record.push(field); field = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i += 1;
-      record.push(field); field = '';
-      if (record.some((f) => f !== '')) records.push(record);
-      record = [];
-    } else field += c;
+  for (const [, quoted, bare, end] of text.matchAll(FIELD)) {
+    record.push(quoted === undefined ? bare : quoted.replaceAll('""', '"'));
+    if (end === ',') continue;
+    if (record.some((field) => field !== '')) records.push(record);
+    record = [];
   }
-  record.push(field);
-  if (record.some((f) => f !== '')) records.push(record);
-  if (records.length === 0) return [];
-  const header = records[0].map((h) => h.trim());
-  return records.slice(1).map((r) => Object.fromEntries(header.map((h, i) => [h, parseValue(r[i] ?? '')])));
+  return records;
+}
+
+/** CSV text -> one object per row, keyed by the header line. */
+export function parseCSV(text) {
+  const [header, ...records] = csvRecords(text);
+  if (!header) return [];
+  const names = header.map((name) => name.trim());
+  return records.map((r) => Object.fromEntries(names.map((name, i) => [name, parseValue(r[i] ?? '')])));
 }
 
 /** Pick the aliased fields out of one source record. */

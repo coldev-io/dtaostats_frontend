@@ -74,3 +74,10 @@ test('CSV parser handles quotes, CRLF and trailing newlines', () => {
     { sn: 2, name: null, price: 0.001 },
   ]);
 });
+
+test('CSV parser keeps line breaks inside quotes, bare CR line ends and a last line without one', () => {
+  assert.deepEqual(parseCSV('sn,name\n1,"two\nlines"\r2,x'), [{ sn: 1, name: 'two\nlines' }, { sn: 2, name: 'x' }]);
+  assert.deepEqual(parseCSV(' sn , name \n3'), [{ sn: 3, name: null }]);
+  assert.deepEqual(parseCSV(''), []);
+  assert.deepEqual(parseCSV('\n\n'), []);
+});
