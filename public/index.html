@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="A readable, sortable view of Bittensor subnet tokenomics.">
+  <title>dtaostats · Subnet tokenomics</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#statistics">Skip to subnet statistics</a>
+  <header>
+    <div><p class="eyebrow">Bittensor / subnet tokenomics</p><h1>dtaostats<span>.io</span></h1>
+      <p class="subtitle">The numbers behind the network.</p></div>
+    <div class="snapshot"><span id="status" role="status" aria-live="polite">Loading snapshot…</span>
+      <strong id="block">Block —</strong><time id="timestamp"></time></div>
+  </header>
+  <main>
+    <section class="summary" aria-label="Snapshot summary">
+      <div><span>Subnets</span><strong id="subnets">—</strong></div>
+      <div><span>TAO in pools</span><strong id="pool-tao">—</strong></div>
+      <div><span>TAO after full liquidation</span><strong id="locked-tao">—</strong></div>
+      <div><span>Source</span><strong id="engine">—</strong></div>
+    </section>
+    <div class="toolbar">
+      <label class="search">Find a subnet <input id="search" type="search" placeholder="Subnet number, e.g. 72" autocomplete="off"></label>
+      <label>Columns <select id="view"><option value="overview">Overview</option><option value="liquidity">Liquidity</option><option value="forecast">Forecast</option><option value="all">All metrics</option></select></label>
+      <button id="refresh" type="button">Refresh</button>
+      <label class="file-button">Load JSON <input id="upload" type="file" accept="application/json,.json"></label>
+      <button id="download" type="button" disabled>Download CSV</button>
+      <label class="auto"><input id="auto" type="checkbox" checked> Refresh every 60s</label>
+    </div>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <p class="table-meta"><span id="row-count">0 subnets</span><span>Click a heading to sort · prices in mτ/α · balances in tokens</span></p>
+    <section id="statistics" class="table-scroll" tabindex="0" aria-label="Subnet statistics. Scroll horizontally for more metrics.">
+      <table><caption class="sr-only">Subnet statistics at the displayed block. Each column has a metric definition.</caption><thead id="head"></thead><tbody id="rows"></tbody></table>
+    </section>
+    <p id="empty" hidden>No subnets match this search.</p>
+    <details class="definitions"><summary>Metric definitions and simulation assumptions</summary>
+      <dl id="definitions"></dl><p id="assumptions">Forecasts depend on the producer’s assumptions. They are estimates, not guaranteed returns.</p>
+      <p>Unavailable metrics display an em dash. The legacy JSON’s <code>yield_4wpct</code> is an estimated four-week total return, including price changes; it is not the staking yield alone.</p>
+    </details>
+  </main>
+  <footer><span>A compact view of subnet economics.</span><span>Read-only · no wallet connection</span><a id="json-link" href="data/dtaostats.json">Source JSON</a></footer>
+</body>
+</html>
