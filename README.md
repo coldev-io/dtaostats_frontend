@@ -17,7 +17,7 @@ Or use Python 3.11+ directly:
 python3 server.py
 ```
 
-The bundled `public/data/dtaostats.json` is a **frozen example fetched on 2 December 2026**, not a live data service. Its timestamp and stale status remain visible. To serve a live producer, replace that file, or mount its output directory read-only at `/app/public/data` in the container. A different same-origin path can be selected with `?data=/path/dtaostats.json`; a remote HTTP(S) URL also works when its server permits CORS. Credentials and wallet access are not required.
+The bundled `public/data/dtaostats.json` is a **frozen runtime-498 example acquired on 7 December 2026**, covering 134 subnets. It contains the Python backend's explicitly approximate forecast and is not a live data service. Its timestamp and stale status remain visible. To serve a live producer, replace that file, or mount its output directory read-only at `/app/public/data` in the container. A different same-origin path can be selected with `?data=/path/dtaostats.json`; a remote HTTP(S) URL also works when its server permits CORS. Credentials and wallet access are not required.
 
 ## Features
 
@@ -40,6 +40,6 @@ The data tests cover legacy field units, malformed rows, missing metrics, sortin
 
 ## Submission
 
-The public hotkey is in `coldev.json`. Keep `LICENSE` unchanged. Run `python3 tools/preflight.py`, commit the final source, and use the SDK-compatible submission script to commit the exact 40-character Git hash on SN72 before block **9680000**. Verify finalization. Push and open the PR after the deadline and within its 24-hour reveal window, then leave the PR unchanged until evaluation. Local preparation performs no chain transaction or publication.
+The public hotkey is in `coldev.json`. Keep `LICENSE` unchanged. Run `python3 tools/preflight.py`, commit the final source, and use the SDK-compatible submission script to commit the exact 40-character Git hash on SN72 before block **9680000**. Verify finalization. After the on-chain commitment, push and open the PR no later than 24 hours after the deadline, then leave the PR unchanged until evaluation. Local preparation performs no chain transaction or publication.
 
-The original submission script is retained in `tools/upstream_submit_work.py`. The compatible `submit_work.py` preserves its UTF-8 Raw40 payload and whitelist, adds an offline `--dry-run`, checks a clean exact-HEAD checkout, waits for finalization and verifies the stored hash and commitment block. Install `requirements-submit.lock` in a separate Python 3.12 environment. The unsigned Raw40 call was successfully encoded against live Finney metadata; no signed submission was sent.
+The original submission script is retained in `tools/upstream_submit_work.py`. The compatible `submit_work.py` preserves its UTF-8 Raw40 payload and whitelist, adds an offline `--dry-run`, checks a clean exact-HEAD checkout, waits for finalization and verifies the stored hash and commitment block. Install `requirements-submit.lock` in a separate Python 3.12 environment. The Raw40 call was successfully encoded against live Finney metadata. Live submission is a separate, explicit signing command; the application and tests never submit transactions.
